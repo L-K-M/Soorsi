@@ -91,6 +91,10 @@ public final class MainActivity extends Activity {
         typingSwitch(body, R.string.autocorrect, prefs.correct())
                 .setOnCheckedChangeListener((v, on) -> prefs.setCorrect(on));
         label(body, R.string.undo, 14, 0);
+        typingSwitch(body, R.string.learning, prefs.learning())
+                .setOnCheckedChangeListener((v, on) -> prefs.setLearning(on));
+        label(body, R.string.learning_help, 14, 0);
+        imports = new ChatImport(this, prefs, body);
 
         label(body, R.string.vocabulary, 20, 24);
         LinearLayout row = new LinearLayout(this);
@@ -125,7 +129,7 @@ public final class MainActivity extends Activity {
         showWords();
         label(body, R.string.chat_title, 20, 24);
         label(body, R.string.chat_help, 15, 2);
-        imports = new ChatImport(this, prefs, body);
+        imports.addPicker(body);
         label(body, R.string.privacy, 14, 22);
         setContentView(scroll);
     }

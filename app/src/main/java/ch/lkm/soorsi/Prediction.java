@@ -89,6 +89,10 @@ final class Prediction {
         return word;
     }
 
+    boolean knows(String key) {
+        return seeds.containsKey(key) || Arrays.binarySearch(keys, key) >= 0;
+    }
+
     private int language(String key) {
         Seed s = seeds.get(key);
         if (s != null) return s.languages;
@@ -164,7 +168,7 @@ final class Prediction {
                     top.offer(word, 410 - key.length() + (key.equals(prefix) ? 80 : 0));
                 }
             }
-            for (String key : personal.imported().keySet()) {
+            for (String key : personal.learned().keySet()) {
                 if (!key.startsWith(prefix)) continue;
                 int index = Arrays.binarySearch(keys, key);
                 String display = seeds.containsKey(key) ? seeds.get(key).spelling
@@ -232,7 +236,7 @@ final class Prediction {
     private Top corrections(Context text, Vocabulary personal) {
         String typed = text.prefix, key = lower(typed);
         int length = key.length();
-        if (length < 3 || length > 40 || seeds.containsKey(key) || Arrays.binarySearch(keys, key) >= 0
+        if (length < 3 || length > 40 || knows(key)
                 || personal.protectedSpelling(key) || !matchCase(key, typed, false).equals(typed)
                 || typed.equals(typed.toUpperCase(Locale.ROOT))) return null;
         // A dialect word can take a final s (e.g. guets, eschs) even when only its stem is indexed.
