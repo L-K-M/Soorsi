@@ -24,6 +24,10 @@ import java.util.concurrent.Executors;
 /** Holds the document URI and sender selection only while the import is in progress. */
 final class ChatImport {
     static final int PICK = 104;
+
+    /** What a configuration change must carry over so no selection is lost. */
+    record Pending(Uri uri, String sender, Map<String, Integer> words, boolean editing, boolean[] checked) {}
+
     private final Activity activity;
     private final Preferences prefs;
     private final MaterialButton pick, manage;
@@ -31,7 +35,10 @@ final class ChatImport {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private AlertDialog dialog;
     private AlertDialog confirmation;
-    private boolean closed;
+    private boolean closed, reading, editing;
+    private Uri uri;
+    private String sender;
+    private Map<String, Integer> words;
     private final SharedPreferences.OnSharedPreferenceChangeListener changed = (data, key) -> {
         if (Preferences.LEARNED.equals(key)) updateCount();
     };
@@ -96,6 +103,10 @@ final class ChatImport {
     }
 
     private void read(Uri uri, String sender) {
+        this.uri = uri;
+        this.sender = sender;
+        this.words = null;
+        reading = true;
         pick.setEnabled(false);
         manage.setEnabled(false);
         message(R.string.reading);
@@ -112,7 +123,12 @@ final class ChatImport {
                                 .setTitle(R.string.sender)
                                 .setItems(names, (d, i) -> read(uri, names[i]))
                                 .setNegativeButton(android.R.string.cancel, null).show();
-                        dialog.setOnDismissListener(d -> { if (dialog == d) dialog = null; });
+                        dialog.setOnDismissListener(d -> {
+                            if (dialog != d) return;
+                            dialog = null;
+                            // Nothing was chosen, so the picked file is no longer pending.
+                            if (sender == null) uri = null;
+                        });
                     } else if (result.words().isEmpty()) message(R.string.no_words);
                     else review(result.words(), false);
                 });
@@ -127,14 +143,49 @@ final class ChatImport {
         });
     }
 
+    /** Snapshot for a configuration change; null when nothing is in progress. */
+    Pending retain() {
+        if (closed) return null;
+        if (dialog != null && words != null) {
+            ListView rows = dialog.getListView();
+            boolean[] checked = new boolean[rows.getCount()];
+            for (int i = 0; i < checked.length; i++) checked[i] = rows.isItemChecked(i);
+            return new Pending(uri, sender, words, editing, checked);
+        }
+        if (reading || (uri != null && sender == null)) {
+            return new Pending(uri, sender, null, false, null);
+        }
+        return null;
+    }
+
+    void restore(Pending pending) {
+        if (pending == null || closed) return;
+        if (pending.words() != null) {
+            uri = pending.uri();
+            sender = pending.sender();
+            review(pending.words(), pending.editing());
+            ListView rows = dialog.getListView();
+            boolean[] checked = pending.checked();
+            for (int i = 0; i < checked.length && i < rows.getCount(); i++) {
+                rows.setItemChecked(i, checked[i]);
+            }
+            updateButtons(dialog, pending.editing());
+        } else if (pending.uri() != null) {
+            read(pending.uri(), pending.sender());
+        }
+    }
+
     private void finishReading() {
         dialog = null;
+        reading = false;
         pick.setEnabled(true);
         manage.setEnabled(true);
         status.setVisibility(View.GONE);
     }
 
     private void review(Map<String, Integer> available, boolean editing) {
+        this.words = available;
+        this.editing = editing;
         String[] keys = available.keySet().toArray(new String[0]);
         String[] labels = new String[keys.length];
         for (int i = 0; i < keys.length; i++) labels[i] = editing ? keys[i] : keys[i] + "   ·   " + available.get(keys[i]);
@@ -157,7 +208,12 @@ final class ChatImport {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.save, null).show();
         dialog = list;
-        list.setOnDismissListener(d -> { if (dialog == d) dialog = null; });
+        list.setOnDismissListener(d -> {
+            if (dialog != d) return;
+            dialog = null;
+            // A dismissed list is no longer pending, whether saved or cancelled.
+            words = null;
+        });
         ListView rows = list.getListView();
         rows.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
         if (editing) {
