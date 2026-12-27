@@ -99,6 +99,37 @@ public class KeyboardTest {
         assertEquals("teh ech ned the ", editor.getText().toString());
     }
 
+    @Test public void doubleTapSpaceInsertsPeriodAndSpace() {
+        typeKeys("Hoi");
+        // Simulate two quick space taps via the service directly.
+        ime.type(" ");
+        ime.doubleSpace();
+        assertEquals("Hoi. ", editor.getText().toString());
+        // Next word should be auto-capitalized after the period.
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        ime.onStartInputView(info, true);
+        editor.setText("");
+        typeKeys("Hoi");
+        ime.type(" ");
+        ime.doubleSpace();
+        assertEquals("Hoi. ", editor.getText().toString());
+        assertTrue(keyboard.uppercase());
+    }
+
+    @Test public void doubleSpaceWithoutTrailingSpaceJustTypesSpace() {
+        // When the cursor is at the start or after a non-space, doubleSpace falls back to a space.
+        ime.doubleSpace();
+        assertEquals(" ", editor.getText().toString());
+    }
+
+    @Test public void doubleSpaceAfterCorrectionReplacesCorrectly() {
+        typeKeys("vool");
+        ime.type(" "); // corrects to "cool "
+        assertEquals("cool ", editor.getText().toString());
+        ime.doubleSpace();
+        assertEquals("cool. ", editor.getText().toString());
+    }
+
     private void typeKeys(String keys) {
         for (char key : keys.toCharArray()) ime.type(String.valueOf(key));
     }
