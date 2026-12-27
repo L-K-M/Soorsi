@@ -13,6 +13,7 @@ final class WhatsApp {
     record Result(Set<String> senders, Map<String, Integer> words) {}
     private static final int LIMIT = 16 * 1024 * 1024;
     private static final int MAX_WORDS = 50000;
+    private static final int MAX_SENDERS = 2048;
     static final int MAX_DISPLAY = 300;
     private static final Pattern MARKS = Pattern.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]");
     private static final Pattern HEADER = Pattern.compile(
@@ -95,8 +96,7 @@ final class WhatsApp {
         if (!m.find()) return; // Skip continuations, notices and unrecognized formats.
         String sender = m.group(1).trim();
         if (sender.isEmpty()) return;
-        senders.add(sender);
-        if (senders.size() > 2048) throw new IOException("Too many senders");
+        if (senders.size() < MAX_SENDERS) senders.add(sender);
         if (!sender.equals(selected)) return;
         String body = line.substring(m.end()).trim();
         if (body.startsWith("<") || body.startsWith(">") || body.contains("attached:")
@@ -106,8 +106,9 @@ final class WhatsApp {
             if (part.length() > 48) continue;
             String word = EDGES.matcher(part).replaceAll("").toLowerCase(Locale.ROOT);
             if (WORD.matcher(word).matches() && seen.add(word)) {
-                counts.merge(word, 1, Integer::sum);
-                if (counts.size() > MAX_WORDS) throw new IOException("Too many words");
+                Integer count = counts.get(word);
+                if (count != null) counts.put(word, count + 1);
+                else if (counts.size() < MAX_WORDS) counts.put(word, 1);
             }
         }
     }

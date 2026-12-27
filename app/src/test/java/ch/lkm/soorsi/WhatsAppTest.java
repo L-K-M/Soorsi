@@ -79,4 +79,31 @@ public class WhatsAppTest {
         assertThrows(IOException.class,
                 () -> WhatsApp.read(new ByteArrayInputStream(bytes.toByteArray()), "Alex"));
     }
+
+    @Test public void largeVocabularyFinishesInsteadOfFailing() throws Exception {
+        StringBuilder many = new StringBuilder("14.02.26, 19:35 - Alex: alpha\n".repeat(3));
+        for (int i = 0; i < 50100; i++) many.append("14.02.26, 19:35 - Alex: w").append(letters(i)).append('\n');
+        many.append("14.02.26, 19:35 - Alex: alpha\n");
+        // A word that is already counted keeps counting once the vocabulary cap is reached.
+        assertEquals(Map.of("alpha", 4), WhatsApp.read(plain(many.toString()), "Alex").words());
+    }
+
+    @Test public void manySendersDoNotAbortTheImport() throws Exception {
+        StringBuilder chat = new StringBuilder("14.02.26, 19:35 - Alex: beta\n".repeat(3));
+        for (int i = 0; i < 2100; i++) chat.append("14.02.26, 19:35 - Person").append(i).append(": alpha\n");
+        var result = WhatsApp.read(plain(chat.toString()), "Alex");
+        assertEquals(Map.of("beta", 3), result.words());
+        assertTrue(result.senders().contains("Alex"));
+        assertTrue(result.senders().size() <= 2048);
+    }
+
+    private static String letters(int value) {
+        StringBuilder word = new StringBuilder();
+        for (int i = 0; i < 5; i++) {
+            word.append((char) ('a' + value % 26));
+            value /= 26;
+        }
+        return word.toString();
+    }
+
 }
