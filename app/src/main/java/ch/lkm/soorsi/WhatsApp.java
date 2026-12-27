@@ -21,7 +21,7 @@ final class WhatsApp {
             + "(?:\\]\\s+|\\s+-\\s+)([^:]{1,120}):\\s", Pattern.CASE_INSENSITIVE);
     private static final Pattern SPACE = Pattern.compile("\\s+");
     private static final Pattern EDGES = Pattern.compile("^[.,!?;:()«»„“”\\\"…]+|[.,!?;:()«»„“”\\\"…]+$");
-    private static final Pattern WORD = Pattern.compile("[a-zäöüàèé]{3,32}");
+    private static final Pattern WORD = Pattern.compile("\\p{L}{3,32}");
 
     // Two passes: discover sender labels first. Only count an explicitly chosen sender.
     static Result read(InputStream input, String sender) throws IOException {

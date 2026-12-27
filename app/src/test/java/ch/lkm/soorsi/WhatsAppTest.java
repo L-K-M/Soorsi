@@ -79,4 +79,12 @@ public class WhatsAppTest {
         assertThrows(IOException.class,
                 () -> WhatsApp.read(new ByteArrayInputStream(bytes.toByteArray()), "Alex"));
     }
+
+    @Test public void accentedCharacters() throws Exception {
+        String text = ("14.02.26, 19:35 - Alex: café façade naïve résumé\n"
+                + "14.02.26, 19:36 - Alex: café façade naïve résumé\n"
+                + "14.02.26, 19:37 - Alex: café façade naïve résumé\n");
+        var words = WhatsApp.read(plain(text), "Alex").words();
+        assertEquals(Map.of("café", 3, "façade", 3, "naïve", 3, "résumé", 3), words);
+    }
 }
