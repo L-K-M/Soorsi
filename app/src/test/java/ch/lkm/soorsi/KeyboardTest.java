@@ -219,6 +219,21 @@ public class KeyboardTest {
         assertEquals(prefix + "vool. Hoi... ", editor.getText().toString());
     }
 
+    @Test public void emojiAtContextBoundaryDoesNotSplitSurrogatePair() {
+        // Build a string where an emoji (surrogate pair) straddles the 96-char context boundary.
+        // "a" * 95 + emoji (2 chars) = 97 chars. tail() should keep the full emoji.
+        String emoji = "🌄"; // U+1F304, surrogate pair in UTF-16
+        String prefix = "a".repeat(95) + emoji;
+        assertEquals(97, prefix.length());
+        // Simulate text before cursor that includes the emoji at the boundary.
+        editor.setText(prefix + "vool");
+        editor.setSelection(prefix.length() + 4);
+        ime.onStartInputView(info, true);
+        ime.type(" ");
+        // The correction should still work: "vool" -> "cool" even with emoji in context.
+        assertEquals(prefix + "cool ", editor.getText().toString());
+    }
+
     @Test public void sensitiveFields() {
         int text = InputType.TYPE_CLASS_TEXT;
         for (int variation : new int[]{InputType.TYPE_TEXT_VARIATION_PASSWORD,

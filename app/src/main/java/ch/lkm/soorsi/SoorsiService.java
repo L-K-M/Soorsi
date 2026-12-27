@@ -174,7 +174,14 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private static final int CONTEXT = 96;
 
     private static String tail(String text) {
-        return text.substring(Math.max(0, text.length() - CONTEXT));
+        int start = Math.max(0, text.length() - CONTEXT);
+        // Avoid splitting a UTF-16 surrogate pair (e.g. an emoji) at the boundary.
+        if (start > 0 && start < text.length()
+                && Character.isLowSurrogate(text.charAt(start))
+                && Character.isHighSurrogate(text.charAt(start - 1))) {
+            start--;
+        }
+        return text.substring(start);
     }
 
     private static String before(InputConnection ic) {
