@@ -1,7 +1,10 @@
 package ch.lkm.soorsi;
 
 import static org.junit.Assert.*;
-import java.io.FileInputStream;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.*;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -13,6 +16,12 @@ public class PredictionTest {
         String base = "src/main/assets/";
         engine = new Prediction(new FileInputStream(base + "words.bin"), new FileInputStream(base + "german.txt"),
                 new FileInputStream(base + "english.txt"), new FileInputStream(base + "soorsi.txt"));
+    }
+
+    private static String fix(String text) { return fix(text, Vocabulary.EMPTY); }
+
+    private static String fix(String text, Vocabulary personal) {
+        return engine.correction(Prediction.Context.parse(text), personal);
     }
 
     private static void contains(String before, String expected) {
@@ -43,26 +52,77 @@ public class PredictionTest {
     }
 
     @Test public void keepSpellings() {
-        for (String token : List.of("ned","nid","nöd","ech","Ech","esch","isch","gsi","Soorsi","Soorsisch","TEH")) {
-            assertNull(token, Prediction.correction(token, Set.of()));
+        for (String token : List.of("ned","nid","nöd","ech","Ech","esch","isch","gsi","Soorsi","Soorsisch","guets","eschs","chunnsch","wörd","wärde","TEH")) {
+            assertNull(token, fix(token));
         }
-        assertEquals("The", Prediction.correction("Teh", Set.of()));
-        assertEquals("funktioniert", Prediction.correction("funktinoiert", Set.of()));
-        assertNull(Prediction.correction("teh", Set.of("Teh")));
+        assertEquals("The", fix("Teh"));
+        assertEquals("funktioniert", fix("funktinoiert"));
+        assertNull(fix("teh", new Vocabulary(Set.of("Teh"), Map.of(), Map.of())));
         assertEquals("Soorsisch", engine.suggest(Prediction.Context.parse("Soor"), false, Set.of("Soorsisch"))[0]);
     }
 
     @Test public void voolCorrections() {
-        assertEquals("cool", Prediction.correction("vool", Set.of()));
-        assertEquals("Cool", Prediction.correction("Vool", Set.of()));
+        assertEquals("cool", fix("vool"));
+        assertEquals("Cool", fix("Vool"));
         for (String token : List.of("VOOL", "vOol")) {
-            assertNull(token, Prediction.correction(token, Set.of()));
+            assertNull(token, fix(token));
         }
-        assertNull(Prediction.correction("vool", Set.of("Vool")));
-        assertNull(Prediction.correction("vool", new Vocabulary(Set.of(), Map.of(), Map.of("vool", 4))));
-        assertNull(Prediction.correction("vool", new Vocabulary(Set.of(), Map.of("vool", "cool"), Map.of())));
-        assertNull(Prediction.correction("vool", new Vocabulary(Set.of(), Map.of("cool", "vool"), Map.of())));
+        assertNull(fix("vool", new Vocabulary(Set.of("Vool"), Map.of(), Map.of())));
+        assertNull(fix("vool", new Vocabulary(Set.of(), Map.of(), Map.of("vool", 4))));
+        assertNull(fix("vool", new Vocabulary(Set.of(), Map.of("vool", "cool"), Map.of())));
+        assertNull(fix("vool", new Vocabulary(Set.of(), Map.of("cool", "vool"), Map.of())));
         assertEquals("cool", engine.suggest(Prediction.Context.parse("vool"), false, Set.of())[0]);
+    }
+
+    @Test public void allIndexedAndLocalSpellingsAreProtected() throws Exception {
+        Path assets = Path.of("src/main/assets");
+        try (var data = new DataInputStream(new BufferedInputStream(Files.newInputStream(assets.resolve("words.bin"))))) {
+            int n = data.readInt();
+            for (int i = 0; i < n; i++) {
+                data.readUnsignedShort(); // two frequency bytes
+                String word = data.readUTF();
+                assertNull(word, fix(word));
+                assertNull(word, fix(Prediction.lower(word)));
+            }
+        }
+        for (String filename : List.of("german.txt", "english.txt", "soorsi.txt")) {
+            for (String line : Files.readAllLines(assets.resolve(filename))) {
+                for (String word : line.split(" +")) {
+                    assertNull(word, fix(word));
+                    assertNull(word, fix(Prediction.lower(word)));
+                }
+            }
+        }
+    }
+
+    @Test public void correctionDependsOnLoadedWordsAndSwissKeyPositions() throws Exception {
+        // An isolated vocabulary proves that the engine has no built-in replacements.
+        var sample = new Prediction(new ByteArrayInputStream(new byte[4]),
+                new ByteArrayInputStream("zukunft".getBytes(StandardCharsets.UTF_8)),
+                new ByteArrayInputStream("world".getBytes(StandardCharsets.UTF_8)),
+                new ByteArrayInputStream("wprld blüemli".getBytes(StandardCharsets.UTF_8)));
+        assertNull(sample.correction(Prediction.Context.parse("vool"), Vocabulary.EMPTY));
+        assertNull(sample.correction(Prediction.Context.parse("wprld"), Vocabulary.EMPTY));
+        assertEquals("zukunft", sample.correction(Prediction.Context.parse("tukunft"), Vocabulary.EMPTY));
+        assertNull(sample.correction(Prediction.Context.parse("xukunft"), Vocabulary.EMPTY));
+        assertEquals("blüemli", sample.correction(Prediction.Context.parse("blpemli"), Vocabulary.EMPTY));
+    }
+
+    @Test public void layoutAndContextDriveCorrections() {
+        assertEquals("world", fix("wprld"));
+        assertEquals("Guten", fix("Giten"));
+        assertEquals("schön", fix("scjön"));
+        assertEquals("chunsch", fix("chunsvh"));
+        assertEquals("Soorsi", fix("Soorai"));
+        assertEquals("eifach", fix("eifsch"));
+        assertEquals("hello", fix("helllo"));
+        assertNull(fix("trst"));
+        contains("trst", "test");
+        contains("trst", "trat");
+        assertEquals("test", fix("das ist ein trst"));
+        for (String token : List.of("adn", "völlig", "voll", "gäll", "vOol", "VOOL", "wqrld", "zzzzx", "wo", "w'prld")) {
+            assertNull(token, fix(token));
+        }
     }
 
     @Test public void boundaries() {
@@ -90,9 +150,9 @@ public class PredictionTest {
         assertEquals("esch", engine.suggest(Prediction.Context.parse("isch"), false, profile)[0]);
         assertEquals("Esch", engine.suggest(Prediction.Context.parse("Isch"), false, profile)[0]);
         assertEquals("soorsisch", engine.suggest(Prediction.Context.parse("soorsis"), false, profile)[0]);
-        assertNull(Prediction.correction("teh", profile));
-        assertNull(Prediction.correction("isch", profile));
-        assertEquals("the", Prediction.correction("teh", Vocabulary.EMPTY));
+        assertNull(fix("teh", profile));
+        assertNull(fix("isch", profile));
+        assertEquals("the", fix("teh", Vocabulary.EMPTY));
         assertFalse(Arrays.asList(engine.suggest(Prediction.Context.parse("soorsis"), false,
                 Vocabulary.EMPTY)).contains("soorsisch"));
     }

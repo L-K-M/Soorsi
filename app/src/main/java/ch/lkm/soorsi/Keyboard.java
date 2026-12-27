@@ -155,18 +155,18 @@ final class Keyboard extends LinearLayout {
             Key key = key(digits, String.valueOf(digit), 1, Face.DIGIT, 18);
             key.setOnClickListener(v -> type(key.value));
         }
-        chars(row(rowHeight), abc ? "qwertzuiopü" : more ? "~`|•√π÷×=∆" : "éèàâêîôûçß");
-        chars(row(rowHeight), abc ? "asdfghjklöä" : more ? "£¥¢°^{}\\©®" : "@#%&-+()!?");
+        chars(row(rowHeight), abc ? SwissKeys.TOP : more ? "~`|•√π÷×=∆" : "éèàâêîôûçß");
+        chars(row(rowHeight), abc ? SwissKeys.HOME : more ? "£¥¢°^{}\\©®" : "@#%&-+()!?");
         LinearLayout third = row(rowHeight);
         if (abc) {
-            shiftKey = key(third, "", 1.6f, Face.CONTROL, 16);
+            shiftKey = key(third, "", SwissKeys.SIDE, Face.CONTROL, 16);
             shiftKey.setOnClickListener(v -> shift());
         } else {
             key(third, more ? "123" : "=<", 1.6f, Face.CONTROL, 16)
                     .command(more ? R.string.symbols : R.string.more, () -> show(more ? Layer.SYMBOLS : Layer.MORE));
         }
-        chars(third, abc ? "yxcvbnm'" : more ? "[]<>«»§" : "*/:;$€\"");
-        erase(third, 1.6f);
+        chars(third, abc ? SwissKeys.BOTTOM : more ? "[]<>«»§" : "*/:;$€\"");
+        erase(third, SwissKeys.SIDE);
         LinearLayout bottom = row(rowHeight);
         key(bottom, abc ? "?123" : "ABC", 1.6f, Face.CONTROL, 15)
                 .command(abc ? R.string.symbols : R.string.letters, () -> {

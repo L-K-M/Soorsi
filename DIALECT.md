@@ -1,6 +1,6 @@
 # Sursee spellings in Soorsi
 
-Soorsi ranks suggestions for informal messages. Spellings vary across writers and generations. No dialect dictionary entry automatically changes what you type.
+Soorsi ranks suggestions for informal messages. Spellings vary across writers and generations. Soorsi leaves every spelling from the example messages intact. An unfamiliar word can be corrected to a dialect word if a likely typing slip has one clear match.
 
 ## Evidence and scope
 

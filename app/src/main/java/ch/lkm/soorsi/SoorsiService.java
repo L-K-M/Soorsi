@@ -31,7 +31,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private Vocabulary personal = Vocabulary.EMPTY;
     private boolean active, predict;
     private int action, capsMode;
-    private String offeredFor;
+    private String offeredFor, restoredText;
     private AutoSpace automaticSpace;
     private Undo undo;
     private record Undo(String before, String inserted, String original) {}
@@ -80,6 +80,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (board == null) return;
         active = true;
         undo = null;
+        restoredText = null;
         automaticSpace = null;
         offeredFor = null;
         int type = info.inputType & InputType.TYPE_MASK_CLASS;
@@ -108,6 +109,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private void reset() {
         active = false;
         undo = null;
+        restoredText = null;
         automaticSpace = null;
         offeredFor = null;
         personal = Vocabulary.EMPTY;
@@ -126,6 +128,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         super.onUpdateSelection(oldStart, oldEnd, start, end, from, to);
         if (active && start != end) {
             undo = null;
+            restoredText = null;
             automaticSpace = null;
             offeredFor = null;
             board.clearSuggestions();
@@ -226,15 +229,17 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     }
 
     private boolean finishWord(InputConnection ic, String text, boolean mark) {
-        boolean correct = prefs.correct();
+        boolean correct = model != null && prefs.correct();
         boolean space = mark && prefs.autoSpace();
         if (!correct && !space) return false;
         String current = before(ic);
         if (current == null || current.isEmpty()) return false;
-        String token = correct ? Prediction.Context.parse(current).prefix() : "";
+        Prediction.Context context = correct ? Prediction.Context.parse(current) : null;
+        String token = context == null ? "" : context.prefix();
         int start = current.length() - token.length();
-        String fix = correct && (start == 0 || Character.isWhitespace(current.charAt(start - 1)))
-                ? Prediction.correction(token, personal) : null;
+        String fix = context != null && !current.equals(restoredText)
+                && (start == 0 || Character.isWhitespace(current.charAt(start - 1)))
+                ? model.correction(context, personal) : null;
         space = space && AutoSpace.shouldAdd(current, text);
         if (fix != null) {
             String inserted = replaceAtBoundary(ic, current, token, fix + text, space);
@@ -261,6 +266,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         boolean space = text.equals(" ");
         boolean handled = pending != null && followSpace(ic, pending, text);
         if (!handled && predict && (space || mark)) handled = finishWord(ic, text, mark);
+        restoredText = null;
         if (!handled) {
             boolean committed = ic.commitText(text, 1);
             if (committed && pending != null) automaticSpace = pending.extend(text);
@@ -273,6 +279,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null || !board.wantsSuggestions() || offeredFor == null || word.isEmpty()) return;
         undo = null;
+        restoredText = null;
         Prediction.Context context = Prediction.Context.parse(offeredFor);
         String original = offeredFor;
         if (replace(ic, original, context.prefix(), word + " ")) {
@@ -289,6 +296,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         undo = null;
         boolean restored = last != null ? replace(ic, last.before, last.inserted, last.original)
                 : automaticSpace != null && automaticSpace.fresh() && replace(ic, automaticSpace.before(), " ", "");
+        // The next space or mark must let the user keep the spelling they just restored.
+        restoredText = restored && last != null ? before(ic) : null;
         automaticSpace = null;
         if (!restored) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
         changed(true);
@@ -298,6 +307,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
         undo = null;
+        restoredText = null;
         if (automaticSpace != null) {
             if (automaticSpace.fresh()) replace(ic, automaticSpace.before(), " ", "");
             else if (automaticSpace.domain()) joinDomain(ic, automaticSpace, "");
@@ -312,6 +322,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     @Override public void moveCursor(int direction) {
         undo = null;
+        restoredText = null;
         automaticSpace = null;
         sendDownUpKeyEvents(direction > 0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
         changed(true);
