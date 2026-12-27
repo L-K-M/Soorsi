@@ -36,6 +36,7 @@ final class Preferences {
     }
 
     static final String HEIGHT = "height_percent";
+    static final String WORDS = "words", PREFERRED = "preferred", IMPORTED = "imported";
     static final int MIN_HEIGHT = 80, DEFAULT_HEIGHT = 100, MAX_HEIGHT = 130;
 
     int heightPercent() { return data.getInt(HEIGHT, DEFAULT_HEIGHT); }
@@ -52,7 +53,7 @@ final class Preferences {
 
     Set<String> words() {
         Set<String> words = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        words.addAll(data.getStringSet("words", Collections.emptySet()));
+        words.addAll(data.getStringSet(WORDS, Collections.emptySet()));
         return words;
     }
 
@@ -60,7 +61,7 @@ final class Preferences {
         Set<String> values = words();
         values.remove(word);
         if (add) values.add(word);
-        data.edit().putStringSet("words", values).apply();
+        data.edit().putStringSet(WORDS, values).apply();
     }
 
     Vocabulary vocabulary() {
@@ -69,7 +70,7 @@ final class Preferences {
 
     Map<String, String> preferred() {
         Map<String, String> result = new TreeMap<>();
-        for (String item : data.getStringSet("preferred", Collections.emptySet())) {
+        for (String item : data.getStringSet(PREFERRED, Collections.emptySet())) {
             String[] pair = item.split(" ", 2);
             if (pair.length == 2) result.put(pair[0], pair[1]);
         }
@@ -83,12 +84,12 @@ final class Preferences {
         else pairs.put(key, spelling);
         Set<String> encoded = new HashSet<>();
         pairs.forEach((from, to) -> encoded.add(from + " " + to));
-        data.edit().putStringSet("preferred", encoded).apply();
+        data.edit().putStringSet(PREFERRED, encoded).apply();
     }
 
     Map<String, Integer> imported() {
         Map<String, Integer> result = new TreeMap<>();
-        for (String item : data.getStringSet("imported", Collections.emptySet())) {
+        for (String item : data.getStringSet(IMPORTED, Collections.emptySet())) {
             String[] pair = item.split(" ", 2);
             if (pair.length == 2) result.put(pair[0], Integer.parseInt(pair[1]));
         }
@@ -98,6 +99,6 @@ final class Preferences {
     void saveImported(Map<String, Integer> values) {
         Set<String> encoded = new HashSet<>();
         values.forEach((key, n) -> encoded.add(key + " " + n));
-        data.edit().putStringSet("imported", encoded).apply();
+        data.edit().putStringSet(IMPORTED, encoded).apply();
     }
 }

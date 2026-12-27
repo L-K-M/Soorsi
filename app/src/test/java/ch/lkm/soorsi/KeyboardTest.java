@@ -274,6 +274,17 @@ public class KeyboardTest {
         assertEquals("Üöä9! zy", editor.getText().toString());
     }
 
+    @Test public void vocabularyEditsReachTheRunningKeyboard() {
+        typeKeys("Soor");
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNull(find(keyboard, "Soorsisch"));
+        new Preferences(ime).change("Soorsisch", true);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNotNull(find(keyboard, "Soorsisch"));
+        tap("Soorsisch");
+        assertEquals("Soorsisch ", editor.getText().toString());
+    }
+
     @Test public void completionChecksCurrentText() throws Exception {
         ime.type("Soo");
         shadowOf(Looper.getMainLooper()).idle();

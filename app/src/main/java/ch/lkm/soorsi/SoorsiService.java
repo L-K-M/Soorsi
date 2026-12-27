@@ -27,6 +27,11 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (board == null) return;
         if ("theme".equals(key)) board.applyTheme(prefs.theme());
         if (Preferences.HEIGHT.equals(key)) board.applyHeight(prefs.heightPercent());
+        // Vocabulary edits from the settings screen reach the running keyboard too.
+        if (predict && (Preferences.WORDS.equals(key) || Preferences.PREFERRED.equals(key) || Preferences.IMPORTED.equals(key))) {
+            personal = prefs.vocabulary();
+            requestPredictions();
+        }
     };
     private Vocabulary personal = Vocabulary.EMPTY;
     private boolean active, predict;
