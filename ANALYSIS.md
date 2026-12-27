@@ -397,6 +397,65 @@ Numbers and behaviours worth keeping:
   column order puts the newest action lowest; if that reads oddly, shorten the primary label or move
   select-all into the title row.
 
+## Opus-5-6 review: input connection and cursor
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#27](https://github.com/L-K-M/Soorsi/pull/27): finish text another keyboard left composing, so the first key doesn't delete it.
+- [#28](https://github.com/L-K-M/Soorsi/pull/28): complete words inside a message without a second space, before punctuation, and with no
+  dead suggestions inside a word. Overlaps with #4 and #6.
+- [#30](https://github.com/L-K-M/Soorsi/pull/30): Shift follows cursor moves, and name fields get the capitals they ask for. May overlap with #10.
+- [#31](https://github.com/L-K-M/Soorsi/pull/31): Enter writes a line break as text in multi-line fields and runs a field's own labelled action.
+- [#33](https://github.com/L-K-M/Soorsi/pull/33): overlapping touches in fast typing keep their order.
+- [#34](https://github.com/L-K-M/Soorsi/pull/34): dragging the spacebar never moves the focus out of the field.
+- [#36](https://github.com/L-K-M/Soorsi/pull/36): `@` or `/` on the letter page in email and web address fields.
+- [#37](https://github.com/L-K-M/Soorsi/pull/37): symbols, Caps Lock and undo survive when an app restarts the same field.
+- [#38](https://github.com/L-K-M/Soorsi/pull/38): no suggestions in capitals after `I'`.
+
+All nine also pass the unit tests together. The merge conflicts between them are small: imports in
+`KeyboardTest`, two field declarations in `Keyboard`, a README line and `SoorsiService.onStartInputView`.
+There, keep one `if (same) board.autoShift(...) else board.start(..., addressKey(info))` and clear undo
+only when the field isn't the same.
+
+Remaining ideas from this review:
+
+- **Undo and automatic spaces after a much shorter replacement.** `SoorsiService.tail()` works on a context
+  already cut to 96 characters. If a replacement plus its space is shorter than the typed word, the
+  expected text is shorter than what the editor returns, the exact comparison fails and the next
+  punctuation mark lands after the space. A spelling preference can cause it in a long message.
+  When the context was cut, compare by suffix. Test with 120 characters before a preference pair
+  that saves at least two letters.
+- **Domains followed by punctuation.** `soorsi.ch,` and `soorsi.ch.` stay split as `soorsi. Ch, `, because
+  `followSpace` only joins on space, `/` and `?`. Accept `, . ! : ; )` too and add the usual space.
+  Keep `Hoi. Ch` intact when the user typed the space.
+- **English abbreviations.** `e.g.` and `i.e.` become `e. g. ` and `i. e. `. In German `z. B.` is right. Try a short
+  list for the English forms in `AutoSpace.shouldAdd`, not a rule for every single letter.
+- **Predictions run twice per key.** `changed()` posts `refresh()` and the editor's `onUpdateSelection`
+  posts it again. Skip the second run when context, shift, vocabulary and model are unchanged.
+  Count `suggest` calls in a test that sends the selection update after each key.
+- **Undo a tapped suggestion.** Backspace right after a tap only removes the space. Consider restoring the
+  typed letters, as for corrections. Check first that it doesn't annoy people who just want to delete the space.
+- **Label of a custom enter action.** With #31, Enter runs a field's own action but shows the usual icon.
+  Show or at least announce `EditorInfo.actionLabel`. Test long German labels at 320 dp.
+- **Restarts in browsers.** Android reports a move between two web fields as a restart. With #37, symbols or Caps Lock can carry over between similar fields. Check on a phone
+  whether Chrome sets anything in `EditorInfo` that tells them apart.
+- **Spelling preference dialog.** Rotating or unfolding closes it and loses both words. Keep them in
+  `onSaveInstanceState`, or use a dialog fragment.
+- **Unfolded width.** At 780 dp letter keys are about 70 dp wide and the thumbs have to stretch. Prototype
+  a split layout with the same key order, and compare it with the current one at 600, 780 and 900 dp.
+- **Number pad hierarchy.** Digits and symbols look the same. Give `+ * - # , / . :` the control colour
+  in all five themes so the digits stand out.
+- **Height slider colour.** Its inactive track uses Material's default lilac. Set it from the lake palette
+  in light and dark, and check at least 3:1 contrast against the background.
+- **Before the first unlock.** The service isn't `directBootAware`, so Soorsi can't be used for a password
+  right after a restart. Supporting it needs device-protected storage for theme and height only. Never put
+  words there.
+- **Seasonal theme details.** Confetti in Memphis on Schmutziger Donnerstag, or a skull that blinks when
+  tapped. Compute dates on the device, keep key targets unchanged and respect reduced motion.
+
+Checked and ruled out: the bottom row doesn't need its own navigation bar padding. In the Android 16
+framework, `InputMethodService` already fits its window to the status and navigation bars.
+
 ## Release boundary
 
 Leave versioning, signing, publishing and release automation to the separate release work. Soorsi
