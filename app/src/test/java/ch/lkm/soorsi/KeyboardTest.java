@@ -316,6 +316,45 @@ public class KeyboardTest {
         assertEquals("ä", editor.getText().toString());
     }
 
+    private void fingers(int action, View... keys) {
+        var ids = new MotionEvent.PointerProperties[keys.length];
+        var points = new MotionEvent.PointerCoords[keys.length];
+        for (int i = 0; i < keys.length; i++) {
+            ids[i] = new MotionEvent.PointerProperties();
+            ids[i].id = i;
+            points[i] = new MotionEvent.PointerCoords();
+            View row = (View) keys[i].getParent();
+            points[i].x = row.getLeft() + keys[i].getLeft() + keys[i].getWidth() / 2f;
+            points[i].y = row.getTop() + keys[i].getTop() + keys[i].getHeight() / 2f;
+        }
+        MotionEvent event = MotionEvent.obtain(10, 10, action, keys.length, ids, points,
+                0, 0, 1, 1, 0, 0, 0, 0);
+        keyboard.dispatchTouchEvent(event);
+        event.recycle();
+    }
+
+    // The second key is released first.
+    private void overlap(String first, String second) {
+        View a = find(keyboard, first), b = find(keyboard, second);
+        fingers(MotionEvent.ACTION_DOWN, a);
+        fingers(MotionEvent.ACTION_POINTER_DOWN | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT, a, b);
+        fingers(MotionEvent.ACTION_POINTER_UP | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT, a, b);
+        fingers(MotionEvent.ACTION_UP, a);
+    }
+
+    @Test public void overlappingTouchesKeepTheirOrder() throws Exception {
+        render(keyboard, 360, 0, "rollover");
+        overlap("s", "o"); // different rows
+        overlap("e", "r"); // same row
+        overlap("Soorsi", "z");
+        overlap(ime.getString(R.string.shift), "a");
+        assertEquals("soer zA", editor.getText().toString());
+        assertFalse(keyboard.uppercase());
+        overlap("?123", "b");
+        assertNotNull(find(keyboard, "ABC"));
+        assertEquals("soer zAb", editor.getText().toString());
+    }
+
     @Test public void phonePreviewAndSetup() throws Exception {
         keyboard.suggest(new String[]{"Soorsi","Lozärn","Sursee"});
         for (KeyTheme theme : KeyTheme.values()) {

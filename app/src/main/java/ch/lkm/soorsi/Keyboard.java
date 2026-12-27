@@ -40,7 +40,7 @@ final class Keyboard extends LinearLayout {
     private KeyArt art;
     private final LinearLayout bar;
     private Layer layer;
-    private Key shiftKey;
+    private Key shiftKey, held;
     private boolean upper, locked, predict;
     private int action;
     private long lastShift;
@@ -344,6 +344,8 @@ final class Keyboard extends LinearLayout {
         @Override public boolean onTouchEvent(MotionEvent event) {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN -> {
+                    if (held != null && held != this) held.rollOver();
+                    held = this;
                     setPressed(true);
                     consumed = false;
                     cursorX = event.getX();
@@ -351,7 +353,7 @@ final class Keyboard extends LinearLayout {
                     if (erase) postDelayed(repeat, 380);
                 }
                 case MotionEvent.ACTION_MOVE -> {
-                    if (space) {
+                    if (space && held == this) {
                         int step = dp(14);
                         while (Math.abs(event.getX() - cursorX) >= step) {
                             int direction = event.getX() > cursorX ? 1 : -1;
@@ -364,6 +366,7 @@ final class Keyboard extends LinearLayout {
                     }
                 }
                 case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (held == this) held = null;
                     boolean click = isPressed() && !consumed && event.getActionMasked() == MotionEvent.ACTION_UP;
                     setPressed(false);
                     removeCallbacks(repeat);
@@ -373,10 +376,20 @@ final class Keyboard extends LinearLayout {
             return true;
         }
 
+        // Fast typists press the next key before they release this one. Keep the order they pressed.
+        private void rollOver() {
+            boolean types = face == Face.LETTER || face == Face.DIGIT || this == shiftKey
+                    || space && layer == Layer.ABC; // Elsewhere space rebuilds the keys mid-touch.
+            if (!types || consumed || !isPressed()) return;
+            consumed = true;
+            performClick();
+        }
+
         @Override public boolean performClick() { return super.performClick(); }
 
         @Override protected void onDetachedFromWindow() {
             removeCallbacks(repeat);
+            if (held == this) held = null;
             super.onDetachedFromWindow();
         }
     }
