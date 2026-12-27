@@ -23,6 +23,7 @@ import android.view.View;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
 import android.widget.EditText;
 import android.widget.TextView;
 import java.io.File;
@@ -101,6 +102,15 @@ public class KeyboardTest {
 
     private void typeKeys(String keys) {
         for (char key : keys.toCharArray()) ime.type(String.valueOf(key));
+    }
+
+    @Test public void unfinishedTextFromAnotherKeyboardIsKept() {
+        InputConnection ic = ime.getCurrentInputConnection();
+        ic.setComposingText("Grüezi", 1);
+        ime.onStartInputView(info, false);
+        ime.type(" ");
+        ime.type("zäme");
+        assertEquals("Grüezi zäme", editor.getText().toString());
     }
 
     @Test public void dictionaryCorrectionAndColdStart() {
