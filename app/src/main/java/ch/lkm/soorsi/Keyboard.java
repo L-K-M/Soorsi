@@ -347,7 +347,8 @@ final class Keyboard extends LinearLayout {
                     setPressed(true);
                     consumed = false;
                     cursorX = event.getX();
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    if (new Preferences(Keyboard.this.getContext()).haptic())
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     if (erase) postDelayed(repeat, 380);
                 }
                 case MotionEvent.ACTION_MOVE -> {

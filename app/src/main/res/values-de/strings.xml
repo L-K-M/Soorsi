@@ -7,6 +7,7 @@
     <string name="privacy">Soorsi funktioniert offline. Wörter bleiben auf diesem Gerät. Nachrichten werden nie gespeichert.</string>
     <string name="auto_space">Leerzeichen nach Satzzeichen</string>
     <string name="autocorrect">Tippfehler korrigieren</string>
+    <string name="haptic">Haptisches Feedback</string>
     <string name="undo">Die Löschtaste macht die Korrektur rückgängig.</string>
     <string name="vocabulary">Meine Wörter</string>
     <string name="word_hint">Neues Wort</string>
