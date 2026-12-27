@@ -317,6 +317,84 @@ because 0.7.0 replaces the importer):
   swatch so the dialog previews actual keycaps instead of only the banner art and name. Reuse the
   existing preview rendering so tests can assert it.
 
+## Deepseek-4-1-flash review
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#21](https://github.com/L-K-M/Soorsi/pull/21): next-word suggestions now follow the language of the
+  sentence. `Prediction.addFollowers` scores a follower with the same `+28`/`+12` language match the
+  completions already used, so `Ich habe das ` continues with `ist` instead of dialect `goht` and
+  `chunsch du ` stays dialect instead of offering `heute`. Four contexts pin the intent in
+  `PredictionTest.nextWordsKeepTheLanguageOfTheSentence`.
+- [#29](https://github.com/L-K-M/Soorsi/pull/29): a word that graduates into the vocabulary after its
+  third use shows one short confirmation (`Learned “wort”` / `„wort“ gelernt`). Later count bumps stay
+  quiet. `remember()` reads the stored counts instead of the field snapshot for the known/unknown
+  decision.
+- [#35](https://github.com/L-K-M/Soorsi/pull/35): alert dialogs use Soorsi's paper instead of
+  Material 3's lavender `colorSurfaceContainerHigh` (`#ECE6F0` measured in the generated previews against
+  `#FAFCFD` for the settings surface). A small `ThemeOverlay.Soorsi.Dialog` fixes every dialog — sender
+  picker, word review, theme picker, spelling pair — with light `#F1F6F8` and night `#1B262A`.
+
+Verified with the shared Gradle wrapper on each branch, all on top of `main` after 0.7.0: 55 tests green
+on #21, 55 on #29, 54 on #35 (it adds no test); `lintDebug` green on #35 with the same eight pre-existing
+warnings. The shared Gradle slots were saturated all session, so each run waited 10–25 minutes for one.
+Not verified on a device; only synthetic words and the bundled phrases were used.
+
+Importer findings were prepared as two commits but not opened as pull requests, because 0.7.0 demotes the
+import. They are preserved as patches outside the repository and still apply to `WhatsApp.java` on
+`main`; the first also answers the open `WhatsApp.WORD` accent question above.
+
+- The word filter admits only `a-z` plus a few accents, so a word containing `ß` (`Grüße`, `Straße`,
+  `heißt`) or an apostrophe (`don't`, `I'm`) is dropped. The bundled dictionary folds `ß` to `ss` and holds
+  1704 apostrophe words, so the importer cannot learn words the vocabulary would match. Reading
+  `\p{IsLatin}` plus `'`/`’` and stripping quotes from token edges fixed it; a single character pass also
+  replaced two regular expressions per token (20–30 % faster on the token stage in a 200 000-line
+  micro-benchmark, counts identical).
+- WhatsApp placeholders were learned as the writer's vocabulary. A synthetic chat of six repeated
+  placeholders produced `image`, `video`, `omitted`, `deleted`, `message`, `diese`, `gelöscht`, `hast`,
+  `nachricht`, `was`, `you` with counts up to 6. Group notices such as `Alex added Bob: +41 79 4…` were
+  offered as sender labels. Filtering `… omitted`, the deletion notices and action labels by exact text
+  fixed both.
+- Also unchanged on `main`: `MAX_WORDS` (50 000 distinct words) and 2 048 sender labels abort the whole
+  import with "Couldn't read this chat"; after the cap the reader should keep counting known words and
+  ignore new ones. A 15 MiB synthetic export takes roughly 1 s per pass per 12 MiB of text in a warm JVM,
+  and the import runs twice (discovery, then counting).
+
+Numbers and behaviours worth keeping:
+
+- `Prediction.suggest` costs about 10 µs warm for a full call on this Mac (1 000 calls in 10 ms); the
+  dictionary loads in 11–21 ms warm (0.8 s cold JIT) off the main thread. That answers the "benchmark
+  cold and warm a, s and e" item above for the ranking path: the scan is not the bottleneck, so caching
+  or moving the engine off the main thread needs a phone measurement first, not a redesign.
+- Suggestions only offer personal words and preference pairs while a prefix is being typed
+  (`if (!prefix.isEmpty())`), so they cannot hijack next-word slots. Verified by probe.
+- A word in **My words**, either side of a preference pair or a learned count never triggers an automatic
+  correction (`Vocabulary.protectedSpelling`). Verified by probe.
+- The confirmed dialect spellings get a floor of 218 once two characters are typed, even in clear English
+  (`The ec` → `ech, economic, EC`). Limiting that floor to German, dialect or unknown contexts is an open
+  question, not a settled fix.
+- A word that exists in both German and dialect cannot disambiguate its follower: `Ich weiss ` gives
+  `es, ned, no`, with dialect `ned` ahead of German `nicht`, because both get the same language bonus.
+  Weighting the older word higher, or dropping the `+12` when the two words disagree, would decide it.
+- Dialect numerals are missing from the examples: `zwöi`, `föif`, `nüün`, `zäh`, `ölf` produce unrelated
+  suggestions (`ölf` → `öle, Ölfelder, Ölförderung`). Adding them needs a source for the spellings, per
+  DIALECT.md.
+- Learned words keep their typed case through `matchCase`, but the store and the review ledger use the
+  lower-case key, so a writer who always types `Soorsisch` sees `soorsisch` in **Review learned words**.
+- `WordLearner.eligible` requires every letter after the first to be lower case, so `iPhone`, `eBay` and
+  `MacBook` can never be learned by typing; only **My words** accepts them.
+- A completion the writer immediately undoes still counts toward the pending three, so typing a word,
+  pressing Space and then Backspace three times graduates a word that was never kept.
+- The learned set has no size cap and is rewritten whole on every completion of any learned word
+  (`remember` → `saveLearned`); measure it at 1 000 learned words before shipping more learning paths.
+- The third letter row is still 1.8 % wider than the two above it: `SwissKeys.BOTTOM` holds eight letters
+  flanked by shift and backspace at `SIDE = 1.6`, so the row sums to 11.2 key units against 11 for
+  `qwertzuiopü` and `asdfghjklöä`. `SIDE = 1.5` makes the drawing and `SwissKeys.centre` exact; any change
+  moves the bottom-row diagonal slip cost by one point, so run `PredictionTest` after it.
+- Dialog buttons stack vertically at 320 dp (`Learn (0)` above `Cancel` above `Select all`). Material's
+  column order puts the newest action lowest; if that reads oddly, shorten the primary label or move
+  select-all into the title row.
+
 ## Release boundary
 
 Leave versioning, signing, publishing and release automation to the separate release work. Soorsi
