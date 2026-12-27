@@ -41,7 +41,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (Preferences.HEIGHT.equals(key)) board.applyHeight(prefs.heightPercent());
     };
     private Vocabulary personal = Vocabulary.EMPTY;
-    private boolean active, predict;
+    private boolean active, predict, multiLine;
     private int action, capsMode;
     private String offeredFor, restoredText;
     private AutoSpace automaticSpace;
@@ -110,9 +110,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         capsMode = predict ? info.inputType & (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_CAP_WORDS) : 0;
         action = (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-                ? EditorInfo.IME_ACTION_NONE : info.imeOptions & EditorInfo.IME_MASK_ACTION;
+                ? EditorInfo.IME_ACTION_NONE : info.actionLabel != null ? info.actionId : info.imeOptions & EditorInfo.IME_MASK_ACTION;
         learningAllowed = predict && (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_FILTER
                 && (info.imeOptions & EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_SEARCH;
+        multiLine = type == InputType.TYPE_CLASS_TEXT && (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
         board.start(numbers, predict, action, shouldCapitalize());
         requestPredictions();
     }
@@ -376,10 +377,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         automaticSpace = null;
         if (!typedWord.isEmpty() && canRemember(before(ic)) && safeFollowing(ic) != null) remember();
         typedWord = "";
-        if (action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED ||
-                !ic.performEditorAction(action)) {
-            sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
-        }
+        boolean noAction = action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED;
+        // Some apps send the message on a hardware Enter, so write the line break as text.
+        boolean handled = noAction ? multiLine && ic.commitText("\n", 1) : ic.performEditorAction(action);
+        if (!handled) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
         changed(true);
     }
 
