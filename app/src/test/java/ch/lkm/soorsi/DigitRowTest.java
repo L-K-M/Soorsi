@@ -152,6 +152,7 @@ public class DigitRowTest {
         @Override public void backspace() {}
         @Override public void enter() {}
         @Override public void choose(String word) {}
+        @Override public void saveWord(String word) {}
         @Override public void switchKeyboard() {}
         @Override public void moveCursor(int direction) {}
         @Override public void requestPredictions() {}

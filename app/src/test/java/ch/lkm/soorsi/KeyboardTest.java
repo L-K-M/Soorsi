@@ -274,6 +274,24 @@ public class KeyboardTest {
         assertEquals("Üöä9! zy", editor.getText().toString());
     }
 
+    @Test public void holdingASuggestionSavesItAndTappingStillCompletes() throws Exception {
+        ime.type("Soo");
+        shadowOf(Looper.getMainLooper()).idle();
+        View word = find(keyboard, "Soorsi");
+        assertNotNull(word);
+        Preferences prefs = new Preferences(ime);
+        assertFalse(prefs.words().contains("Soorsi"));
+        // A long press saves the word; the touch is consumed so no completion follows.
+        assertTrue(word.performLongClick());
+        assertEquals("Soo", editor.getText().toString());
+        assertTrue(prefs.words().contains("Soorsi"));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(ime.getString(R.string.remember, "Soorsi"), org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+        // A plain tap still completes and adds a space.
+        tap("Soorsi");
+        assertEquals("Soorsi ", editor.getText().toString());
+    }
+
     @Test public void completionChecksCurrentText() throws Exception {
         ime.type("Soo");
         shadowOf(Looper.getMainLooper()).idle();

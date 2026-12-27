@@ -27,6 +27,7 @@ final class Keyboard extends LinearLayout {
         void backspace();
         void enter();
         void choose(String word);
+        void saveWord(String word);
         void switchKeyboard();
         void moveCursor(int direction);
         void requestPredictions();
@@ -61,8 +62,13 @@ final class Keyboard extends LinearLayout {
         for (int i = 0; i < suggestions.length; ++i) {
             Key k = key(bar, "", 1, Face.WORD, 16);
             k.setEllipsize(TextUtils.TruncateAt.END);
+            k.setLongClickable(true);
 
             k.setOnClickListener(v -> listener.choose(k.getText().toString()));
+            k.setOnLongClickListener(v -> {
+                listener.saveWord(k.getText().toString());
+                return true;
+            });
             suggestions[i] = k;
         }
         clearSuggestions();
@@ -283,6 +289,14 @@ final class Keyboard extends LinearLayout {
             }
         };
 
+        // Holding a suggestion keeps the word instead of completing it.
+        private final Runnable save = new Runnable() {
+            @Override public void run() {
+                if (!isPressed() || !isAttachedToWindow()) return;
+                performLongClick();
+            }
+        };
+
         Key(String value, Face face, int size) {
             super(Keyboard.this.getContext());
             this.value = value;
@@ -349,6 +363,7 @@ final class Keyboard extends LinearLayout {
                     cursorX = event.getX();
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     if (erase) postDelayed(repeat, 380);
+                    else if (face == Face.WORD) postDelayed(save, 500);
                 }
                 case MotionEvent.ACTION_MOVE -> {
                     if (space) {
@@ -367,6 +382,7 @@ final class Keyboard extends LinearLayout {
                     boolean click = isPressed() && !consumed && event.getActionMasked() == MotionEvent.ACTION_UP;
                     setPressed(false);
                     removeCallbacks(repeat);
+                    removeCallbacks(save);
                     if (click) performClick();
                 }
             }
@@ -375,8 +391,17 @@ final class Keyboard extends LinearLayout {
 
         @Override public boolean performClick() { return super.performClick(); }
 
+        @Override public boolean performLongClick() {
+            if (face == Face.WORD) {
+                consumed = true;
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            }
+            return super.performLongClick();
+        }
+
         @Override protected void onDetachedFromWindow() {
             removeCallbacks(repeat);
+            removeCallbacks(save);
             super.onDetachedFromWindow();
         }
     }
