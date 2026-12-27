@@ -426,9 +426,9 @@ public class KeyboardTest {
             touchAt(shift, MotionEvent.ACTION_UP, 12, 15);
             assertTrue(keyboard.uppercase());
             assertEquals(Boolean.TRUE, ReflectionHelpers.getField(keyboard, "locked"));
-            assertEquals("Ä", ((TextView) find(keyboard, "A")).getText().toString());
+            assertEquals("A", ((TextView) find(keyboard, "A")).getText().toString());
             // A single tap releases caps lock again.
-            tap(ime.getString(R.string.shift));
+            tap(ime.getString(R.string.caps));
             assertFalse(keyboard.uppercase());
             assertEquals(Boolean.FALSE, ReflectionHelpers.getField(keyboard, "locked"));
         }
@@ -439,7 +439,8 @@ public class KeyboardTest {
         tap(ime.getString(R.string.shift));
         assertTrue(keyboard.uppercase());
         assertEquals(Boolean.TRUE, ReflectionHelpers.getField(keyboard, "locked"));
-        tap(ime.getString(R.string.shift));
+        // While locked the shift key announces itself as caps lock.
+        tap(ime.getString(R.string.caps));
         assertFalse(keyboard.uppercase());
         assertEquals(Boolean.FALSE, ReflectionHelpers.getField(keyboard, "locked"));
     }
