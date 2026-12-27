@@ -398,6 +398,35 @@ public class KeyboardTest {
         assertEquals("", editor.getText().toString());
     }
 
+    @Test public void spaceDragNeedsSlopThenTicksPerStep() throws Exception {
+        View space = find(keyboard, ime.getString(R.string.space));
+        List<KeyEvent> sent = new ArrayList<>();
+        InputConnection recorded = (InputConnection) Proxy.newProxyInstance(
+                InputConnection.class.getClassLoader(), new Class[]{InputConnection.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("sendKeyEvent") && args[0] != null) {
+                        sent.add((KeyEvent) args[0]);
+                    }
+                    try { return method.invoke(editor.onCreateInputConnection(info), args); }
+                    catch (InvocationTargetException e) { throw e.getCause(); }
+                });
+        ReflectionHelpers.setField(ime, "mStartedInputConnection", recorded);
+        typeKeys("abc");
+        editor.setSelection(1);
+        // Below the touch slop the gesture stays a tap and commits a space.
+        touchAt(space, MotionEvent.ACTION_DOWN, 40, 15);
+        touchAt(space, MotionEvent.ACTION_MOVE, 44, 15);
+        touchAt(space, MotionEvent.ACTION_UP, 44, 15);
+        assertEquals("abc ", editor.getText().toString());
+        // A drag past the slop moves the cursor in steps instead of typing spaces.
+        editor.setSelection(1);
+        touchAt(space, MotionEvent.ACTION_DOWN, 40, 15);
+        touchAt(space, MotionEvent.ACTION_MOVE, 90, 15);
+        touchAt(space, MotionEvent.ACTION_UP, 90, 15);
+        assertEquals("abc ", editor.getText().toString());
+        assertEquals(3, sent.stream().filter(e -> e.getKeyCode() == KeyEvent.KEYCODE_DPAD_RIGHT).count());
+    }
+
     @Test public void phonePreviewAndSetup() throws Exception {
         keyboard.suggest(new String[]{"Soorsi","Lozärn","Sursee"});
         for (KeyTheme theme : KeyTheme.values()) {

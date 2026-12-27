@@ -9,6 +9,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.util.TypedValue;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
@@ -272,9 +273,9 @@ final class Keyboard extends LinearLayout {
         final String value;
         Face face;
         private Drawable icon;
-        private boolean space, erase, consumed, armed;
+        private boolean space, erase, consumed, armed, dragging;
         private int repeatDelay;
-        private float cursorX;
+        private float cursorX, dragFrom;
         private final Runnable repeat = new Runnable() {
             @Override public void run() {
                 armed = false;
@@ -352,7 +353,8 @@ final class Keyboard extends LinearLayout {
                 case MotionEvent.ACTION_DOWN -> {
                     setPressed(true);
                     consumed = false;
-                    cursorX = event.getX();
+                    dragging = false;
+                    cursorX = dragFrom = event.getX();
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     if (erase) {
                         repeatDelay = 380;
@@ -362,10 +364,18 @@ final class Keyboard extends LinearLayout {
                 }
                 case MotionEvent.ACTION_MOVE -> {
                     if (space) {
+                        // A drag past the touch slop moves the cursor; a shorter wiggle still
+                        // counts as a tap and commits a space on release.
+                        if (!dragging && Math.abs(event.getX() - dragFrom)
+                                > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
+                            dragging = true;
+                            consumed = true;
+                        }
                         int step = dp(14);
-                        while (Math.abs(event.getX() - cursorX) >= step) {
+                        while (dragging && Math.abs(event.getX() - cursorX) >= step) {
                             int direction = event.getX() > cursorX ? 1 : -1;
                             listener.moveCursor(direction);
+                            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                             consumed = true;
                             cursorX += direction * step;
                         }
