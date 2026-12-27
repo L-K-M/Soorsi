@@ -9,7 +9,7 @@ These changes are implemented in open pull requests, not merged by this review:
 - [#6](https://github.com/L-K-M/Soorsi/pull/6): suggestions are hidden at mid-word cursors and over selections where replacement is not allowed.
 - [#8](https://github.com/L-K-M/Soorsi/pull/8): Backspace can retry a partially typed recognized domain ending without deleting the original automatic space.
 - [#7](https://github.com/L-K-M/Soorsi/pull/7): regression coverage for editor actions, rejected actions, no-enter-action fallback, numeric/phone/date opt-outs and restart cleanup.
-- [#9](https://github.com/L-K-M/Soorsi/pull/9): malformed imported-word counts no longer crash vocabulary loading or hide valid entries.
+- [#9](https://github.com/L-K-M/Soorsi/pull/9): malformed local word counts no longer crash vocabulary loading or hide valid entries.
 
 Validation is tracked in the pull requests. The shared Gradle queue prevented a clean local baseline
 from starting during the initial review window; no device installation or real user data was used.
@@ -32,10 +32,6 @@ from starting during the initial review window; no device installation or real u
 
 ## Settings, import and privacy
 
-- `ChatImport` holds the URI, sender and review selection only in memory. Rotation or process
-  recreation loses an in-progress import. Save only non-sensitive UI state (stage and selected
-  word keys), reacquire the content URI safely, and never persist sender names or message bodies.
-  Add lifecycle and privacy tests before changing this flow.
 - My words and spelling preferences are removed immediately by a chip's close icon with no Undo.
   Add a short Undo that restores the exact word or pair. Keep the existing explicit confirmation
   for forgetting all imported words, and do not retain message context.
