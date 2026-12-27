@@ -207,6 +207,42 @@ from starting during the initial review window; no device installation or real u
   hardware keyboard behavior, rotation/unfolding and editor-specific actions. Robolectric previews
   cannot establish those qualities.
 
+## Glm-5-3-flash review
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#11](https://github.com/L-K-M/Soorsi/pull/11): the number pad gains the globe key, so number,
+  phone and datetime fields can open Android's keyboard picker without leaving the field; the
+  keypad's punctuation keys give up a little width to keep erase and enter comfortable.
+- [#12](https://github.com/L-K-M/Soorsi/pull/12): spelling preference pairs skip entries with
+  empty halves, and a new `PreferencesTest` pins the robust reading of saved counts (malformed,
+  empty, negative) plus the legacy `imported` to `learned` upgrade. Main's `5ab7a7f` already fixed
+  the counts side; this PR closes the preferred-pairs gap and covers both.
+- [#22](https://github.com/L-K-M/Soorsi/pull/22): holding a suggestion for half a second saves it
+  under My words with a short toast; a tap still completes. Standard long-click action for
+  accessibility; unreachable in restricted fields.
+- [#13](https://github.com/L-K-M/Soorsi/pull/13) is superseded by main's `5ab7a7f`, which already
+  rebuilds the running keyboard's vocabulary when `words`, `preferred` or `learned` changes.
+  Kept open for the user to close.
+
+Verified locally on the merged state of #11, #12 and #22 with the shared Gradle wrapper:
+`testDebugUnitTest lintDebug assembleDebug` green, 59 tests, no lint errors. Not verified on a
+device; no real user data used.
+
+New ideas from this review (settings/vocabulary scope; the WhatsApp import items were dropped
+because 0.7.0 replaces the importer):
+
+- Long-press accents on letter keys: a small popup per key offering the regional alternates that
+  make sense on a Swiss QWERTZ (for example `a` → `à â`, `s` → `ß`, `u` → `û ù`). Needs popup
+  infrastructure and a reduced-motion-safe animation; keep the popup keys at the same tap height
+  as the row below.
+- Word-wise backspace deletion: after a hold threshold (about 1.5 s), repeat deletes whole words
+  via `deleteSurroundingTextInCodePoints` instead of characters, with the same undo record shape
+  the correction undo uses so Backspace can restore. Must stay disabled in restricted fields.
+- Theme thumbnails in the picker: draw a miniature three-key motif with `KeyArt.cap` inside each
+  swatch so the dialog previews actual keycaps instead of only the banner art and name. Reuse the
+  existing preview rendering so tests can assert it.
+
 ## Release boundary
 
 Leave versioning, signing, publishing and release automation to the separate release work. Soorsi
