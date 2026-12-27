@@ -120,6 +120,7 @@ final class Keyboard extends LinearLayout {
         show(numbers ? Layer.NUMBER : Layer.ABC);
     }
 
+    boolean started() { return layer != null; }
     boolean wantsSuggestions() { return predict && layer == Layer.ABC; }
     boolean uppercase() { return upper; }
 

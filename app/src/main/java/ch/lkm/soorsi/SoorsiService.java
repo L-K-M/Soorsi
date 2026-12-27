@@ -46,6 +46,14 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private String offeredFor, restoredText;
     private AutoSpace automaticSpace;
     private Undo undo;
+    private Field field;
+    // Compared by value, because Android hands over a new EditorInfo each time.
+    private record Field(int type, int options, int id, String name, String app, String hint) {
+        static Field of(EditorInfo info) {
+            return new Field(info.inputType, info.imeOptions, info.fieldId, info.fieldName, info.packageName,
+                    info.hintText == null ? null : info.hintText.toString());
+        }
+    }
     private record Undo(String before, String inserted, String original, boolean typed) {}
 
     private void reloadVocabulary() {
@@ -96,11 +104,17 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         if (board == null) return;
+        Field next = Field.of(info);
+        // Apps restart input while you type, e.g. after adding a mention. Keep the symbols, Caps Lock and undo.
+        boolean same = restarting && active && board.started() && next.equals(field);
+        field = next;
         active = true;
         typedWord = "";
-        undo = null;
-        restoredText = null;
-        automaticSpace = null;
+        if (!same) {
+            undo = null;
+            restoredText = null;
+            automaticSpace = null;
+        }
         offeredFor = null;
         int type = info.inputType & InputType.TYPE_MASK_CLASS;
         boolean numbers = type == InputType.TYPE_CLASS_NUMBER || type == InputType.TYPE_CLASS_PHONE
@@ -113,7 +127,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 ? EditorInfo.IME_ACTION_NONE : info.imeOptions & EditorInfo.IME_MASK_ACTION;
         learningAllowed = predict && (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_FILTER
                 && (info.imeOptions & EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_SEARCH;
-        board.start(numbers, predict, action, shouldCapitalize());
+        if (same) board.autoShift(shouldCapitalize());
+        else board.start(numbers, predict, action, shouldCapitalize());
         requestPredictions();
     }
 
@@ -129,6 +144,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     private void reset() {
         active = false;
+        field = null;
         learningAllowed = false;
         typedWord = "";
         undo = null;
