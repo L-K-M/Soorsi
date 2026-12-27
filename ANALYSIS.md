@@ -46,6 +46,13 @@ Remaining future work from this review:
   devices. Consider a background computation with a generation counter.
 - The `Prediction` model (~1.6 MB `words.bin` loaded into memory) is never released.
   Override `onTrimMemory()` to drop the model under memory pressure and reload lazily.
+- `SoorsiService.refresh()` calls `ic.getTextBeforeCursor(96, 0)` on every keystroke — an
+  IPC round-trip to the input connection. Debounce prediction requests or cache the context
+  text between keystrokes to reduce IPC overhead.
+- `Prediction.Context.parse()` runs a regex split (`[^\p{L}'’]+`) on every prediction request,
+  allocating a new array each time. Replace with a manual character scan to reduce GC pressure.
+- Switching themes creates a new `KeyArt` instance, re-decoding the skull bitmap each time.
+  Cache `KeyArt` instances per theme or at least cache the decoded bitmap statically.
 
 ### Features
 
@@ -55,6 +62,10 @@ Remaining future work from this review:
 - No bulk "clear all" for manually added "My words" — chips can only be removed individually.
   WhatsApp imports have a forget-all flow; manual words do not.
 - No custom delimiter after suggestion tap — suggestions always insert a trailing space.
+- No export/import of personal vocabulary (My words, spelling preferences, WhatsApp counts).
+  Users lose custom vocabulary when switching devices. Add JSON export/import.
+- No per-app or per-input-type keyboard settings. Height, theme and typing toggles are global.
+  Consider per-app overrides for height (e.g. taller in messaging, shorter in browsers).
 
 ### Visual and layout
 
@@ -64,6 +75,16 @@ Remaining future work from this review:
   accessibility is correct, but some users may find the branding distracting.
 - Minimum keyboard row height is 28dp at 80% on short screens, below the 48dp touch-target
   guideline. Acceptable tradeoff for a keyboard; users can increase height via the slider.
+- Memphis theme spacebar zigzag/checker decorations may overlap the "Soorsi" text on narrow
+  screens (320dp). Hide decorations when key width is below a threshold.
+- Bubblegum theme heart decorations on the spacebar may overlap text on narrow screens.
+  Same fix: conditionally hide decorations on narrow keys.
+- Theme picker swatches use a generic semi-transparent blue pressed overlay (`0x22007881`)
+  that doesn't match any theme's pressed color. Use a theme-appropriate pressed tint.
+- No visual indicator of the current input layer (ABC vs symbols vs more). Consider a subtle
+  background tint on the active layer's mode key.
+- Spacebar drag-to-move-cursor uses a fixed 14dp step, which feels inconsistent across
+  screen densities. Make the step proportional to key width or use velocity-based movement.
 
 ### Code quality
 
@@ -73,6 +94,41 @@ Remaining future work from this review:
   Studio layout preview. A rewrite to XML would be a large refactor.
 - Scoring constants in `Prediction.java` (255, 350, 520, 410, etc.) are undocumented. A
   comment block explaining the scoring tiers would help future maintainers.
+- `KeyArt.java` is a god class (299 lines) with large switch statements for all five themes.
+  Extract each theme into its own renderer class implementing a common interface.
+- No ProGuard/R8 rules. The binary dictionary format and reflection usage in tests may break
+  with minification. Add rules for release builds.
+- `SoorsiService.java` (334 lines) tightly couples input connection handling, predictions,
+  auto-space, undo and keyboard events. Extract auto-space and undo logic into separate classes.
+- Many magic numbers throughout the codebase (14dp cursor step, 400ms double-tap, 64ms repeat,
+  96 context chars, various scoring values). Extract named constants.
+
+## Delight and polish
+
+These are optional enhancements to make the keyboard feel more premium and delightful:
+
+- **Theme transition animation**: cross-fade or slide between themes (0.2–0.3s) instead of
+  instant switching. Feels more polished.
+- **Key press ripple/particle effects**: subtle theme-appropriate feedback on key press
+  (e.g. confetti for Bubblegum, sparks for Sunset Drive). Respect reduced motion settings.
+- **Suggestion bar slide-in animation**: slide suggestions in from bottom or fade in when
+  they change, instead of appearing instantly.
+- **Custom key sounds**: optional audio feedback (typewriter clicks for Classic, pops for
+  Bubblegum). Complements the existing haptic feedback.
+- **Animated spacebar**: subtle idle animation (breathing gradient, scrolling pattern) when
+  the keyboard is idle. Respect reduced motion.
+- **Long-press period key for punctuation menu**: popup with `!`, `?`, `...`, `…` for fast
+  access without switching layers.
+- **Swipe down on suggestion bar to dismiss**: temporarily collapse the suggestion bar to
+  reclaim vertical space. Tap or type to restore.
+- **Quick settings from keyboard**: long-press the globe key to show a quick settings bottom
+  sheet (theme, height, toggles) without leaving the keyboard.
+- **Loading state for suggestions**: show subtle skeleton dots in suggestion slots while the
+  prediction model loads on first keyboard open.
+- **Easter eggs**: small surprises for power users (e.g. typing "soorsi" five times triggers
+  confetti; rare dialect words get a special highlight).
+- **Customizable accent color**: let users pick an accent color that overrides each theme's
+  primary color for personalization.
 
 ## Step-5 review changes
 
@@ -150,6 +206,42 @@ from starting during the initial review window; no device installation or real u
 - Real-device validation is still needed for IME insets, touch comfort, TalkBack focus order,
   hardware keyboard behavior, rotation/unfolding and editor-specific actions. Robolectric previews
   cannot establish those qualities.
+
+## Glm-5-3-flash review
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#11](https://github.com/L-K-M/Soorsi/pull/11): the number pad gains the globe key, so number,
+  phone and datetime fields can open Android's keyboard picker without leaving the field; the
+  keypad's punctuation keys give up a little width to keep erase and enter comfortable.
+- [#12](https://github.com/L-K-M/Soorsi/pull/12): spelling preference pairs skip entries with
+  empty halves, and a new `PreferencesTest` pins the robust reading of saved counts (malformed,
+  empty, negative) plus the legacy `imported` to `learned` upgrade. Main's `5ab7a7f` already fixed
+  the counts side; this PR closes the preferred-pairs gap and covers both.
+- [#22](https://github.com/L-K-M/Soorsi/pull/22): holding a suggestion for half a second saves it
+  under My words with a short toast; a tap still completes. Standard long-click action for
+  accessibility; unreachable in restricted fields.
+- [#13](https://github.com/L-K-M/Soorsi/pull/13) is superseded by main's `5ab7a7f`, which already
+  rebuilds the running keyboard's vocabulary when `words`, `preferred` or `learned` changes.
+  Kept open for the user to close.
+
+Verified locally on the merged state of #11, #12 and #22 with the shared Gradle wrapper:
+`testDebugUnitTest lintDebug assembleDebug` green, 59 tests, no lint errors. Not verified on a
+device; no real user data used.
+
+New ideas from this review (settings/vocabulary scope; the WhatsApp import items were dropped
+because 0.7.0 replaces the importer):
+
+- Long-press accents on letter keys: a small popup per key offering the regional alternates that
+  make sense on a Swiss QWERTZ (for example `a` → `à â`, `s` → `ß`, `u` → `û ù`). Needs popup
+  infrastructure and a reduced-motion-safe animation; keep the popup keys at the same tap height
+  as the row below.
+- Word-wise backspace deletion: after a hold threshold (about 1.5 s), repeat deletes whole words
+  via `deleteSurroundingTextInCodePoints` instead of characters, with the same undo record shape
+  the correction undo uses so Backspace can restore. Must stay disabled in restricted fields.
+- Theme thumbnails in the picker: draw a miniature three-key motif with `KeyArt.cap` inside each
+  swatch so the dialog previews actual keycaps instead of only the banner art and name. Reuse the
+  existing preview rendering so tests can assert it.
 
 ## Release boundary
 
