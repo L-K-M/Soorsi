@@ -160,6 +160,12 @@ Open pull requests from this review, not merged by it:
   remaining allocation one 1.6 MB buffer copy is transient, forced by `minSdk 27` having no
   `readAllBytes`.
 
+Each of the three ran `testDebugUnitTest lintDebug assembleDebug` green on its head commit
+([#16](https://github.com/L-K-M/Soorsi/pull/16) 58 tests, [#32](https://github.com/L-K-M/Soorsi/pull/32)
+58, [#26](https://github.com/L-K-M/Soorsi/pull/26) 59) with the same eight pre-existing lint
+warnings `main` reports and no new ones. The branches have no CI; these are local Gradle runs
+recorded on the pull requests.
+
 Remaining work, each with the measurement that justifies it:
 
 - Measure the same keystroke costs on a low-end Android target. The JVM says the engine is tens of
