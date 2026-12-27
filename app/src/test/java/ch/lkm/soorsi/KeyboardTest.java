@@ -219,19 +219,32 @@ public class KeyboardTest {
         assertEquals(prefix + "vool. Hoi... ", editor.getText().toString());
     }
 
-    @Test public void emojiAtContextBoundaryDoesNotSplitSurrogatePair() {
-        // Build a string where an emoji (surrogate pair) straddles the 96-char context boundary.
-        // "a" * 95 + emoji (2 chars) = 97 chars. tail() should keep the full emoji.
+    @Test public void tailDoesNotSplitSurrogatePair() throws Exception {
+        // Build a string where the emoji's low surrogate falls exactly at the
+        // 96-char tail() boundary. "a"*95 + emoji (2 chars) + "b"*95 = 192 chars.
+        // tail() start = 192 - 96 = 96, which is the emoji's low surrogate.
         String emoji = "🌄"; // U+1F304, surrogate pair in UTF-16
-        String prefix = "a".repeat(95) + emoji;
-        assertEquals(97, prefix.length());
-        // Simulate text before cursor that includes the emoji at the boundary.
-        editor.setText(prefix + "vool");
-        editor.setSelection(prefix.length() + 4);
-        ime.onStartInputView(info, true);
-        ime.type(" ");
-        // The correction should still work: "vool" -> "cool" even with emoji in context.
-        assertEquals(prefix + "cool ", editor.getText().toString());
+        String text = "a".repeat(95) + emoji + "b".repeat(95);
+        assertEquals(192, text.length());
+        assertTrue(Character.isLowSurrogate(text.charAt(96)));
+        assertTrue(Character.isHighSurrogate(text.charAt(95)));
+
+        java.lang.reflect.Method tail = SoorsiService.class.getDeclaredMethod("tail", String.class);
+        tail.setAccessible(true);
+        String result = (String) tail.invoke(null, text);
+
+        // The result must start with the full emoji (high+low surrogate), not a lone low surrogate.
+        assertEquals(97, result.length()); // 96 chars + 1 extra to keep the pair intact
+        assertTrue(Character.isHighSurrogate(result.charAt(0)));
+        assertTrue(Character.isLowSurrogate(result.charAt(1)));
+        assertEquals(emoji, result.substring(0, 2));
+    }
+
+    @Test public void tailKeepsShortStringsIntact() throws Exception {
+        java.lang.reflect.Method tail = SoorsiService.class.getDeclaredMethod("tail", String.class);
+        tail.setAccessible(true);
+        assertEquals("hello", (String) tail.invoke(null, "hello"));
+        assertEquals("", (String) tail.invoke(null, ""));
     }
 
     @Test public void sensitiveFields() {
