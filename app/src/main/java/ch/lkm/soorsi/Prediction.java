@@ -154,7 +154,10 @@ final class Prediction {
         if (!prefix.isEmpty()) {
             for (var pair : personal.preferred().entrySet()) {
                 String preferred = pair.getValue();
-                if (pair.getKey().equals(prefix) || lower(preferred).startsWith(prefix)) {
+                if (pair.getKey().equals(prefix)) {
+                    // An explicit mapping wins even when three shorter targets share this prefix.
+                    top.offer(preferred, 600);
+                } else if (lower(preferred).startsWith(prefix)) {
                     top.offer(preferred, 520 - preferred.length());
                 }
             }
