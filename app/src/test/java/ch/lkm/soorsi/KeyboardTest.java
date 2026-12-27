@@ -21,6 +21,7 @@ import android.os.Looper;
 import android.text.InputType;
 import android.view.View;
 import android.view.MotionEvent;
+import android.view.KeyEvent;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
@@ -103,6 +104,12 @@ public class KeyboardTest {
         for (char key : keys.toCharArray()) ime.type(String.valueOf(key));
     }
 
+    private void deliverBackspaceKey() {
+        editor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
+        editor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL));
+        ReflectionHelpers.setField(ime, "mStartedInputConnection", editor.onCreateInputConnection(info));
+    }
+
     @Test public void dictionaryCorrectionAndColdStart() {
         Prediction loaded = ReflectionHelpers.getField(ime, "model");
         ReflectionHelpers.setField(ime, "model", null);
@@ -152,23 +159,37 @@ public class KeyboardTest {
     }
 
     @Test public void backspaceCanRetryAPartialDomainEnding() {
-        typeKeys("soorsi. Ch");
+        typeKeys("soorsi.Ch");
+        assertEquals("soorsi. Ch",
+                ime.getCurrentInputConnection().getTextBeforeCursor(96, 0).toString());
+        assertEquals(new AutoSpace("soorsi. ", "Ch"),
+                ReflectionHelpers.getField(ime, "automaticSpace"));
         ime.backspace();
-        assertEquals("soorsi. ", editor.getText().toString());
+        assertEquals(new AutoSpace("soorsi. ", "C"),
+                ReflectionHelpers.getField(ime, "automaticSpace"));
+        deliverBackspaceKey();
+        assertEquals("soorsi. C", editor.getText().toString());
         ime.type("h");
+        assertEquals("soorsi. Ch", editor.getText().toString());
+        assertEquals(new AutoSpace("soorsi. ", "Ch"),
+                ReflectionHelpers.getField(ime, "automaticSpace"));
+        var connection = ime.getCurrentInputConnection();
+        assertEquals("soorsi. Ch", connection.getTextBeforeCursor(96, 0).toString());
+        assertEquals("", connection.getTextAfterCursor(1, 0).toString());
         ime.type(" ");
         assertEquals("soorsi.ch ", editor.getText().toString());
     }
 
     @Test public void backspaceDoesNotRestoreDomainStateAfterCursorMoves() {
-        typeKeys("soorsi. Ch");
+        typeKeys("soorsi.Ch");
         editor.setSelection(8);
         ime.onUpdateSelection(10, 10, 8, 8, 8, 10);
         ime.backspace();
+        deliverBackspaceKey();
         assertEquals("soorsi.Ch", editor.getText().toString());
         ime.type("h");
         ime.type(" ");
-        assertEquals("soorsi.hCh ", editor.getText().toString());
+        assertEquals("soorsi.h Ch", editor.getText().toString());
     }
 
     @Test public void personalWordsAndPrivateFieldsAlsoSkipCorrectionsOnPunctuation() {

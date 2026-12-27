@@ -304,7 +304,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         automaticSpace = null;
         if (!restored) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
-            if (partialDomain) automaticSpace = new AutoSpace(pending.before());
+            if (partialDomain) {
+                String suffix = pending.suffix();
+                automaticSpace = new AutoSpace(pending.before(), suffix.substring(0, suffix.length() - 1));
+            }
         }
         changed(true);
     }
