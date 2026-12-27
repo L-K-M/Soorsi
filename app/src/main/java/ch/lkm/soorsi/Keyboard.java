@@ -282,7 +282,8 @@ final class Keyboard extends LinearLayout {
                 consumed = true;
                 listener.backspace();
                 performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                repeatDelay = Math.max(28, repeatDelay - 6);
+                // After the initial delay, repeat from 64ms and accelerate towards 28ms.
+                repeatDelay = repeatDelay > 70 ? 64 : Math.max(28, repeatDelay - 6);
                 postDelayed(this, repeatDelay);
                 armed = true;
             }
