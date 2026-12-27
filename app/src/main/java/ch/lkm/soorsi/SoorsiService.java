@@ -294,12 +294,18 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (!active || ic == null) return;
         Undo last = undo;
         undo = null;
+        AutoSpace pending = automaticSpace;
+        boolean partialDomain = pending != null && !pending.fresh()
+                && tail(pending.before() + pending.suffix()).equals(before(ic));
         boolean restored = last != null ? replace(ic, last.before, last.inserted, last.original)
                 : automaticSpace != null && automaticSpace.fresh() && replace(ic, automaticSpace.before(), " ", "");
         // The next space or mark must let the user keep the spelling they just restored.
         restoredText = restored && last != null ? before(ic) : null;
         automaticSpace = null;
-        if (!restored) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+        if (!restored) {
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+            if (partialDomain) automaticSpace = new AutoSpace(pending.before());
+        }
         changed(true);
     }
 

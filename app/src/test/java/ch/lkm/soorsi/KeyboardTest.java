@@ -151,6 +151,26 @@ public class KeyboardTest {
         assertTrue(editor.getText().toString().endsWith("Soorsi. ch"));
     }
 
+    @Test public void backspaceCanRetryAPartialDomainEnding() {
+        typeKeys("soorsi. Ch");
+        ime.backspace();
+        assertEquals("soorsi. ", editor.getText().toString());
+        ime.type("h");
+        ime.type(" ");
+        assertEquals("soorsi.ch ", editor.getText().toString());
+    }
+
+    @Test public void backspaceDoesNotRestoreDomainStateAfterCursorMoves() {
+        typeKeys("soorsi. Ch");
+        editor.setSelection(8);
+        ime.onUpdateSelection(10, 10, 8, 8, 8, 10);
+        ime.backspace();
+        assertEquals("soorsi.Ch", editor.getText().toString());
+        ime.type("h");
+        ime.type(" ");
+        assertEquals("soorsi.hCh ", editor.getText().toString());
+    }
+
     @Test public void personalWordsAndPrivateFieldsAlsoSkipCorrectionsOnPunctuation() {
         Preferences prefs = new Preferences(ime);
         prefs.change("Vool", true);
