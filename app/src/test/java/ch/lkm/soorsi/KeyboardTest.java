@@ -340,14 +340,33 @@ public class KeyboardTest {
         assertEquals("", editor.getText().toString());
     }
 
-    @Test public void configurationChangeRecalculatesHeight() {
-        int before = keyboard.getHeight();
-        android.content.res.Configuration config = new android.content.res.Configuration();
-        config.screenHeightDp = 400; // Short screen, like landscape
-        ime.onConfigurationChanged(config);
-        // applyHeight should have been called; the keyboard should be shorter
-        // (or at least re-laid out). We verify no crash and the method ran.
-        assertTrue(keyboard.getHeight() >= 0);
+    @Test public void applyHeightRecalculatesForDifferentScreenHeights() throws Exception {
+        // The class-level @Config sets h=800dp. Measure the keyboard at that height.
+        render(keyboard, 360, 0, "height-tall-screen");
+        int tallHeight = keyboard.getHeight();
+        assertTrue("Keyboard should have a positive height", tallHeight > 0);
+
+        // Change the screen height in resources to a short screen (landscape-like).
+        // This simulates what happens when the device rotates or unfolds.
+        android.content.res.Configuration config =
+                new android.content.res.Configuration(keyboard.getResources().getConfiguration());
+        config.screenHeightDp = 400;
+        keyboard.getResources().updateConfiguration(config,
+                keyboard.getResources().getDisplayMetrics());
+        assertEquals("Resources should reflect the new screen height", 400,
+                keyboard.getResources().getConfiguration().screenHeightDp);
+
+        // Re-apply the same saved height percentage (unchanged) and re-measure.
+        keyboard.applyHeight(100);
+        render(keyboard, 360, 0, "height-short-screen");
+        int shortHeight = keyboard.getHeight();
+        assertTrue("Keyboard should have a positive height on short screen", shortHeight > 0);
+
+        // At h=800dp: letters=54dp rows. At h=400dp: letters=35dp rows.
+        // The total keyboard height must shrink noticeably on the shorter screen.
+        assertTrue("Keyboard height should shrink on a shorter screen: tall=" + tallHeight
+                        + " short=" + shortHeight,
+                shortHeight < tallHeight);
     }
 
     @Test public void phonePreviewAndSetup() throws Exception {
