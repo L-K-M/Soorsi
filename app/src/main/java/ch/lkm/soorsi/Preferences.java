@@ -44,6 +44,9 @@ final class Preferences {
         data.edit().putInt(HEIGHT, percent).apply();
     }
 
+    boolean autoSpace() { return data.getBoolean("auto_space", true); }
+    void setAutoSpace(boolean enabled) { data.edit().putBoolean("auto_space", enabled).apply(); }
+
     boolean correct() { return data.getBoolean("correct", true); }
     void setCorrect(boolean enabled) { data.edit().putBoolean("correct", enabled).apply(); }
 

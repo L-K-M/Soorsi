@@ -86,13 +86,10 @@ public final class MainActivity extends Activity {
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         ((TextInputLayout) sample.getTag()).setPlaceholderText(getString(R.string.example));
 
-        MaterialSwitch autocorrect = new MaterialSwitch(this);
-        autocorrect.setMinHeight(dp(56));
-        autocorrect.setText(R.string.autocorrect);
-        autocorrect.setTextSize(16);
-        autocorrect.setChecked(prefs.correct());
-        autocorrect.setOnCheckedChangeListener((v,on) -> prefs.setCorrect(on));
-        body.addView(autocorrect);
+        typingSwitch(body, R.string.auto_space, prefs.autoSpace())
+                .setOnCheckedChangeListener((v, on) -> prefs.setAutoSpace(on));
+        typingSwitch(body, R.string.autocorrect, prefs.correct())
+                .setOnCheckedChangeListener((v, on) -> prefs.setCorrect(on));
         label(body, R.string.undo, 14, 0);
 
         label(body, R.string.vocabulary, 20, 24);
@@ -131,6 +128,16 @@ public final class MainActivity extends Activity {
         imports = new ChatImport(this, prefs, body);
         label(body, R.string.privacy, 14, 22);
         setContentView(scroll);
+    }
+
+    private MaterialSwitch typingSwitch(LinearLayout body, int label, boolean checked) {
+        MaterialSwitch control = new MaterialSwitch(this);
+        control.setMinHeight(dp(56));
+        control.setText(label);
+        control.setTextSize(16);
+        control.setChecked(checked);
+        body.addView(control);
+        return control;
     }
 
     private void heightControl(LinearLayout body) {

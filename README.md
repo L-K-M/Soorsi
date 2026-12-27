@@ -11,9 +11,16 @@ Soorsi is an offline Android keyboard for people who mix Swiss German, Swiss Sta
 3. Return to the app and tap **Choose keyboard**. Select Soorsi.
 4. Try typing `Ech ha grad s Up`, `Can you send me the Rech` or `die Stras` in the test field.
 
-Tap a suggestion to complete a word and add a space. A following punctuation mark takes the space’s place. Hold backspace to delete repeatedly, double-tap shift for caps lock, or drag sideways on the spacebar to move the cursor. The globe opens Android’s keyboard picker.
+Tap a suggestion to complete a word and add a space. If you type punctuation next, it goes before that space. Hold backspace to delete repeatedly, double-tap shift for caps lock, or drag sideways on the spacebar to move the cursor. The globe opens Android’s keyboard picker.
 
-**My words** lets you save your own spellings and remove them later. A short list of common typos can be corrected when you press space. Backspace immediately restores the original spelling. You can disable automatic corrections in the app.
+## Typing settings
+
+Both switches are on by default. You can change them independently in Soorsi.
+
+- **Space after punctuation** adds a space after a period, comma, question mark, exclamation mark, colon or semicolon at the end of a message. Pressing space yourself won’t double it. Punctuation stays together in `?!` and `...`, as do digits in `3.14`, `4,50` and `12:30`.
+- **Fix common typos** checks a short list when you type a space or punctuation. For example, `vool!` becomes `cool!`. Press Backspace immediately to restore what you typed before the last key. Words saved in **My words**, preferred spellings and words learned from WhatsApp are protected.
+
+Soorsi recognizes addresses starting with `https://` or `www.` and words containing `@`. In a chat, if you type `soorsi.ch` you may see `soorsi. Ch` until you press Space, Enter, `/` or `?`. Soorsi then joins the address. This works for `.ch`, `.com`, `.net` and `.org` if you didn't press Space after the dot. For other endings, tap Backspace once just after the dot to remove the automatic space.
 
 ## Keyboard height
 
@@ -56,9 +63,9 @@ Soorsi ranks completions from all three vocabularies. It checks the preceding on
 
 ## Privacy
 
-The keyboard runs on the device and requests no internet permission. It reads up to 96 characters before the cursor for context in supported text fields. It checks the selection and following character before replacing text. It skips predictions and corrections in password, number, URL, email address and other restricted fields, including those marked for no suggestions or no personalized learning. It relies on apps to identify those fields.
+The keyboard runs on the device and requests no internet permission. It reads up to 96 characters before the cursor for context in supported text fields. It checks the selection and following character before replacing text. It skips predictions, automatic spacing and corrections in password, number, URL, email address and other restricted fields, including those marked for no suggestions or no personalized learning. It relies on apps to identify those fields.
 
-Soorsi saves your theme, keyboard height, correction setting, manual spellings, preference pairs and the selected words with counts in private app storage. It keeps no typing history. The importer reads only the export you choose. It saves no sender names, message text or copy of the file. The original export remains where you saved it.
+Soorsi saves your theme, keyboard height, typing settings, manual spellings, preference pairs and the selected words with counts in private app storage. It keeps no typing history. The importer reads only the export you choose. It saves no sender names, message text or copy of the file. The original export remains where you saved it.
 
 ## Build and test
 

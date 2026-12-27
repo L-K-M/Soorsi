@@ -224,7 +224,17 @@ final class Prediction {
     static String correction(String typed, Set<String> personal) {
         String key = lower(typed);
         String corrected = switch (key) {
+            case "vool" -> "cool";
             case "teh" -> "the";
+            case "thsi", "tihs" -> "this";
+            case "taht", "thta" -> "that";
+            case "wiht", "wtih" -> "with";
+            case "coudl" -> "could";
+            case "woudl" -> "would";
+            case "shoudl" -> "should";
+            case "becuase", "beacuse" -> "because";
+            case "pleaes", "pelase" -> "please";
+            case "keybaord" -> "keyboard";
             case "adn" -> "and";
             case "thnaks", "thansk" -> "thanks";
             case "helllo" -> "hello";
@@ -232,9 +242,16 @@ final class Prediction {
             case "seperate" -> "separate";
             case "udn" -> "und";
             case "nciht", "nihct" -> "nicht";
-            case "dnake" -> "danke";
+            case "dnake", "dankr" -> "danke";
+            case "bitet", "btite" -> "bitte";
+            case "shcon", "scohn" -> "schon";
+            case "shcön", "scöhn" -> "schön";
+            case "glecih", "gelich" -> "gleich";
+            case "wiedre" -> "wieder";
+            case "eshc" -> "esch";
+            case "chnusch", "chunshc" -> "chunsch";
             case "funktinoiert" -> "funktioniert";
-            case "vileleicht" -> "vielleicht";
+            case "vileleicht", "vielleciht" -> "vielleicht";
             default -> null;
         };
         if (corrected == null || !matchCase(key, typed, false).equals(typed)

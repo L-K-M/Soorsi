@@ -8,7 +8,8 @@
     <string name="try_here">Try typing here</string>
     <string name="example" translatable="false">Ech ha s Update installiert.</string>
     <string name="privacy">Soorsi works offline. Your spellings and selected word counts stay on this device.</string>
-    <string name="autocorrect">Fix common typos on space</string>
+    <string name="auto_space">Space after punctuation</string>
+    <string name="autocorrect">Fix common typos</string>
     <string name="undo">Backspace undoes a correction.</string>
     <string name="vocabulary">My words</string>
     <string name="word_hint">Add a spelling</string>

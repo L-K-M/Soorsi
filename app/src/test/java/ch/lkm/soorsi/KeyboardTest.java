@@ -92,6 +92,116 @@ public class KeyboardTest {
         assertEquals("the ech ned ", editor.getText().toString());
     }
 
+    private void typeKeys(String keys) {
+        for (char key : keys.toCharArray()) ime.type(String.valueOf(key));
+    }
+
+    @Test public void punctuationAfterWordsAndCorrections() {
+        typeKeys("Hey,ech finds vool!");
+        assertEquals("Hey, ech finds cool! ", editor.getText().toString());
+        ime.backspace();
+        assertEquals("Hey, ech finds vool", editor.getText().toString());
+        ime.type(" ");
+        assertEquals("Hey, ech finds cool ", editor.getText().toString());
+        typeKeys("Vool. thsi eshc dnake;");
+        assertEquals("Hey, ech finds cool Cool. this esch danke; ", editor.getText().toString());
+    }
+
+    @Test public void questionAndExclamationOnSymbolLayer() {
+        tap("v"); tap("o"); tap("o"); tap("l");
+        tap("?123"); tap("?"); tap("!");
+        assertEquals("cool?! ", editor.getText().toString());
+        tap("Soorsi"); tap("j"); tap("o"); tap("."); tap("."); tap(".");
+        assertEquals("cool?! jo... ", editor.getText().toString());
+        tap(ime.getString(R.string.backspace));
+        assertEquals("cool?! jo...", editor.getText().toString());
+    }
+
+    @Test public void noExtraSpacesInNumbersLinksOrBeforeClosingMarks() {
+        typeKeys("Ziit:12:30, 3.14 4,50 27.12.2026 (echt!) Ja.");
+        assertEquals("Ziit: 12:30, 3.14 4,50 27.12.2026 (echt!) Ja. ", editor.getText().toString());
+        String addresses = "https://soorsi.ch/a?b=1 www.example.org test@soorsi.ch";
+        typeKeys(addresses);
+        assertTrue(editor.getText().toString().endsWith(addresses));
+    }
+
+    @Test public void onlyJoinCompletedDomainEndingsAfterAnAutomaticSpace() {
+        typeKeys("Hoi.Chunsch hüt?gib soorsi.Ch example.com/docs");
+        assertEquals("Hoi. Chunsch hüt? gib soorsi.ch example.com/docs", editor.getText().toString());
+        typeKeys(" Hoi. Ch de.de Soorsi.ch ");
+        assertTrue(editor.getText().toString().endsWith("Hoi. Ch de. de Soorsi.ch "));
+        ime.backspace();
+        assertTrue(editor.getText().toString().endsWith("Soorsi. ch"));
+    }
+
+    @Test public void personalWordsAndPrivateFieldsAlsoSkipCorrectionsOnPunctuation() {
+        Preferences prefs = new Preferences(ime);
+        prefs.change("Vool", true);
+        ime.onStartInputView(info, true);
+        typeKeys("vool!");
+        assertEquals("vool! ", editor.getText().toString());
+        info.imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        ime.onStartInputView(info, true);
+        typeKeys("teh.vool!");
+        assertEquals("vool! teh.vool!", editor.getText().toString());
+    }
+
+    @Test public void spacingAndCorrectionAreIndependent() throws Exception {
+        try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
+            View content = activity.get().findViewById(android.R.id.content);
+            render(content,320,900,"typing-settings");
+            Preferences prefs = new Preferences(ime);
+            assertTrue(prefs.autoSpace());
+            assertTrue(prefs.correct());
+            find(content, ime.getString(R.string.auto_space)).performClick();
+            assertFalse(prefs.autoSpace());
+            typeKeys("vool!");
+            assertEquals("cool!", editor.getText().toString());
+            find(content, ime.getString(R.string.auto_space)).performClick();
+            find(content, ime.getString(R.string.autocorrect)).performClick();
+            assertFalse(prefs.correct());
+            typeKeys(" vool.");
+            assertEquals("cool! vool. ", editor.getText().toString());
+        }
+    }
+
+    @Test public void existingTextAndSelectionsAreSafe() {
+        ime.type("vool now");
+        editor.setSelection(4);
+        ime.type(".");
+        assertEquals("cool. now", editor.getText().toString());
+        editor.setSelection(2);
+        ime.type(",");
+        assertEquals("co,ol. now", editor.getText().toString());
+        editor.setSelection(7,10);
+        ime.type("!");
+        assertEquals("co,ol. !", editor.getText().toString());
+        editor.setSelection(0, editor.length());
+        ime.type("Hey");
+        ime.type("!");
+        editor.setSelection(0);
+        ime.type("?");
+        assertEquals("?Hey! ", editor.getText().toString());
+    }
+
+    @Test public void capsAndSpacingAfterLongText() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        ime.onStartInputView(info, true);
+        String prefix = "Ech ha grad ".repeat(10);
+        ime.type(prefix);
+        typeKeys("vool.");
+        assertTrue(keyboard.uppercase());
+        assertEquals(prefix + "cool. ", editor.getText().toString());
+        ime.backspace();
+        assertEquals(prefix + "vool", editor.getText().toString());
+        typeKeys(". ");
+        assertTrue(keyboard.uppercase());
+        tap("H");
+        assertEquals(prefix + "cool. H", editor.getText().toString());
+        typeKeys("oi... ");
+        assertEquals(prefix + "cool. Hoi... ", editor.getText().toString());
+    }
+
     @Test public void sensitiveFields() {
         int text = InputType.TYPE_CLASS_TEXT;
         for (int variation : new int[]{InputType.TYPE_TEXT_VARIATION_PASSWORD,
@@ -100,6 +210,10 @@ public class KeyboardTest {
                 InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS}) {
             info.inputType = text | variation;
             assertFalse(SoorsiService.predictionsAllowed(info));
+            ime.onStartInputView(info, true);
+            typeKeys("vool.");
+            assertEquals("vool.", editor.getText().toString());
+            editor.setText("");
         }
         info.inputType = text;
         info.imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
@@ -140,7 +254,7 @@ public class KeyboardTest {
     @Test public void mixedTypingAndShift() {
         tap(ime.getString(R.string.shift)); tap("Ü"); tap("ö"); tap("ä");
         tap("?123"); tap("9"); tap("!"); tap("ABC"); tap("z"); tap("y");
-        assertEquals("Üöä9!zy", editor.getText().toString());
+        assertEquals("Üöä9! zy", editor.getText().toString());
     }
 
     @Test public void completionChecksCurrentText() throws Exception {
@@ -153,8 +267,8 @@ public class KeyboardTest {
         tap("Soorsi");
         assertEquals("Soorsi ", editor.getText().toString());
         tap(".");
-        assertEquals("Soorsi.", editor.getText().toString());
-        ime.type(" hüt");
+        assertEquals("Soorsi. ", editor.getText().toString());
+        ime.type("hüt");
         shadowOf(Looper.getMainLooper()).idle();
         editor.setSelection(0);
         ime.choose("hüt");

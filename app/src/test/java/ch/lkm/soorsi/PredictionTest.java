@@ -52,6 +52,19 @@ public class PredictionTest {
         assertEquals("Soorsisch", engine.suggest(Prediction.Context.parse("Soor"), false, Set.of("Soorsisch"))[0]);
     }
 
+    @Test public void voolCorrections() {
+        assertEquals("cool", Prediction.correction("vool", Set.of()));
+        assertEquals("Cool", Prediction.correction("Vool", Set.of()));
+        for (String token : List.of("VOOL", "vOol")) {
+            assertNull(token, Prediction.correction(token, Set.of()));
+        }
+        assertNull(Prediction.correction("vool", Set.of("Vool")));
+        assertNull(Prediction.correction("vool", new Vocabulary(Set.of(), Map.of(), Map.of("vool", 4))));
+        assertNull(Prediction.correction("vool", new Vocabulary(Set.of(), Map.of("vool", "cool"), Map.of())));
+        assertNull(Prediction.correction("vool", new Vocabulary(Set.of(), Map.of("cool", "vool"), Map.of())));
+        assertEquals("cool", engine.suggest(Prediction.Context.parse("vool"), false, Set.of())[0]);
+    }
+
     @Test public void boundaries() {
         assertEquals("dä", Prediction.Context.parse("hallo! dä").prefix());
         assertEquals("", Prediction.Context.parse("hüt ").prefix());

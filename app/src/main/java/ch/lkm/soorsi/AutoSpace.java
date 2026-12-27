@@ -1,0 +1,58 @@
+package ch.lkm.soorsi;
+
+/** A space that Soorsi inserted and the short, possible domain ending typed after it. */
+record AutoSpace(String before, String suffix) {
+    AutoSpace(String before) {
+        this(before, "");
+    }
+
+    static boolean punctuation(String text) {
+        return text.length() == 1 && ".,!?;:…".contains(text);
+    }
+
+    static boolean shouldAdd(String current, String mark) {
+        int end = current.length();
+        if (end == 0 || Character.isWhitespace(current.charAt(end - 1))) return false;
+        int start = end;
+        while (start > 0 && !Character.isWhitespace(current.charAt(start - 1))) start--;
+        String token = Prediction.lower(current.substring(start));
+        if (token.contains("@") || token.contains("://") || token.startsWith("www.")
+                || token.startsWith("mailto:")) return false;
+        if (mark.equals(".") && token.equals("www")) return false;
+        if (mark.equals(":")) {
+            return switch (token) {
+                case "http", "https", "ftp", "mailto" -> false;
+                default -> true;
+            };
+        }
+        return true;
+    }
+
+    boolean fresh() { return suffix.isEmpty(); }
+
+    boolean joinsNumber(String text) {
+        int mark = before.length() - 2;
+        return mark > 0 && ".,:".indexOf(before.charAt(mark)) >= 0
+                && Character.isDigit(before.charAt(mark - 1)) && Character.isDigit(text.charAt(0));
+    }
+
+    // Wait for a boundary. "Ch" could still be the start of "Chunsch".
+    // Avoid endings that double as everyday words in our languages, e.g. "de" and "it".
+    private static final String[] ENDINGS = {"ch", "com", "org", "net"};
+
+    AutoSpace extend(String text) {
+        if (!before.endsWith(". ") || before.length() < 3 || text.length() != 1
+                || !Character.isLetterOrDigit(before.charAt(before.length() - 3))) return null;
+        String next = suffix + text;
+        String lower = Prediction.lower(next);
+        for (String ending : ENDINGS) {
+            if (ending.startsWith(lower)) return new AutoSpace(before, next);
+        }
+        return null;
+    }
+
+    boolean domain() {
+        for (String ending : ENDINGS) if (ending.equalsIgnoreCase(suffix)) return true;
+        return false;
+    }
+}

@@ -5,6 +5,7 @@
     <string name="choose_hint">Wähle Soorsi, um in allen drei Sprachen zu schreiben.</string>
     <string name="try_here">Hier ausprobieren</string>
     <string name="privacy">Soorsi funktioniert offline. Deine Schreibweisen und ausgewählten Worthäufigkeiten bleiben auf diesem Gerät.</string>
+    <string name="auto_space">Leerzeichen nach Satzzeichen</string>
     <string name="autocorrect">Tippfehler korrigieren</string>
     <string name="undo">Die Löschtaste macht die Korrektur rückgängig.</string>
     <string name="vocabulary">Meine Wörter</string>

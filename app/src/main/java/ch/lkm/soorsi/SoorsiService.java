@@ -29,9 +29,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (Preferences.HEIGHT.equals(key)) board.applyHeight(prefs.heightPercent());
     };
     private Vocabulary personal = Vocabulary.EMPTY;
-    private boolean active, correct;
+    private boolean active, predict;
     private int action, capsMode;
-    private String offeredFor, suggestedSpace;
+    private String offeredFor;
+    private AutoSpace automaticSpace;
     private Undo undo;
     private record Undo(String before, String inserted, String original) {}
 
@@ -79,14 +80,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (board == null) return;
         active = true;
         undo = null;
-        suggestedSpace = null;
+        automaticSpace = null;
         offeredFor = null;
         int type = info.inputType & InputType.TYPE_MASK_CLASS;
         boolean numbers = type == InputType.TYPE_CLASS_NUMBER || type == InputType.TYPE_CLASS_PHONE
                 || type == InputType.TYPE_CLASS_DATETIME;
-        boolean predict = predictionsAllowed(info);
+        predict = predictionsAllowed(info);
         personal = predict ? prefs.vocabulary() : Vocabulary.EMPTY;
-        correct = predict && prefs.correct();
         capsMode = predict ? info.inputType & (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_CAP_WORDS) : 0;
         action = (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
@@ -108,7 +108,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private void reset() {
         active = false;
         undo = null;
-        suggestedSpace = null;
+        automaticSpace = null;
         offeredFor = null;
         personal = Vocabulary.EMPTY;
         main.removeCallbacks(refresh);
@@ -126,6 +126,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         super.onUpdateSelection(oldStart, oldEnd, start, end, from, to);
         if (active && start != end) {
             undo = null;
+            automaticSpace = null;
             offeredFor = null;
             board.clearSuggestions();
             main.removeCallbacks(refresh);
@@ -142,8 +143,14 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (active && board.wantsSuggestions() && model != null) main.post(refresh);
     }
 
+    private static final int CONTEXT = 96;
+
+    private static String tail(String text) {
+        return text.substring(Math.max(0, text.length() - CONTEXT));
+    }
+
     private static String before(InputConnection ic) {
-        CharSequence text = ic.getTextBeforeCursor(96, 0);
+        CharSequence text = ic.getTextBeforeCursor(CONTEXT, 0);
         return text == null ? null : text.toString();
     }
 
@@ -155,22 +162,30 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         else board.suggest(model.suggest(Prediction.Context.parse(offeredFor), board.uppercase(), personal));
     }
 
-    private static boolean safeEnd(InputConnection ic) {
+    // null means a selection, a mid-word cursor or an editor that can't supply context.
+    private static CharSequence safeFollowing(InputConnection ic) {
         CharSequence selection = ic.getSelectedText(0);
-        if (selection != null && selection.length() != 0) return false;
+        if (selection != null && selection.length() != 0) return null;
         CharSequence next = ic.getTextAfterCursor(1, 0);
-        return next != null && (next.length() == 0 || Character.isWhitespace(next.charAt(0)));
+        return next != null && (next.length() == 0 || Character.isWhitespace(next.charAt(0))) ? next : null;
     }
 
-    // Guard both ends. Never replace a selection or a word that has changed since ranking.
     private boolean replace(InputConnection ic, String expected, String original, String replacement) {
-        if (!safeEnd(ic) || !expected.endsWith(original) || !expected.equals(before(ic))) return false;
+        return replaceAtBoundary(ic, expected, original, replacement, false) != null;
+    }
+
+    // Guard both ends and use the same cursor check to avoid adding a space before existing whitespace.
+    private String replaceAtBoundary(InputConnection ic, String expected, String original,
+                                     String replacement, boolean addSpace) {
+        CharSequence next = safeFollowing(ic);
+        if (next == null || !expected.endsWith(original) || !expected.equals(before(ic))) return null;
+        if (addSpace && next.length() == 0) replacement += " ";
         ic.beginBatchEdit();
         try {
-            if (!original.isEmpty() && !ic.deleteSurroundingText(original.length(), 0)) return false;
-            if (ic.commitText(replacement, 1)) return true;
+            if (!original.isEmpty() && !ic.deleteSurroundingText(original.length(), 0)) return null;
+            if (ic.commitText(replacement, 1)) return replacement;
             if (!original.isEmpty()) ic.commitText(original, 1);
-            return false;
+            return null;
         } finally {
             ic.endBatchEdit();
         }
@@ -182,32 +197,76 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         requestPredictions();
     }
 
+    private boolean followSpace(InputConnection ic, AutoSpace pending, String text) {
+        if (!pending.fresh()) {
+            if (!pending.domain() || !(text.equals(" ") || text.equals("/") || text.equals("?"))) return false;
+            return joinDomain(ic, pending, text);
+        }
+        String expected = pending.before();
+        if (text.equals(" ")) return safeFollowing(ic) != null && expected.equals(before(ic));
+        if (text.length() != 1) return false;
+        boolean number = pending.joinsNumber(text);
+        if (!number && !AutoSpace.punctuation(text) && !")]}»”\"".contains(text)) return false;
+        String joined = replaceAtBoundary(ic, expected, " ", text, !number && prefs.autoSpace());
+        if (joined == null) return false;
+        if (joined.endsWith(" ")) {
+            automaticSpace = new AutoSpace(tail(expected.substring(0, expected.length() - 1) + joined));
+        }
+        return true;
+    }
+
+    private boolean joinDomain(InputConnection ic, AutoSpace pending, String text) {
+        String expected = tail(pending.before() + pending.suffix());
+        String original = " " + pending.suffix();
+        String inserted = Prediction.lower(pending.suffix()) + text;
+        if (!replace(ic, expected, original, inserted)) return false;
+        String after = tail(expected.substring(0, expected.length() - original.length()) + inserted);
+        if (!text.isEmpty()) undo = new Undo(after, inserted, original);
+        return true;
+    }
+
+    private boolean finishWord(InputConnection ic, String text, boolean mark) {
+        boolean correct = prefs.correct();
+        boolean space = mark && prefs.autoSpace();
+        if (!correct && !space) return false;
+        String current = before(ic);
+        if (current == null || current.isEmpty()) return false;
+        String token = correct ? Prediction.Context.parse(current).prefix() : "";
+        int start = current.length() - token.length();
+        String fix = correct && (start == 0 || Character.isWhitespace(current.charAt(start - 1)))
+                ? Prediction.correction(token, personal) : null;
+        space = space && AutoSpace.shouldAdd(current, text);
+        if (fix != null) {
+            String inserted = replaceAtBoundary(ic, current, token, fix + text, space);
+            if (inserted == null) return false;
+            String after = tail(current.substring(0, start) + inserted);
+            undo = new Undo(after, inserted, token);
+            if (mark && inserted.endsWith(" ")) automaticSpace = new AutoSpace(after);
+            return true;
+        }
+        if (!space) return false;
+        CharSequence next = safeFollowing(ic);
+        if (next == null || next.length() != 0 || !ic.commitText(text + " ", 1)) return false;
+        automaticSpace = new AutoSpace(tail(current + text + " "));
+        return true;
+    }
+
     @Override public void type(String text) {
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
         undo = null;
-        String afterChoice = suggestedSpace;
-        suggestedSpace = null;
-        if (afterChoice != null && text.length() == 1 && ".,!?;:".contains(text)
-                && replace(ic, afterChoice, " ", text)) {
-            changed(false);
-            return;
+        AutoSpace pending = automaticSpace;
+        automaticSpace = null;
+        boolean mark = AutoSpace.punctuation(text);
+        boolean space = text.equals(" ");
+        boolean handled = pending != null && followSpace(ic, pending, text);
+        if (!handled && predict && (space || mark)) handled = finishWord(ic, text, mark);
+        if (!handled) {
+            boolean committed = ic.commitText(text, 1);
+            if (committed && pending != null) automaticSpace = pending.extend(text);
         }
-        if (text.equals(" ") && correct && board.wantsSuggestions()) {
-            String current = before(ic);
-            if (current != null) {
-                String token = Prediction.Context.parse(current).prefix();
-                String fix = Prediction.correction(token, personal);
-                int start = current.length() - token.length();
-                if (fix != null && (start == 0 || Character.isWhitespace(current.charAt(start - 1)))
-                        && replace(ic, current, token, fix + " ")) {
-                    String after = current.substring(0, start) + fix + " ";
-                    undo = new Undo(after.substring(Math.max(0, after.length() - 96)), fix + " ", token);
-                }
-            }
-        }
-        if (undo == null) ic.commitText(text, 1);
-        changed(text.equals(" ") || (capsMode & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0);
+        changed(space || (automaticSpace != null && automaticSpace.fresh())
+                || (capsMode & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0);
     }
 
     @Override public void choose(String word) {
@@ -218,7 +277,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         String original = offeredFor;
         if (replace(ic, original, context.prefix(), word + " ")) {
             String after = original.substring(0, original.length() - context.prefix().length()) + word + " ";
-            suggestedSpace = after.substring(Math.max(0, after.length() - 96));
+            automaticSpace = new AutoSpace(tail(after));
             changed(true);
         } else requestPredictions();
     }
@@ -226,12 +285,12 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     @Override public void backspace() {
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
-        suggestedSpace = null;
         Undo last = undo;
         undo = null;
-        if (last == null || !replace(ic, last.before, last.inserted, last.original)) {
-            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
-        }
+        boolean restored = last != null ? replace(ic, last.before, last.inserted, last.original)
+                : automaticSpace != null && automaticSpace.fresh() && replace(ic, automaticSpace.before(), " ", "");
+        automaticSpace = null;
+        if (!restored) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
         changed(true);
     }
 
@@ -239,7 +298,11 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
         undo = null;
-        suggestedSpace = null;
+        if (automaticSpace != null) {
+            if (automaticSpace.fresh()) replace(ic, automaticSpace.before(), " ", "");
+            else if (automaticSpace.domain()) joinDomain(ic, automaticSpace, "");
+        }
+        automaticSpace = null;
         if (action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED ||
                 !ic.performEditorAction(action)) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
@@ -249,7 +312,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     @Override public void moveCursor(int direction) {
         undo = null;
-        suggestedSpace = null;
+        automaticSpace = null;
         sendDownUpKeyEvents(direction > 0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
         changed(true);
     }
