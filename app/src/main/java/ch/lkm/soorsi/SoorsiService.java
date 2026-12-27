@@ -330,8 +330,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
             typedWord += text;
         } else typedWord = "";
         changed(space || mark || (automaticSpace != null && automaticSpace.fresh())
-                || (capsMode & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0
-                || (board.uppercase() && capsMode != 0));
+                || (capsMode & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0);
     }
 
     @Override public void choose(String word) {
