@@ -290,23 +290,42 @@ Changes implemented in open pull requests, not merged by this review:
 - [#11](https://github.com/L-K-M/Soorsi/pull/11): the number pad gains the globe key, so number,
   phone and datetime fields can open Android's keyboard picker without leaving the field; the
   keypad's punctuation keys give up a little width to keep erase and enter comfortable.
-- [#12](https://github.com/L-K-M/Soorsi/pull/12): spelling preference pairs skip entries with
-  empty halves, and a new `PreferencesTest` pins the robust reading of saved counts (malformed,
-  empty, negative) plus the legacy `imported` to `learned` upgrade. Main's `5ab7a7f` already fixed
-  the counts side; this PR closes the preferred-pairs gap and covers both.
+- [#12](https://github.com/L-K-M/Soorsi/pull/12): the distinct saved-pair validation. Damaged
+  learned-word counts in `learned()` are handled on main (`5ab7a7f`) and covered by the
+  count-parsing review; this PR closes the pair side: entries with empty halves are skipped, and
+  `split(" ", 2)` artefacts (a second space after the key leaves a leading space in the saved
+  spelling) are repaired by trimming both halves and skipping blank values, using `trim()` only
+  for Android 8.1 compatibility. Covered by the uniquely named `PreferredSpellingPairsTest`, so
+  it cannot clash with the count-parsing coverage; the whitespace cases were reproduced with an
+  independent key (failing before the fix, green after).
 - [#22](https://github.com/L-K-M/Soorsi/pull/22): holding a suggestion for half a second saves it
   under My words with a short toast; a tap still completes. Standard long-click action for
   accessibility; unreachable in restricted fields.
-- [#13](https://github.com/L-K-M/Soorsi/pull/13) is superseded by main's `5ab7a7f`, which already
-  rebuilds the running keyboard's vocabulary when `words`, `preferred` or `learned` changes.
-  Kept open for the user to close.
+- [#25](https://github.com/L-K-M/Soorsi/pull/25): the import survives a configuration change.
+  `ChatImport` snapshots the pending stage (file URI, sender, parsed words, editing mode,
+  checkbox states) through `onRetainNonConfigurationInstance`; the recreated activity reopens the
+  review with the same selections or re-reads the same file if the first read was interrupted.
+  Only the stage and selections travel; sender names and message text still never leave the read
+  and nothing is persisted. This covers rotation and unfolding only - process death is still not
+  covered (the snapshot lives in memory), and closing that gap would need persisted,
+  privacy-safe state with a design review.
+- [#13](https://github.com/L-K-M/Soorsi/pull/13): the listener this branch proposed landed on
+  main as `reloadVocabulary()` (`5ab7a7f`). The branch was merged with current main and now adds
+  only the distinct regression test `vocabularyEditsReachTheRunningKeyboard` (a word saved in the
+  settings reaches the running keyboard's suggestion bar without restarting input). Its original
+  compile error at e9b8595 (a forward reference to `predict` in the listener initializer) is gone
+  with the duplicated listener removed. Kept open for the user to decide.
 
-Verified locally on the merged state of #11, #12 and #22 with the shared Gradle wrapper:
-`testDebugUnitTest lintDebug assembleDebug` green, 59 tests, no lint errors. Not verified on a
-device; no real user data used.
+Verification: `testDebugUnitTest lintDebug assembleDebug` on the merged state of #11, #12, #13,
+#22 and #25 on top of main at a5c456d was green with 61 tests, 0 failures, no lint errors. The
+#12 whitespace fix was verified with targeted
+`testDebugUnitTest --tests ch.lkm.soorsi.PreferredSpellingPairsTest` runs: 1 of 3 failed before
+the fix, all green after. Environment: Gradle wrapper 8.14.3 through the shared review wrapper
+(SDK 36, JDK per wrapper), AGP 8.13.2, minSdk 27, Robolectric 4.17 at sdk 31. Not verified on a
+device or emulator; no real user data used.
 
-New ideas from this review (settings/vocabulary scope; the WhatsApp import items were dropped
-because 0.7.0 replaces the importer):
+New ideas from this review (settings/vocabulary scope; 0.7.0 keeps the manual WhatsApp import as
+an optional flow, so import findings stay applicable):
 
 - Long-press accents on letter keys: a small popup per key offering the regional alternates that
   make sense on a Swiss QWERTZ (for example `a` → `à â`, `s` → `ß`, `u` → `û ù`). Needs popup
@@ -318,6 +337,8 @@ because 0.7.0 replaces the importer):
 - Theme thumbnails in the picker: draw a miniature three-key motif with `KeyArt.cap` inside each
   swatch so the dialog previews actual keycaps instead of only the banner art and name. Reuse the
   existing preview rendering so tests can assert it.
+- Search or filter in the manual import review list (up to 300 rows), and the WhatsApp HEADER
+  regex truncating sender names that contain `:`.
 
 ## Deepseek-4-1-flash review
 
