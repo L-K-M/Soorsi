@@ -121,12 +121,16 @@ final class Prediction {
         }
     }
 
-    private static void addFollowers(Top top, Map<String, Integer> frequencies, String prefix,
-                                     int base, Vocabulary personal, boolean dialect) {
+    private void addFollowers(Top top, Map<String, Integer> frequencies, String prefix,
+                              int base, Vocabulary personal, boolean dialect, int last, int prior) {
         for (Map.Entry<String, Integer> option : frequencies.entrySet()) {
             String key = lower(option.getKey());
             String preferred = personal.preferred().get(key);
+            int language = language(key);
             int score = base + Math.min(80, option.getValue() * 5);
+            // Keep a German sentence German and a dialect one dialect, as the completions do.
+            if ((last & language) != 0) score += 28;
+            if ((prior & language) != 0) score += 12;
             if (preferred != null && lower(preferred).startsWith(prefix)) top.offer(preferred, score + 120);
             if (key.startsWith(prefix)) {
                 if (dialect && CONFIRMED.contains(key)) score += 34;
@@ -153,8 +157,8 @@ final class Prediction {
         }
         // Retain phrase-specific casing (e.g. guten Morgen vs bis morgen).
         boolean dialect = last == LU || prior == LU;
-        addFollowers(top, pairs, prefix, 255, personal, dialect);
-        addFollowers(top, triples, prefix, 350, personal, dialect);
+        addFollowers(top, pairs, prefix, 255, personal, dialect, last, prior);
+        addFollowers(top, triples, prefix, 350, personal, dialect, last, prior);
         if (!prefix.isEmpty()) {
             for (var pair : personal.preferred().entrySet()) {
                 String preferred = pair.getValue();

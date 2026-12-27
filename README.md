@@ -76,7 +76,7 @@ Choose a file up to 16 MiB. For ZIP exports, use a single text file and keep bot
 
 The [dialect examples](app/src/main/assets/soorsi.txt) are original, illustrative phrases for Sursee and the surrounding area. They include alternative spellings and mixed-language messages. The [dialect notes](DIALECT.md) identify the five speaker-confirmed spellings and the regional sources used to check individual words. The sentences are illustrative and welcome further local feedback.
 
-Soorsi ranks completions from all three vocabularies. It checks the preceding one or two words against [German](app/src/main/assets/german.txt), [English](app/src/main/assets/english.txt) and dialect phrases. Next-word suggestions are limited to these examples. You may see empty slots when there is no match. Tap typing only.
+Soorsi ranks completions from all three vocabularies. It checks the preceding one or two words against [German](app/src/main/assets/german.txt), [English](app/src/main/assets/english.txt) and dialect phrases, and prefers the language of what you just wrote, so a German sentence continues in German and a dialect one in dialect. Next-word suggestions are limited to these examples. You may see empty slots when there is no match. Tap typing only.
 
 ## Privacy
 
