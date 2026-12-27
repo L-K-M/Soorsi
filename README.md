@@ -11,7 +11,7 @@ Soorsi is an offline Android keyboard for people who mix Swiss German, Swiss Sta
 3. Return to the app and tap **Choose keyboard**. Select Soorsi.
 4. Try typing `Ech ha grad s Up`, `Can you send me the Rech` or `die Stras` in the test field.
 
-Tap a suggestion to complete a word and add a space. If you type punctuation next, it goes before that space. Hold backspace to delete repeatedly, double-tap shift for caps lock, or drag sideways on the spacebar to move the cursor. The globe opens Android’s keyboard picker.
+Tap a suggestion to complete a word and add a space. If you type punctuation next, it goes before that space. Hold backspace to delete repeatedly, double-tap shift for caps lock, or drag sideways on the spacebar to move the cursor. In email fields `@` takes the place of the comma, in web address fields `/` does. The comma moves to the symbol page. The globe opens Android’s keyboard picker.
 
 ## Typing settings
 

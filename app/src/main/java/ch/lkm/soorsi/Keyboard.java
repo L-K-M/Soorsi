@@ -43,6 +43,7 @@ final class Keyboard extends LinearLayout {
     private Key shiftKey;
     private boolean upper, locked, predict;
     private int action;
+    private String comma = ",";
     private long lastShift;
 
     Keyboard(Context context, Listener listener) {
@@ -110,6 +111,12 @@ final class Keyboard extends LinearLayout {
         if (bar.getVisibility() == VISIBLE) art.banner(canvas, getWidth(), bar.getHeight(), false);
     }
 
+    // Email and web addresses swap the comma with the symbol they need most.
+    void start(boolean numbers, boolean predictions, int editorAction, boolean caps, String address) {
+        comma = address;
+        start(numbers, predictions, editorAction, caps);
+    }
+
     void start(boolean numbers, boolean predictions, int editorAction, boolean caps) {
         predict = predictions;
         action = editorAction;
@@ -156,7 +163,7 @@ final class Keyboard extends LinearLayout {
             key.setOnClickListener(v -> type(key.value));
         }
         chars(row(rowHeight), abc ? SwissKeys.TOP : more ? "~`|•√π÷×=∆" : "éèàâêîôûçß");
-        chars(row(rowHeight), abc ? SwissKeys.HOME : more ? "£¥¢°^{}\\©®" : "@#%&-+()!?");
+        chars(row(rowHeight), abc ? SwissKeys.HOME : more ? "£¥¢°^{}\\©®" : "@#%&-+()!?".replace(comma, ","));
         LinearLayout third = row(rowHeight);
         if (abc) {
             shiftKey = key(third, "", SwissKeys.SIDE, Face.CONTROL, 16);
@@ -165,7 +172,7 @@ final class Keyboard extends LinearLayout {
             key(third, more ? "123" : "=<", 1.6f, Face.CONTROL, 16)
                     .command(more ? R.string.symbols : R.string.more, () -> show(more ? Layer.SYMBOLS : Layer.MORE));
         }
-        chars(third, abc ? SwissKeys.BOTTOM : more ? "[]<>«»§" : "*/:;$€\"");
+        chars(third, abc ? SwissKeys.BOTTOM : more ? "[]<>«»§" : "*/:;$€\"".replace(comma, ","));
         erase(third, SwissKeys.SIDE);
         LinearLayout bottom = row(rowHeight);
         key(bottom, abc ? "?123" : "ABC", 1.6f, Face.CONTROL, 15)
@@ -176,7 +183,7 @@ final class Keyboard extends LinearLayout {
         Key globe = key(bottom, "", 1.2f, Face.CONTROL, 16);
         globe.icon(R.drawable.world);
         globe.command(R.string.choose, listener::switchKeyboard);
-        chars(bottom, abc ? "," : "_");
+        chars(bottom, abc ? comma : "_");
         Key space = key(bottom, "Soorsi", 4.4f, Face.SPACE, 15);
         space.space = true;
         space.command(R.string.space, () -> type(" "));

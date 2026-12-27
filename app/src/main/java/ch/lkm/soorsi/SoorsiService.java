@@ -93,6 +93,15 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         };
     }
 
+    private static String addressKey(EditorInfo info) {
+        if ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return ",";
+        return switch (info.inputType & InputType.TYPE_MASK_VARIATION) {
+            case InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> "@";
+            case InputType.TYPE_TEXT_VARIATION_URI -> "/";
+            default -> ",";
+        };
+    }
+
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         if (board == null) return;
@@ -113,7 +122,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 ? EditorInfo.IME_ACTION_NONE : info.imeOptions & EditorInfo.IME_MASK_ACTION;
         learningAllowed = predict && (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_FILTER
                 && (info.imeOptions & EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_SEARCH;
-        board.start(numbers, predict, action, shouldCapitalize());
+        board.start(numbers, predict, action, shouldCapitalize(), addressKey(info));
         requestPredictions();
     }
 
