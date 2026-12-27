@@ -138,31 +138,26 @@ public class KeyboardTest {
         assertEquals("ab  ", editor.getText().toString());
     }
 
-    @Test public void doubleSpaceAfterCursorMoveDoesNotEditUnrelatedText() {
-        typeKeys("Hoi Welt");
-        // Move cursor to the middle, then double-tap space.
+    @Test public void doubleTapSpaceCursorMoveBetweenTapsKeepsLiteralSpace() {
+        typeKeys("a b");
+        tap("Soorsi"); // first tap inserts a space: "a b "
+        assertEquals("a b ", editor.getText().toString());
+        // Move the cursor onto an unrelated existing space BETWEEN the two taps.
         editor.setSelection(2);
-        ime.onUpdateSelection(8, 8, 2, 2, 2, 8);
-        tap("Soorsi");
-        tap("Soorsi");
-        // The double-tap at position 2 should not corrupt "Hoi Welt".
-        // First tap inserts a space at position 2, second tap sees the space
-        // and replaces it with ". " — but only at the cursor, not elsewhere.
-        String result = editor.getText().toString();
-        assertTrue(result.startsWith("Ho"));
-        assertTrue(result.endsWith("Welt"));
+        ime.onUpdateSelection(4, 4, 2, 2, 2, 4);
+        tap("Soorsi"); // second tap must not replace the unrelated space at index 1
+        assertEquals("a  b ", editor.getText().toString());
     }
 
-    @Test public void doubleSpaceWithSelectionDoesNotCorruptText() {
-        typeKeys("Hoi Welt");
-        editor.setSelection(0, 3); // Select "Hoi"
-        ime.onUpdateSelection(8, 8, 0, 3, 0, 3);
-        tap("Soorsi");
-        tap("Soorsi");
-        // With a selection, the first space replaces the selection.
-        // The second tap should not cause unexpected edits.
-        String result = editor.getText().toString();
-        assertTrue(result.contains("Welt"));
+    @Test public void doubleTapSpaceSelectionBetweenTapsBehavesLikeNormalSpace() {
+        typeKeys("Hoi world");
+        tap("Soorsi"); // first tap inserts a space: "Hoi world "
+        assertEquals("Hoi world ", editor.getText().toString());
+        // Select "world" BETWEEN the two taps.
+        editor.setSelection(4, 9);
+        ime.onUpdateSelection(10, 10, 4, 9, 4, 9);
+        tap("Soorsi"); // second tap falls back to a normal space, replacing the selection
+        assertEquals("Hoi   ", editor.getText().toString());
     }
 
     @Test public void doubleTapSpaceDoesNotAddExtraSpaces() {
