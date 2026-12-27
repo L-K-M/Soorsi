@@ -148,6 +148,12 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         super.onDestroy();
     }
 
+    @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // Screen height changed (rotation, unfold, multi-window): recalculate row heights.
+        if (board != null) board.applyHeight(prefs.heightPercent());
+    }
+
     @Override public void onUpdateSelection(int oldStart, int oldEnd, int start, int end, int from, int to) {
         super.onUpdateSelection(oldStart, oldEnd, start, end, from, to);
         if (active && start != end) {

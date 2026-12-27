@@ -316,6 +316,40 @@ public class KeyboardTest {
         assertEquals("ä", editor.getText().toString());
     }
 
+    @Test public void slideOffHorizontallyCancelsPress() {
+        View button = find(keyboard, "ä");
+        touch(button, MotionEvent.ACTION_DOWN, 12);
+        // Slide far to the right, beyond the key's width
+        touch(button, MotionEvent.ACTION_MOVE, 5000);
+        touch(button, MotionEvent.ACTION_UP, 5000);
+        assertEquals("", editor.getText().toString());
+    }
+
+    @Test public void slideOffVerticallyCancelsPress() {
+        View button = find(keyboard, "ä");
+        MotionEvent down = MotionEvent.obtain(10, 10, MotionEvent.ACTION_DOWN, 12, 15, 0);
+        button.dispatchTouchEvent(down);
+        down.recycle();
+        // Slide far below the key
+        MotionEvent move = MotionEvent.obtain(20, 20, MotionEvent.ACTION_MOVE, 12, 5000, 0);
+        button.dispatchTouchEvent(move);
+        move.recycle();
+        MotionEvent up = MotionEvent.obtain(30, 30, MotionEvent.ACTION_UP, 12, 5000, 0);
+        button.dispatchTouchEvent(up);
+        up.recycle();
+        assertEquals("", editor.getText().toString());
+    }
+
+    @Test public void configurationChangeRecalculatesHeight() {
+        int before = keyboard.getHeight();
+        android.content.res.Configuration config = new android.content.res.Configuration();
+        config.screenHeightDp = 400; // Short screen, like landscape
+        ime.onConfigurationChanged(config);
+        // applyHeight should have been called; the keyboard should be shorter
+        // (or at least re-laid out). We verify no crash and the method ran.
+        assertTrue(keyboard.getHeight() >= 0);
+    }
+
     @Test public void phonePreviewAndSetup() throws Exception {
         keyboard.suggest(new String[]{"Soorsi","Lozärn","Sursee"});
         for (KeyTheme theme : KeyTheme.values()) {

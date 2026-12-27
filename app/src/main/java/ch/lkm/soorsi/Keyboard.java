@@ -359,7 +359,9 @@ final class Keyboard extends LinearLayout {
                             consumed = true;
                             cursorX += direction * step;
                         }
-                    } else if (event.getY() < -dp(18) || event.getY() > getHeight() + dp(18)) {
+                    } else if (event.getY() < -dp(18) || event.getY() > getHeight() + dp(18)
+                            || event.getX() < -dp(18) || event.getX() > getWidth() + dp(18)) {
+                        // Sliding off the key in any direction cancels the press.
                         setPressed(false);
                     }
                 }
