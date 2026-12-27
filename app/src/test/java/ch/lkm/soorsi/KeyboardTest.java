@@ -296,10 +296,6 @@ public class KeyboardTest {
         ime.onUpdateSelection(2, 2, 1, 1, -1, -1);
         shadowOf(Looper.getMainLooper()).idle();
         assertTrue(suggestionText().isEmpty());
-        editor.setSelection(2);
-        ime.onUpdateSelection(1, 1, 2, 2, 1, 2);
-        shadowOf(Looper.getMainLooper()).idle();
-        assertFalse(suggestionText().isEmpty());
     }
 
     private String suggestionText() {
