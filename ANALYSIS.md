@@ -46,11 +46,12 @@ Remaining future work from this review:
   devices. Consider a background computation with a generation counter.
 - The `Prediction` model (~1.6 MB `words.bin` loaded into memory) is never released.
   Override `onTrimMemory()` to drop the model under memory pressure and reload lazily.
-- `SoorsiService.refresh()` calls `ic.getTextBeforeCursor(96, 0)` on every keystroke — an
-  IPC round-trip to the input connection. Debounce prediction requests or cache the context
-  text between keystrokes to reduce IPC overhead.
-- `Prediction.Context.parse()` runs a regex split (`[^\p{L}'’]+`) on every prediction request,
-  allocating a new array each time. Replace with a manual character scan to reduce GC pressure.
+- `SoorsiService.refresh()` called `ic.getTextBeforeCursor(96, 0)` on every keystroke — an
+  IPC round-trip to the input connection — and a word ending asked for the text up to three
+  times. Done in [#32](https://github.com/L-K-M/Soorsi/pull/32), which measures the counts.
+- `Prediction.Context.parse()` ran a regex split (`[^\p{L}'’]+`) on every prediction request,
+  allocating a new array each time. Done in [#16](https://github.com/L-K-M/Soorsi/pull/16):
+  a backward scan instead, 1368 → 168 bytes per call.
 - Switching themes creates a new `KeyArt` instance, re-decoding the skull bitmap each time.
   Cache `KeyArt` instances per theme or at least cache the decoded bitmap statically.
 
@@ -130,6 +131,78 @@ These are optional enhancements to make the keyboard feel more premium and delig
 - **Customizable accent color**: let users pick an accent color that overrides each theme's
   primary color for personalization.
 
+## Speed and allocation review
+
+The numbers below come from the four pure-Java engine classes (`Prediction`, `SwissKeys`,
+`Vocabulary`, `AutoSpace`) compiled with `javac` (JDK 17) and driven with the checked-in assets,
+replaying synthetic messages one keystroke at a time: `System.nanoTime` for time and
+`com.sun.management.ThreadMXBean.getThreadAllocatedBytes` for allocation, which is deterministic
+where wall clock is not. They are JVM numbers. A phone is slower, but the sizes follow object and
+call counts, so the direction and the rough proportion carry over.
+
+Baseline on `82985d0`: building the model allocated 10.65 MB and retained about 10 MB, load took
+7.8 ms warm (104 ms on a cold JVM), a parse-plus-suggest keystroke cost 23-29 us and 1554 bytes of
+which `Context.parse` was 1368, one-letter prefixes cost 35 us (`a`), 69 us (`s`), 42 us (`e`) and
+72 us for `s` with 300 learned words, and a space or punctuation keystroke asked the editor for its
+text up to three times and parsed it twice.
+
+Open pull requests from this review, not merged by it:
+
+- [#16](https://github.com/L-K-M/Soorsi/pull/16): `Context.parse` reads the last two words with a
+  backward scan instead of splitting the whole 96-character window. 1368 → 168 bytes and
+  0.98 → 0.61 us per keystroke, with a 411 336-input differential run proving identical output.
+- [#32](https://github.com/L-K-M/Soorsi/pull/32): one editor read per keystroke instead of up to
+  three, and a spacebar drag without a caps query per 14 dp step. A counting `InputConnection`
+  test: a correcting punctuation keystroke went from 5 queries to 3, a plain space from 2 to 1.
+- [#26](https://github.com/L-K-M/Soorsi/pull/26): the word index stays one character blob instead
+  of 240 744 strings. 10.65 → 5.44 MB allocated, 9.96 → 4.07 MB retained, load 7.8 → 3.1 ms, at
+  about 140 bytes more per keystroke because a winning spelling is decoded on demand.
+
+Remaining work, each with the measurement that justifies it:
+
+- Measure the same keystroke costs on a low-end Android target. The JVM says the engine is tens of
+  microseconds; only ART can say whether that is a missed frame, and nothing in this review could
+  run on a device.
+- The largest remaining per-keystroke allocation is `corrections()`, which builds a `String` for
+  every slip it probes: about 1400 bytes for a three-letter prefix, and most of the ~1500 bytes a
+  keystroke allocates. Probing the sorted index with a `char[]` key would remove it; after
+  [#26](https://github.com/L-K-M/Soorsi/pull/26) the comparison already walks characters, so the
+  change is smaller there.
+- `Keyboard.start()` rebuilds all 50-55 key views on every `onStartInputView`, so moving between
+  two text fields pays for a full rebuild. Reuse the rows when the layer and the editor action are
+  unchanged and rebind only case, bar visibility and the action icon. Assert view identity in a
+  Robolectric test instead of trusting a timer.
+- `applyTheme()` re-styles every key with `setTypeface`, `setPadding`, `setTextColor` and
+  `invalidate`, each of which can request a layout pass. Batch it into one pass.
+- The height slider writes SharedPreferences on every 5 % step, so one drag rewrites the XML
+  eleven times on the main thread. Keep the live preview and persist when the drag ends.
+- Rotation re-measures the rows in [#17](https://github.com/L-K-M/Soorsi/pull/17); keep a test that
+  compares a rotated keyboard with one that started in that orientation, including the 70 % cap.
+- The unit-test allocation meter is HotSpot-specific and has to be reached by reflection, because
+  unit tests compile against `android.jar`, which has no `java.lang.management`. Reuse the pattern
+  in `ParsePerformanceTest` for further allocation work.
+
+Other findings from this pass that the sections above do not cover:
+
+- The theme picker dialog uses the default Material surface colour, a lavender tone from the
+  baseline palette, against the app's paper and lake colours. It is the one screen that does not
+  look like Soorsi. Set the surface container colours in `Theme.Soorsi`.
+- The height slider's inactive track is lavender in light and dark, unrelated to the teal accent.
+- The launcher icon is the raw vector `@drawable/soorsi`: no adaptive icon and no monochrome layer,
+  so Android 8+ letterboxes it inside a white circle and themed icons cannot use it.
+- On the symbol pages the rows hold 11, then 10, then 7 keys plus two 1.6-weight controls, so key
+  columns drift between rows. The letter pages (11/11/8 + 2) look settled by comparison.
+- At unfolded widths (780 dp) keys stretch with no maximum width; a centred block of phone width
+  would read better on the Mate XT.
+- On Memphis, Bubblegum and Sunset the suggestion-bar ornaments are drawn behind the text slots,
+  so three long suggestions run into the middle ornament.
+- Empty suggestion slots are `INVISIBLE`, so the bar reads as decoration until a word appears and
+  nothing marks where a tap completes a word. The slots also carry no role or hint for TalkBack.
+- The number pad has no globe or letters key, so a number-only field inside a text flow offers no
+  way to switch keyboard from the pad.
+- `ChatImport.pickFile()` sends `*/*` together with `EXTRA_MIME_TYPES`; providers that ignore the
+  extra show every file, and picking a PDF ends in "Couldn't read this chat".
+
 ## Step-5 review changes
 
 These changes are implemented in open pull requests, not merged by this review:
@@ -185,10 +258,11 @@ from starting during the initial review window; no device installation or real u
   The final result is correct, but the intermediate state is visible if the user stops mid-number.
   A fix could skip the space when the token is all digits and the mark is a numeric separator,
   but must preserve sentence-ending periods after numbers (e.g. "I have 3. Next").
-- Measure cold and warm prediction latency and allocations on a low-end Android target before
-  changing the ranking engine. Current loading is off the main thread and corrections probe the
-  sorted index; retain that bounded design unless measurements justify more work.
-- `Prediction.suggest` scans the entire matching dictionary range on the main thread for every one-letter prefix. Benchmark cold and warm a, s and e with 300 synthetic imported words. Compare top three and allocations across language contexts before caching anything.
+- JVM measurements of the ranking engine are in the "Speed and allocation" section: a warm
+  keystroke costs 23-29 us and 1554 bytes, and one-letter prefixes stay under 75 us even with
+  300 learned words. What is still missing is the same measurement on a low-end Android target,
+  where ART and its string overheads decide whether a frame is missed. Retain the bounded
+  design until that shows otherwise.
 - Keyboard ellipsizes long suggestions at the end. At 320dp try three saved compounds with the same first 15 letters. Explore middle ellipsis only on collisions, preserve the full accessible name and committed word. Check 780dp and German and English settings at large font scale.
 - `WhatsApp.WORD` accepts only a subset of Latin letters despite the broader README description. Decide supported accents and combining marks with local speakers. Test synthetic café, façade and decomposed umlauts across three messages and keep exclusions for identifiers, links and attachments.
 - Empty context always returns Ech, Ich, I. Explore applying explicit preferences to those slots without duplicates or changing defaults. Test shift state, preference removal, and absence of personal suggestions in restricted fields.
