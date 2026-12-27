@@ -29,6 +29,6 @@ public class PreferencesTest {
                         " 4")).commit();
         Preferences prefs = new Preferences(context);
         assertEquals(Map.of("soorsi", 3), prefs.learned());
-        assertEquals(Map.of("soorsi", 3), prefs.vocabulary().imported());
+        assertEquals(Map.of("soorsi", 3), prefs.vocabulary().learned());
     }
 }
