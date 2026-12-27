@@ -50,6 +50,12 @@ final class Preferences {
     boolean correct() { return data.getBoolean("correct", true); }
     void setCorrect(boolean enabled) { data.edit().putBoolean("correct", enabled).apply(); }
 
+    static final String LEARNING = "learn_from_typing";
+    static final String LEARNED = "learned";
+
+    boolean learning() { return data.getBoolean(LEARNING, true); }
+    void setLearning(boolean enabled) { data.edit().putBoolean(LEARNING, enabled).apply(); }
+
     Set<String> words() {
         Set<String> words = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         words.addAll(data.getStringSet("words", Collections.emptySet()));
@@ -64,7 +70,7 @@ final class Preferences {
     }
 
     Vocabulary vocabulary() {
-        return new Vocabulary(words(), preferred(), imported());
+        return new Vocabulary(words(), preferred(), learned());
     }
 
     Map<String, String> preferred() {
@@ -86,18 +92,26 @@ final class Preferences {
         data.edit().putStringSet("preferred", encoded).apply();
     }
 
-    Map<String, Integer> imported() {
+    Map<String, Integer> learned() {
         Map<String, Integer> result = new TreeMap<>();
-        for (String item : data.getStringSet("imported", Collections.emptySet())) {
+        // Keep words the user already approved in older versions.
+        String key = data.contains(LEARNED) ? LEARNED : "imported";
+        for (String item : data.getStringSet(key, Collections.emptySet())) {
             String[] pair = item.split(" ", 2);
-            if (pair.length == 2) result.put(pair[0], Integer.parseInt(pair[1]));
+            if (pair.length != 2 || pair[0].isEmpty()) continue;
+            try {
+                int count = Integer.parseInt(pair[1]);
+                if (count > 0) result.merge(pair[0], count, Math::max);
+            } catch (NumberFormatException ignored) {
+                // One malformed legacy count must not block keyboard startup.
+            }
         }
         return result;
     }
 
-    void saveImported(Map<String, Integer> values) {
+    void saveLearned(Map<String, Integer> values) {
         Set<String> encoded = new HashSet<>();
         values.forEach((key, n) -> encoded.add(key + " " + n));
-        data.edit().putStringSet("imported", encoded).apply();
+        data.edit().putStringSet(LEARNED, encoded).remove("imported").apply();
     }
 }
