@@ -284,6 +284,9 @@ final class Keyboard extends LinearLayout {
         private boolean space, erase, shift, consumed, armed, dragging;
         private int repeatDelay;
         private float cursorX, dragFrom;
+        // The key that received the gesture keeps the stream and forwards it here while
+        // slide-to-select moves the finger across the row.
+        private Key delegate;
         private final Runnable repeat = new Runnable() {
             @Override public void run() {
                 armed = false;
@@ -367,6 +370,7 @@ final class Keyboard extends LinearLayout {
         @Override public boolean onTouchEvent(MotionEvent event) {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN -> {
+                    delegate = null;
                     setPressed(true);
                     consumed = false;
                     dragging = false;
@@ -397,33 +401,77 @@ final class Keyboard extends LinearLayout {
                             cursorX += direction * step;
                         }
                     } else {
-                        // Keep the press only while the finger is near the key, and restart the
-                        // repeat if the finger left and came back during a long delete.
-                        int tolerance = dp(18);
-                        boolean inside = event.getX() >= -tolerance && event.getX() <= getWidth() + tolerance
-                                && event.getY() >= -tolerance && event.getY() <= getHeight() + tolerance;
-                        if (inside && !isPressed()) {
-                            setPressed(true);
-                            if (erase && !armed) {
-                                repeatDelay = 64;
-                                postDelayed(repeat, repeatDelay);
-                                armed = true;
-                            }
-                        } else if (!inside && isPressed()) {
-                            setPressed(false);
-                        }
+                        slideOrHold(event);
                     }
                 }
                 case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    boolean click = isPressed() && !consumed && event.getActionMasked() == MotionEvent.ACTION_UP;
-                    setPressed(false);
-                    removeCallbacks(repeat);
-                    removeCallbacks(capsLock);
-                    armed = false;
-                    if (click) performClick();
+                    Key owner = delegate != null ? delegate : this;
+                    delegate = null;
+                    boolean click = owner.isPressed() && !owner.consumed
+                            && event.getActionMasked() == MotionEvent.ACTION_UP;
+                    owner.setPressed(false);
+                    owner.removeCallbacks(owner.repeat);
+                    owner.removeCallbacks(owner.capsLock);
+                    owner.armed = false;
+                    if (click) owner.performClick();
                 }
             }
             return true;
+        }
+
+        // Keep the press only while the finger is near the key, restart the repeat when it
+        // comes back, and hand the gesture to the sibling under the finger on a sideways slide.
+        private void slideOrHold(MotionEvent event) {
+            Key owner = delegate != null ? delegate : this;
+            int tolerance = dp(18);
+            float localY = event.getY() + getTop() - owner.getTop();
+            if (localY < -tolerance || localY > owner.getHeight() + tolerance) {
+                if (owner.isPressed()) owner.setPressed(false);
+                return;
+            }
+            float rowX = event.getX() + getLeft();
+            if (Math.abs(event.getX() - dragFrom)
+                    > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
+                LinearLayout row = (LinearLayout) getParent();
+                for (int i = 0; i < row.getChildCount(); i++) {
+                    Key sibling = (Key) row.getChildAt(i);
+                    if (sibling != owner && rowX >= sibling.getLeft() && rowX < sibling.getRight()) {
+                        transferTo(sibling);
+                        return;
+                    }
+                }
+            }
+            float localX = event.getX() + getLeft() - owner.getLeft();
+            boolean inside = localX >= -tolerance && localX <= owner.getWidth() + tolerance;
+            if (inside && !owner.isPressed()) {
+                owner.setPressed(true);
+                if (owner.erase && !owner.armed) {
+                    owner.repeatDelay = 64;
+                    owner.postDelayed(owner.repeat, owner.repeatDelay);
+                    owner.armed = true;
+                }
+            } else if (!inside && owner.isPressed()) {
+                owner.setPressed(false);
+            }
+        }
+
+        private void transferTo(Key target) {
+            Key owner = delegate != null ? delegate : this;
+            if (target == owner) return;
+            owner.setPressed(false);
+            owner.removeCallbacks(owner.repeat);
+            owner.removeCallbacks(owner.capsLock);
+            owner.armed = false;
+            owner.consumed = false;
+            target.setPressed(true);
+            target.consumed = false;
+            target.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            if (target.erase) {
+                target.repeatDelay = 380;
+                target.postDelayed(target.repeat, target.repeatDelay);
+                target.armed = true;
+            }
+            delegate = target == this ? null : target;
         }
 
         @Override public boolean performClick() { return super.performClick(); }

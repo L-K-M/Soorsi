@@ -472,6 +472,60 @@ public class KeyboardTest {
         assertEquals(Boolean.FALSE, ReflectionHelpers.getField(keyboard, "locked"));
     }
 
+    private void layOut(Keyboard board, int width) {
+        board.measure(makeMeasureSpec(width, EXACTLY), makeMeasureSpec(0, UNSPECIFIED));
+        board.layout(0, 0, width, board.getMeasuredHeight());
+    }
+
+    private void slide(View from, View to, String expected) {
+        layOut(keyboard, 320);
+        float start = from.getWidth() / 2f;
+        float end = (to.getLeft() + to.getRight()) / 2f - from.getLeft();
+        touchAt(from, MotionEvent.ACTION_DOWN, start, 15);
+        touchAt(from, MotionEvent.ACTION_MOVE, end, 15);
+        touchAt(from, MotionEvent.ACTION_UP, end, 15);
+        assertEquals(expected, editor.getText().toString());
+    }
+
+    @Test public void slidingBetweenKeysSelectsTheKeyUnderTheFinger() {
+        View a = find(keyboard, "a");
+        View s = find(keyboard, "s");
+        slide(a, s, "s");
+        slide(s, a, "sa");
+    }
+
+    @Test public void slidingAcrossAndBackKeepsTheFirstKey() {
+        layOut(keyboard, 320);
+        View a = find(keyboard, "a");
+        View s = find(keyboard, "s");
+        float start = a.getWidth() / 2f;
+        float end = (s.getLeft() + s.getRight()) / 2f - a.getLeft();
+        touchAt(a, MotionEvent.ACTION_DOWN, start, 15);
+        touchAt(a, MotionEvent.ACTION_MOVE, end, 15);
+        touchAt(a, MotionEvent.ACTION_MOVE, start, 15);
+        touchAt(a, MotionEvent.ACTION_UP, start, 15);
+        assertEquals("a", editor.getText().toString());
+    }
+
+    @Test public void slidingFromBackspaceToNeighbourTypesThatKey() {
+        typeKeys("abc");
+        View erase = find(keyboard, ime.getString(R.string.backspace));
+        View tick = find(keyboard, "'");
+        slide(erase, tick, "abc'");
+    }
+
+    @Test public void shiftChordStillWorks() {
+        layOut(keyboard, 320);
+        View shift = find(keyboard, ime.getString(R.string.shift));
+        View a = find(keyboard, "a");
+        touchAt(shift, MotionEvent.ACTION_DOWN, 12, 15);
+        touchAt(a, MotionEvent.ACTION_DOWN, 12, 15);
+        touchAt(a, MotionEvent.ACTION_UP, 12, 15);
+        touchAt(shift, MotionEvent.ACTION_UP, 12, 15);
+        assertEquals("a", editor.getText().toString());
+        assertTrue(keyboard.uppercase());
+    }
+
     @Test public void phonePreviewAndSetup() throws Exception {
         keyboard.suggest(new String[]{"Soorsi","Lozärn","Sursee"});
         for (KeyTheme theme : KeyTheme.values()) {
