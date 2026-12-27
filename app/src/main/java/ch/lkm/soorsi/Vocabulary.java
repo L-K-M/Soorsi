@@ -15,6 +15,9 @@ record Vocabulary(Set<String> words, Map<String, String> preferred, Map<String, 
     }
 
     boolean protectedSpelling(String key) {
-        return imported.containsKey(key) || preferred.containsKey(key) || preferred.containsValue(key);
+        if (imported.containsKey(key) || preferred.containsKey(key)) return true;
+        for (String word : words) if (Prediction.lower(word).equals(key)) return true;
+        for (String word : preferred.values()) if (Prediction.lower(word).equals(key)) return true;
+        return false;
     }
 }

@@ -1,0 +1,43 @@
+package ch.lkm.soorsi;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Key centres in units of one letter key, shared with the QWERTZ view. */
+final class SwissKeys {
+    static final String TOP = "qwertzuiopü", HOME = "asdfghjklöä", BOTTOM = "yxcvbnm'";
+    static final float SIDE = 1.6f; // Shift and Backspace flank the third row.
+
+    record Neighbour(char letter, int penalty) {}
+    private static final Map<Character, Neighbour[]> NEAR = new HashMap<>();
+
+    static {
+        String[] rows = {TOP, HOME, BOTTOM};
+        for (int row = 0; row < rows.length; row++) {
+            for (char key : rows[row].toCharArray()) {
+                if (!Character.isLetter(key)) continue;
+                var neighbours = new ArrayList<Neighbour>();
+                for (int r = Math.max(0, row - 1); r <= Math.min(row + 1, rows.length - 1); r++) {
+                    for (char other : rows[r].toCharArray()) {
+                        if (!Character.isLetter(other) || key == other) continue;
+                        float dx = Math.abs(centre(rows[row], key) - centre(rows[r], other));
+                        if (dx <= 1.01f) {
+                            // Crossing a row, especially diagonally, is a less likely slip.
+                            int cost = r == row ? 0 : 7 + Math.round(7 * dx);
+                            neighbours.add(new Neighbour(other, cost));
+                        }
+                    }
+                }
+                NEAR.put(key, neighbours.toArray(new Neighbour[0]));
+            }
+        }
+    }
+
+    private static float centre(String row, char key) {
+        float inset = row.equals(BOTTOM) ? SIDE : 0;
+        return (inset + row.indexOf(key) + .5f) * TOP.length() / (row.length() + 2 * inset);
+    }
+
+    static Neighbour[] neighbours(char key) { return NEAR.get(key); }
+}

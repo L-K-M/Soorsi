@@ -51,9 +51,14 @@ public class KeyboardTest {
     private EditText editor;
     private EditorInfo info;
 
-    @Before public void setUp() {
+    @Before public void setUp() throws Exception {
         controller = Robolectric.buildService(SoorsiService.class).create();
         ime = controller.get();
+        // The IME loads the dictionaries on its worker, then publishes them on the main thread.
+        ExecutorService loader = ReflectionHelpers.getField(ime, "loader");
+        loader.submit(() -> {}).get(10, TimeUnit.SECONDS);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNotNull(ReflectionHelpers.getField(ime, "model"));
         keyboard = (Keyboard) ime.onCreateInputView();
         editor = new EditText(ime);
         editor.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -89,11 +94,23 @@ public class KeyboardTest {
         assertEquals("teh", editor.getText().toString());
         tap("Soorsi");
         ime.type("ech"); tap("Soorsi"); ime.type("ned"); tap("Soorsi");
-        assertEquals("the ech ned ", editor.getText().toString());
+        assertEquals("teh ech ned ", editor.getText().toString());
+        typeKeys("teh ");
+        assertEquals("teh ech ned the ", editor.getText().toString());
     }
 
     private void typeKeys(String keys) {
         for (char key : keys.toCharArray()) ime.type(String.valueOf(key));
+    }
+
+    @Test public void dictionaryCorrectionAndColdStart() {
+        Prediction loaded = ReflectionHelpers.getField(ime, "model");
+        ReflectionHelpers.setField(ime, "model", null);
+        typeKeys("wprld.");
+        assertEquals("wprld. ", editor.getText().toString());
+        ReflectionHelpers.setField(ime, "model", loaded);
+        typeKeys("wprld Giten chunsvh! trst guet adn ");
+        assertEquals("wprld. world Guten chunsch! trst guet adn ", editor.getText().toString());
     }
 
     @Test public void punctuationAfterWordsAndCorrections() {
@@ -102,9 +119,9 @@ public class KeyboardTest {
         ime.backspace();
         assertEquals("Hey, ech finds vool", editor.getText().toString());
         ime.type(" ");
-        assertEquals("Hey, ech finds cool ", editor.getText().toString());
+        assertEquals("Hey, ech finds vool ", editor.getText().toString());
         typeKeys("Vool. thsi eshc dnake;");
-        assertEquals("Hey, ech finds cool Cool. this esch danke; ", editor.getText().toString());
+        assertEquals("Hey, ech finds vool Cool. this esch danke; ", editor.getText().toString());
     }
 
     @Test public void questionAndExclamationOnSymbolLayer() {
@@ -197,9 +214,9 @@ public class KeyboardTest {
         typeKeys(". ");
         assertTrue(keyboard.uppercase());
         tap("H");
-        assertEquals(prefix + "cool. H", editor.getText().toString());
+        assertEquals(prefix + "vool. H", editor.getText().toString());
         typeKeys("oi... ");
-        assertEquals(prefix + "cool. Hoi... ", editor.getText().toString());
+        assertEquals(prefix + "vool. Hoi... ", editor.getText().toString());
     }
 
     @Test public void sensitiveFields() {
@@ -258,10 +275,6 @@ public class KeyboardTest {
     }
 
     @Test public void completionChecksCurrentText() throws Exception {
-        var assets = ime.getAssets();
-        var model = new Prediction(assets.open("words.bin"), assets.open("german.txt"),
-                assets.open("english.txt"), assets.open("soorsi.txt"));
-        ReflectionHelpers.setField(ime, "model", model);
         ime.type("Soo");
         shadowOf(Looper.getMainLooper()).idle();
         tap("Soorsi");

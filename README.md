@@ -18,9 +18,15 @@ Tap a suggestion to complete a word and add a space. If you type punctuation nex
 Both switches are on by default. You can change them independently in Soorsi.
 
 - **Space after punctuation** adds a space after a period, comma, question mark, exclamation mark, colon or semicolon at the end of a message. Pressing space yourself won’t double it. Punctuation stays together in `?!` and `...`, as do digits in `3.14`, `4,50` and `12:30`.
-- **Fix common typos** checks a short list when you type a space or punctuation. For example, `vool!` becomes `cool!`. Press Backspace immediately to restore what you typed before the last key. Words saved in **My words**, preferred spellings and words learned from WhatsApp are protected.
+- **Fix common typos** checks the word when you type a space or punctuation. For example, `vool!` becomes `cool!`. Press Backspace immediately to undo the correction. You can then press space or punctuation again to keep your spelling this time.
 
 Soorsi recognizes addresses starting with `https://` or `www.` and words containing `@`. In a chat, if you type `soorsi.ch` you may see `soorsi. Ch` until you press Space, Enter, `/` or `?`. Soorsi then joins the address. This works for `.ch`, `.com`, `.net` and `.org` if you didn't press Space after the dot. For other endings, tap Backspace once just after the dot to remove the automatic space.
+
+### How Soorsi decides
+
+If a word appears in the English or German dictionary, any of the three phrase collections, **My words**, either side of a spelling preference or the words you saved from WhatsApp, Soorsi leaves it alone. The dialect vocabulary covers only a sample of local spellings. You can save a missing word to protect it in future.
+
+For an unfamiliar word, Soorsi looks for a single slip on the Swiss QWERTZ layout. It checks neighbouring keys, adjacent letters typed in reverse order and repeated taps. It weighs the distance between keys, word frequency and matches with the previous one or two words in the example phrases. An automatic change needs a strong match and a clear lead over the next candidate. For instance, `trst` could mean `test` or `trat`, so you can pick one in the suggestion bar. After `das ist ein`, the phrase gives `test` enough support to win.
 
 ## Keyboard height
 

@@ -194,18 +194,13 @@ final class Prediction {
                 int score = Math.max(de, en) + (keys[i].equals(prefix) ? 50 : 0);
                 top.offer(words[i], score);
             }
-            String fix = correction(typed, personal);
-            if (fix != null) top.offer(fix, 400);
-            // Only propose a transposition if the typed prefix has no good match.
-            if (top.result[0].isEmpty() && prefix.length() >= 4 && !seeds.containsKey(prefix) && Arrays.binarySearch(keys, prefix) < 0) {
-                for (int p = 1; p < prefix.length(); p++) {
-                    char[] chars = prefix.toCharArray();
-                    chars[p] = prefix.charAt(p - 1);
-                    chars[p - 1] = prefix.charAt(p);
-                    String swapped = new String(chars);
-                    int pos = Arrays.binarySearch(keys, swapped);
-                    if (pos >= 0) top.offer(words[pos], 190 + Math.max(german[pos] & 255, english[pos] & 255));
-                    if (seeds.containsKey(swapped)) top.offer(seeds.get(swapped).spelling, 305);
+            Top edits = corrections(text, personal);
+            if (edits != null) {
+                // Keep a strong literal completion first while the user is still typing.
+                int ceiling = top.points[0] >= 110 ? top.points[0] - 1 : 175;
+                for (int e = 0; e < 2 && !edits.result[e].isEmpty(); e++) {
+                    int score = e == 0 && confident(edits, prefix.length()) ? 175 : 80 + edits.points[e] / 2;
+                    top.offer(edits.result[e], Math.min(ceiling, score));
                 }
             }
         }
@@ -215,48 +210,87 @@ final class Prediction {
         return top.result;
     }
 
-    // A closed list keeps the automatic path independent from probabilistic suggestions.
-    static String correction(String typed, Vocabulary personal) {
-        if (personal.protectedSpelling(lower(typed))) return null;
-        return correction(typed, personal.words());
+    String correction(Context text, Vocabulary personal) {
+        Top edits = corrections(text, personal);
+        return edits != null && confident(edits, text.prefix.length())
+                ? matchCase(edits.result[0], text.prefix, false) : null;
     }
 
-    static String correction(String typed, Set<String> personal) {
-        String key = lower(typed);
-        String corrected = switch (key) {
-            case "vool" -> "cool";
-            case "teh" -> "the";
-            case "thsi", "tihs" -> "this";
-            case "taht", "thta" -> "that";
-            case "wiht", "wtih" -> "with";
-            case "coudl" -> "could";
-            case "woudl" -> "would";
-            case "shoudl" -> "should";
-            case "becuase", "beacuse" -> "because";
-            case "pleaes", "pelase" -> "please";
-            case "keybaord" -> "keyboard";
-            case "adn" -> "and";
-            case "thnaks", "thansk" -> "thanks";
-            case "helllo" -> "hello";
-            case "recieve" -> "receive";
-            case "seperate" -> "separate";
-            case "udn" -> "und";
-            case "nciht", "nihct" -> "nicht";
-            case "dnake", "dankr" -> "danke";
-            case "bitet", "btite" -> "bitte";
-            case "shcon", "scohn" -> "schon";
-            case "shcön", "scöhn" -> "schön";
-            case "glecih", "gelich" -> "gleich";
-            case "wiedre" -> "wieder";
-            case "eshc" -> "esch";
-            case "chnusch", "chunshc" -> "chunsch";
-            case "funktinoiert" -> "funktioniert";
-            case "vileleicht", "vielleciht" -> "vielleicht";
-            default -> null;
+    // Relative scores, not probabilities. Short words have many coincidental neighbours.
+    private static boolean confident(Top edits, int length) {
+        int minimum = switch (length) {
+            case 3 -> 165;
+            case 4 -> 117;
+            case 5 -> 108;
+            case 6, 7 -> 98;
+            default -> 88;
         };
-        if (corrected == null || !matchCase(key, typed, false).equals(typed)
+        return edits.points[0] >= minimum && edits.points[0] - edits.points[1] >= 18;
+    }
+
+    // Generate a bounded set of single slips and probe the sorted index. No dictionary scan.
+    private Top corrections(Context text, Vocabulary personal) {
+        String typed = text.prefix, key = lower(typed);
+        int length = key.length();
+        if (length < 3 || length > 40 || seeds.containsKey(key) || Arrays.binarySearch(keys, key) >= 0
+                || personal.protectedSpelling(key) || !matchCase(key, typed, false).equals(typed)
                 || typed.equals(typed.toUpperCase(Locale.ROOT))) return null;
-        for (String saved : personal) if (lower(saved).equals(key)) return null;
-        return matchCase(corrected, typed, false);
+        // A dialect word can take a final s (e.g. guets, eschs) even when only its stem is indexed.
+        if (key.endsWith("s")) {
+            Seed stem = seeds.get(key.substring(0, length - 1));
+            if (stem != null && (stem.languages & LU) != 0) return null;
+        }
+        char[] letters = key.toCharArray();
+        for (char c : letters) if (SwissKeys.neighbours(c) == null) return null;
+
+        Top edits = new Top();
+        for (int i = 0; i < length; i++) {
+            char original = letters[i];
+            boolean repeated = (i > 0 && letters[i - 1] == original)
+                    || (i + 1 < length && letters[i + 1] == original);
+            // Preserve intentional vowel length and umlauts unless the evidence is stronger.
+            int penalty = (repeated ? 18 : 0) + ("äöü".indexOf(original) >= 0 ? 48 : 0);
+            for (var neighbour : SwissKeys.neighbours(original)) {
+                letters[i] = neighbour.letter();
+                candidate(edits, text, new String(letters), -neighbour.penalty() - penalty);
+            }
+            letters[i] = original;
+            if (i > 0 && original != letters[i - 1]) {
+                letters[i] = letters[i - 1];
+                letters[i - 1] = original;
+                candidate(edits, text, new String(letters), 16);
+                letters[i - 1] = letters[i];
+                letters[i] = original;
+            }
+            if (length >= 5 && i > 0 && letters[i - 1] == original) {
+                // A double letter is often a deliberate dialect spelling. Triples are stronger evidence.
+                boolean triple = i >= 2 && letters[i - 2] == original;
+                candidate(edits, text, key.substring(0, i) + key.substring(i + 1), triple ? -8 : -70);
+            }
+        }
+        return edits;
+    }
+
+    private void candidate(Top edits, Context text, String key, int proximity) {
+        Seed seed = seeds.get(key);
+        int index = Arrays.binarySearch(keys, key);
+        if (index < 0 && seed == null) return;
+        int de = index < 0 ? 0 : german[index] & 255;
+        int en = index < 0 ? 0 : english[index] & 255;
+        // Cap frequency so a ubiquitous word cannot overwhelm a plausible local spelling.
+        int score = Math.min(155, Math.max(de, en));
+        if (seed != null) score = Math.max(score, 100 + Math.min(35, seed.count * 6));
+        if (de > 0 && en > 0) score += 5;
+        if (follows(text.older + " " + text.previous, key)) score += 40;
+        else if (follows(text.previous, key)) score += 20;
+        edits.offer(key, score + proximity);
+    }
+
+    private boolean follows(String context, String key) {
+        Map<String, Integer> options = following.get(context);
+        if (options != null) {
+            for (String word : options.keySet()) if (lower(word).equals(key)) return true;
+        }
+        return false;
     }
 }
