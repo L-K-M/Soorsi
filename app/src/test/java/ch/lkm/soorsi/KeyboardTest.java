@@ -4,6 +4,16 @@ import static android.view.View.MeasureSpec.*;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import androidx.appcompat.app.AlertDialog;
+import org.robolectric.shadows.ShadowDialog;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Looper;
@@ -204,6 +214,81 @@ public class KeyboardTest {
         render(keyboard,360,0,"dark");
         try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
             render(activity.get().findViewById(android.R.id.content),360,750,"de");
+        }
+    }
+
+    private AlertDialog afterRead(MainActivity activity) throws Exception {
+        ChatImport imports = ReflectionHelpers.getField(activity, "imports");
+        ExecutorService worker = ReflectionHelpers.getField(imports, "worker");
+        worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+        shadowOf(Looper.getMainLooper()).idle();
+        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull(dialog);
+        assertTrue(dialog.isShowing());
+        return dialog;
+    }
+
+    @Test public void localChatImportAndRemoval() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            var prefs = new Preferences(activity);
+            Uri uri = Uri.parse("content://test.provider/example.txt");
+            String text = ("14.03.26, 17:15 - Alex: öppis Soorsisch\n"
+                    + "14.03.26, 17:23 - Other: privat\n").repeat(3);
+            shadowOf(activity.getContentResolver()).registerInputStreamSupplier(uri,
+                    () -> new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+            View content = activity.findViewById(android.R.id.content);
+            find(content, activity.getString(R.string.pick_chat)).performClick();
+            Intent picker = shadowOf(activity).getNextStartedActivity();
+            assertTrue(picker.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY, false));
+            activity.onActivityResult(ChatImport.PICK, Activity.RESULT_OK, new Intent().setData(uri));
+            AlertDialog senders = afterRead(activity);
+            assertEquals("Alex", senders.getListView().getItemAtPosition(0));
+            senders.getListView().performItemClick(null, 0, 0);
+            var review = afterRead(activity);
+            render(review.getWindow().getDecorView(), 320, 600, "review");
+            assertEquals(2, review.getListView().getCount());
+            assertFalse(review.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
+            assertEquals("soorsisch   ·   3", review.getListView().getItemAtPosition(0));
+            review.getListView().performItemClick(null, 0, 0);
+            assertTrue(prefs.imported().isEmpty());
+            shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS);
+            render(review.getWindow().getDecorView(), 320, 600, "checked");
+            review.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            assertEquals(Map.of("soorsisch", 3), prefs.imported());
+            assertFalse(activity.getSharedPreferences("keyboard", 0).getAll().toString().contains("Alex"));
+            find(content, activity.getString(R.string.review_saved, 1)).performClick();
+            var manage = (AlertDialog) ShadowDialog.getLatestDialog();
+            manage.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+            manage.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            assertEquals(1, prefs.imported().size());
+            var confirm = (AlertDialog) ShadowDialog.getLatestDialog();
+            confirm.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(prefs.imported().isEmpty());
+        }
+    }
+
+    @Test @Config(qualifiers="de-rCH-w320dp-h650dp-night-mdpi")
+    public void preferAndForget() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            View content = activity.findViewById(android.R.id.content);
+            find(content, activity.getString(R.string.prefer)).performClick();
+            var dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+            View root = dialog.getWindow().getDecorView();
+            ((EditText) root.findViewById(R.id.original)).setText("isch");
+            ((EditText) root.findViewById(R.id.preferred)).setText("esch");
+            shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS);
+            render(root, 320, 650, "spelling");
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            Preferences prefs = new Preferences(activity);
+            assertEquals(Map.of("isch", "esch"), prefs.preferred());
+            ime.onStartInputView(info, true);
+            ime.type("isch"); ime.type(" ");
+            assertEquals("isch ", editor.getText().toString());
+            ((com.google.android.material.chip.Chip) find(content, "isch → esch")).performCloseIconClick();
+            assertTrue(prefs.preferred().isEmpty());
         }
     }
 }

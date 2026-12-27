@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -20,11 +21,14 @@ import androidx.core.view.WindowInsetsCompat;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
 public final class MainActivity extends Activity {
+    private ChatImport imports;
+    private AlertDialog spellingDialog;
     private Preferences prefs;
     private TextView instructions;
     private MaterialButton setup;
@@ -41,6 +45,7 @@ public final class MainActivity extends Activity {
         imm = getSystemService(InputMethodManager.class);
         ScrollView scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
+        scroll.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);
         scroll.setBackgroundColor(getColor(R.color.paper));
         ViewCompat.setOnApplyWindowInsetsListener(scroll, (v, insets) -> {
             var safe = insets.getInsets(WindowInsetsCompat.Type.systemBars()
@@ -106,9 +111,18 @@ public final class MainActivity extends Activity {
         buttonSize.setMarginStart(dp(8));
         row.addView(add, buttonSize);
         body.addView(row);
+        MaterialButton prefer = new MaterialButton(this, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        prefer.setText(R.string.prefer);
+        prefer.setMinHeight(dp(56));
+        prefer.setOnClickListener(v -> preferSpelling());
+        body.addView(prefer);
         vocabulary = new ChipGroup(this);
         body.addView(vocabulary);
         showWords();
+        label(body, R.string.chat_title, 20, 24);
+        label(body, R.string.chat_help, 15, 2);
+        imports = new ChatImport(this, prefs, body);
         label(body, R.string.privacy, 14, 22);
         setContentView(scroll);
     }
@@ -164,29 +178,91 @@ public final class MainActivity extends Activity {
         else setup.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
     }
 
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == ChatImport.PICK && result == RESULT_OK && data != null) {
+            imports.open(data.getData());
+        }
+    }
+
+    @Override protected void onDestroy() {
+        if (imports != null) imports.close();
+        if (spellingDialog != null) spellingDialog.dismiss();
+        super.onDestroy();
+    }
+
     private void addWord() {
         String word = spelling.getText().toString().trim();
-        if (!word.matches("[\\p{L}][\\p{L}'’]{0,39}")) {
-            spelling.setError(getString(R.string.invalid_word));
-            return;
-        }
+        if (!valid(spelling, word)) return;
         prefs.change(word, true);
         spelling.setText("");
         showWords();
     }
 
+    private TextInputEditText privateWord(LinearLayout form, int label) {
+        TextInputEditText input = field(form, label, 12);
+        ((TextInputLayout) input.getTag()).setExpandedHintEnabled(false);
+        input.setSingleLine();
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        return input;
+    }
+
+    private void preferSpelling() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(24), 0, dp(24), 0);
+        label(form, R.string.prefer_hint, 15, 10);
+        TextInputEditText from = privateWord(form, R.string.instead);
+        TextInputEditText to = privateWord(form, R.string.preferred);
+        from.setId(R.id.original);
+        to.setId(R.id.preferred);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(form);
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.prefer_title).setView(scroll)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.save, null).show();
+        spellingDialog = dialog;
+        dialog.setOnDismissListener(d -> spellingDialog = null);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String original = from.getText().toString().trim();
+            String preferred = to.getText().toString().trim();
+            if (!valid(from, original) || !valid(to, preferred)) return;
+            if (Prediction.lower(original).equals(Prediction.lower(preferred))) {
+                to.setError(getString(R.string.different));
+                return;
+            }
+            prefs.prefer(original, preferred);
+            showWords();
+            dialog.dismiss();
+        });
+    }
+
+    private boolean valid(TextInputEditText input, String word) {
+        if (word.matches("[\\p{L}][\\p{L}'’]{0,39}")) return true;
+        input.setError(getString(R.string.invalid_word));
+        return false;
+    }
+
     private void showWords() {
         vocabulary.removeAllViews();
         for (String word : prefs.words()) {
-            Chip chip = new Chip(this);
-            chip.setText(word);
-            chip.setCloseIconVisible(true);
-            chip.setCloseIconContentDescription(getString(R.string.remove, word));
-            chip.setOnCloseIconClickListener(v -> {
-                prefs.change(word, false);
-                showWords();
-            });
-            vocabulary.addView(chip);
+            chip(word, () -> prefs.change(word, false));
         }
+        prefs.preferred().forEach((from, to) ->
+                chip(from + " → " + to, () -> prefs.prefer(from, null)));
+    }
+
+    private void chip(String title, Runnable remove) {
+        Chip chip = new Chip(this);
+        chip.setText(title);
+        chip.setCloseIconVisible(true);
+        chip.setCloseIconContentDescription(getString(R.string.remove, title));
+        chip.setOnCloseIconClickListener(v -> {
+            remove.run();
+            showWords();
+        });
+        vocabulary.addView(chip);
     }
 }

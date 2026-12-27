@@ -1,0 +1,131 @@
+package ch.lkm.soorsi;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+/** Streaming reader for the Android and iOS plaintext export formats. */
+final class WhatsApp {
+    record Result(Set<String> senders, Map<String, Integer> words) {}
+    private static final int LIMIT = 16 * 1024 * 1024;
+    private static final int MAX_WORDS = 50000;
+    static final int MAX_DISPLAY = 300;
+    private static final Pattern MARKS = Pattern.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]");
+    private static final Pattern HEADER = Pattern.compile(
+            "^\\[?\\d{1,4}[./-]\\d{1,2}[./-]\\d{1,4},?\\s{1,4}"
+            + "\\d{1,2}[:.]\\d{2}(?:[:.]\\d{2})?(?:\\s?[AP]\\.?M\\.?)?"
+            + "(?:\\]\\s+|\\s+-\\s+)([^:]{1,120}):\\s", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SPACE = Pattern.compile("\\s+");
+    private static final Pattern EDGES = Pattern.compile("^[.,!?;:()«»„“”\\\"…]+|[.,!?;:()«»„“”\\\"…]+$");
+    private static final Pattern WORD = Pattern.compile("[a-zäöüàèé]{3,32}");
+
+    // Two passes: discover sender labels first. Only count an explicitly chosen sender.
+    static Result read(InputStream input, String sender) throws IOException {
+        WhatsApp chat = new WhatsApp(sender);
+        try (BufferedInputStream stream = new BufferedInputStream(new Limited(input))) {
+            stream.mark(2);
+            boolean zip = stream.read() == 'P' && stream.read() == 'K';
+            stream.reset();
+            if (zip) chat.archive(stream);
+            else chat.scan(stream);
+        }
+        if (chat.senders.isEmpty() || (sender != null && !chat.senders.contains(sender))) {
+            throw new IOException("No matching chat");
+        }
+        List<Map.Entry<String, Integer>> ranked = new ArrayList<>(chat.counts.entrySet());
+        ranked.sort(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()));
+        Map<String, Integer> words = new LinkedHashMap<>();
+        for (var entry : ranked) {
+            if (entry.getValue() < 3 || words.size() >= MAX_DISPLAY) break;
+            words.put(entry.getKey(), entry.getValue());
+        }
+        return new Result(chat.senders, words);
+    }
+
+    private final String selected;
+    private final Set<String> senders = new TreeSet<>();
+    private final Map<String, Integer> counts = new HashMap<>();
+
+    private WhatsApp(String selected) { this.selected = selected; }
+
+    private void archive(InputStream stream) throws IOException {
+        boolean found = false;
+        try (ZipInputStream zip = new ZipInputStream(stream)) {
+            Limited contents = new Limited(zip);
+            byte[] discard = new byte[8192];
+            int entries = 0;
+            for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
+                if (++entries > 256) throw new IOException("Too many entries");
+                if (!entry.isDirectory() && entry.getName().toLowerCase(Locale.ROOT).endsWith(".txt")) {
+                    if (found) throw new IOException("Ambiguous archive");
+                    found = true;
+                    scan(contents);
+                } else {
+                    // Bound uncompressed media too. No entries are extracted to disk.
+                    while (contents.read(discard) != -1) { /* skip */ }
+                }
+            }
+        }
+    }
+
+    private void scan(InputStream stream) throws IOException {
+        Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8.newDecoder());
+        char[] buf = new char[8192];
+        StringBuilder line = new StringBuilder();
+        for (int n; (n = reader.read(buf)) != -1; ) {
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+            for (int i = 0; i < n; i++) {
+                char c = buf[i];
+                if (c == '\n' || c == '\r') {
+                    if (line.length() > 0) accept(line.toString());
+                    line.setLength(0);
+                } else if (line.length() < 8192) line.append(c);
+            }
+        }
+        if (line.length() > 0) accept(line.toString());
+    }
+
+    private void accept(String line) throws IOException {
+        line = MARKS.matcher(line).replaceAll("").replace('\u202f', ' ').replace('\u00a0', ' ');
+        Matcher m = HEADER.matcher(line);
+        if (!m.find()) return; // Skip continuations, notices and unrecognized formats.
+        String sender = m.group(1).trim();
+        if (sender.isEmpty()) return;
+        senders.add(sender);
+        if (senders.size() > 2048) throw new IOException("Too many senders");
+        if (!sender.equals(selected)) return;
+        String body = line.substring(m.end()).trim();
+        if (body.startsWith("<") || body.startsWith(">") || body.contains("attached:")
+                || body.contains("angehängt") || body.contains("weggelassen")) return;
+        Set<String> seen = new HashSet<>();
+        for (String part : SPACE.split(body)) {
+            if (part.length() > 48) continue;
+            String word = EDGES.matcher(part).replaceAll("").toLowerCase(Locale.ROOT);
+            if (WORD.matcher(word).matches() && seen.add(word)) {
+                counts.merge(word, 1, Integer::sum);
+                if (counts.size() > MAX_WORDS) throw new IOException("Too many words");
+            }
+        }
+    }
+
+    private static final class Limited extends FilterInputStream {
+        private int remaining = LIMIT;
+        Limited(InputStream input) { super(input); }
+
+        @Override public int read() throws IOException {
+            int b = super.read();
+            if (b != -1 && --remaining < 0) throw new IOException("Export too large");
+            return b;
+        }
+
+        @Override public int read(byte[] b, int off, int len) throws IOException {
+            int n = super.read(b, off, Math.min(len, remaining + 1));
+            if (n > 0 && (remaining -= n) < 0) throw new IOException("Export too large");
+            return n;
+        }
+    }
+}

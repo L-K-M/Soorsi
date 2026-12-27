@@ -12,8 +12,6 @@ import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 
 import java.io.IOException;
-import java.util.Collections;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -24,7 +22,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private Keyboard board;
     private Prediction model;
     private Preferences prefs;
-    private Set<String> personal = Collections.emptySet();
+    private Vocabulary personal = Vocabulary.EMPTY;
     private boolean active, correct;
     private int action, capsMode;
     private String offeredFor, suggestedSpace;
@@ -80,7 +78,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         boolean numbers = type == InputType.TYPE_CLASS_NUMBER || type == InputType.TYPE_CLASS_PHONE
                 || type == InputType.TYPE_CLASS_DATETIME;
         boolean predict = predictionsAllowed(info);
-        personal = predict ? prefs.words() : Collections.emptySet();
+        personal = predict ? prefs.vocabulary() : Vocabulary.EMPTY;
         correct = predict && prefs.correct();
         capsMode = predict ? info.inputType & (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_CAP_WORDS) : 0;
@@ -105,7 +103,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         undo = null;
         suggestedSpace = null;
         offeredFor = null;
-        personal = Collections.emptySet();
+        personal = Vocabulary.EMPTY;
         main.removeCallbacks(refresh);
         if (board != null) board.clearSuggestions();
     }

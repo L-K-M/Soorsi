@@ -15,9 +15,24 @@ Tap a suggestion to complete a word and add a space. A following punctuation mar
 
 **My words** lets you save your own spellings and remove them later. A short list of common typos can be corrected when you press space. Backspace immediately restores the original spelling. You can disable automatic corrections in the app.
 
-## What the first version knows
+## Teach Soorsi your spellings
 
-The [dialect examples](app/src/main/assets/soorsi.txt) are original, illustrative phrases for Sursee and the surrounding area. They include alternative spellings and mixed-language messages. They need local speaker feedback. They are not a verified corpus or a spelling standard.
+Use **Prefer a spelling** to pair a form you see with the version you use, for example `isch → esch`. Type `isch` to get `esch` as a suggestion. The preference also influences next-word suggestions. It never changes your text automatically. Remove the pair with the × beside it.
+
+### Learn from a WhatsApp export
+
+1. Export a single WhatsApp chat **without media** and save the .txt or .zip on your phone.
+2. In **Soorsi → Words from WhatsApp**, pick the file, then select your own sender label. If two people use the same label, cancel and use a different chat.
+3. Check the words you want to use. Numbers indicate how many of your messages contained each word. Choose **Learn**.
+4. Use **Review saved words** to uncheck words and save, or clear all selections and confirm deletion.
+
+The reader supports common Android and iOS UTF-8 WhatsApp timestamp formats. It uses only the first line of each recognized message with the chosen label. Quoted or forwarded content can appear under your label, so review the list. It looks for Latin words of 3–32 letters in at least three separate messages, folds case and offers the 300 most frequent matches. Repeated imports keep the greater count for each chosen word. Counts boost matching completions and existing phrase predictions. They cannot trigger an automatic correction.
+
+Choose a file up to 16 MiB. For ZIP exports, use a single text file and keep both the archive and its unpacked contents under this limit.
+
+## Local vocabulary
+
+The [dialect examples](app/src/main/assets/soorsi.txt) are original, illustrative phrases for Sursee and the surrounding area. They include alternative spellings and mixed-language messages. The [dialect notes](DIALECT.md) identify the five speaker-confirmed spellings and the regional sources used to check individual words. The sentences are illustrative and welcome further local feedback.
 
 Soorsi ranks completions from all three vocabularies. It checks the preceding one or two words against [German](app/src/main/assets/german.txt), [English](app/src/main/assets/english.txt) and dialect phrases. Next-word suggestions are limited to these examples. You may see empty slots when there is no match. Tap typing only.
 
@@ -25,7 +40,7 @@ Soorsi ranks completions from all three vocabularies. It checks the preceding on
 
 The keyboard runs on the device and requests no internet permission. It reads up to 96 characters before the cursor for context in supported text fields. It checks the selection and following character before replacing text. It skips predictions and corrections in password, number, URL, email address and other restricted fields, including those marked for no suggestions or no personalized learning. It relies on apps to identify those fields.
 
-Soorsi saves the correction setting and words you explicitly add. It does not keep a typing history, import messages or train on conversations.
+Soorsi saves the correction setting, manual spellings, preference pairs and the selected words with counts in private app storage. It keeps no typing history. The importer reads only the export you choose. It saves no sender names, message text or copy of the file. The original export remains where you saved it.
 
 ## Build and test
 

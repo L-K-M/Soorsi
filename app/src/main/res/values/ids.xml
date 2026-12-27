@@ -1,4 +1,6 @@
 <resources>
     <item type="id" name="sample"/>
     <item type="id" name="spelling"/>
+    <item type="id" name="original"/>
+    <item type="id" name="preferred"/>
 </resources>

@@ -4,6 +4,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.TreeMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -28,5 +31,43 @@ final class Preferences {
         values.remove(word);
         if (add) values.add(word);
         data.edit().putStringSet("words", values).apply();
+    }
+
+    Vocabulary vocabulary() {
+        return new Vocabulary(words(), preferred(), imported());
+    }
+
+    Map<String, String> preferred() {
+        Map<String, String> result = new TreeMap<>();
+        for (String item : data.getStringSet("preferred", Collections.emptySet())) {
+            String[] pair = item.split(" ", 2);
+            if (pair.length == 2) result.put(pair[0], pair[1]);
+        }
+        return result;
+    }
+
+    void prefer(String original, String spelling) {
+        Map<String, String> pairs = preferred();
+        String key = Prediction.lower(original);
+        if (spelling == null) pairs.remove(key);
+        else pairs.put(key, spelling);
+        Set<String> encoded = new HashSet<>();
+        pairs.forEach((from, to) -> encoded.add(from + " " + to));
+        data.edit().putStringSet("preferred", encoded).apply();
+    }
+
+    Map<String, Integer> imported() {
+        Map<String, Integer> result = new TreeMap<>();
+        for (String item : data.getStringSet("imported", Collections.emptySet())) {
+            String[] pair = item.split(" ", 2);
+            if (pair.length == 2) result.put(pair[0], Integer.parseInt(pair[1]));
+        }
+        return result;
+    }
+
+    void saveImported(Map<String, Integer> values) {
+        Set<String> encoded = new HashSet<>();
+        values.forEach((key, n) -> encoded.add(key + " " + n));
+        data.edit().putStringSet("imported", encoded).apply();
     }
 }

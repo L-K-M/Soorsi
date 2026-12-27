@@ -1,0 +1,204 @@
+package ch.lkm.soorsi;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.net.Uri;
+import android.view.View;
+import android.widget.ArrayAdapter;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+
+import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Holds the document URI and sender selection only while the import is in progress. */
+final class ChatImport {
+    static final int PICK = 104;
+    private final Activity activity;
+    private final Preferences prefs;
+    private final MaterialButton pick, manage;
+    private final TextView status;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private AlertDialog dialog;
+    private AlertDialog confirmation;
+    private boolean closed;
+
+    ChatImport(Activity activity, Preferences prefs, LinearLayout body) {
+        this.activity = activity;
+        this.prefs = prefs;
+        pick = new MaterialButton(activity);
+        pick.setText(R.string.pick_chat);
+        pick.setMinHeight(dp(56));
+        pick.setOnClickListener(v -> pickFile());
+        body.addView(pick);
+        manage = new MaterialButton(activity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        manage.setMinHeight(dp(56));
+        manage.setOnClickListener(v -> review(prefs.imported(), true));
+        body.addView(manage);
+        status = new TextView(activity);
+        status.setTextColor(activity.getColor(R.color.muted));
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        body.addView(status);
+        updateCount();
+    }
+
+    private int dp(int value) {
+        return Math.round(activity.getResources().getDisplayMetrics().density * value);
+    }
+
+    private void updateCount() {
+        int size = prefs.imported().size();
+        manage.setVisibility(size == 0 ? View.GONE : View.VISIBLE);
+        manage.setText(activity.getString(R.string.review_saved, size));
+        status.setVisibility(View.GONE);
+    }
+
+    private void pickFile() {
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*").putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/plain", "application/zip",
+                        "application/x-zip-compressed", "application/octet-stream"});
+        try {
+            activity.startActivityForResult(intent, PICK);
+        } catch (ActivityNotFoundException e) {
+            message(R.string.no_picker);
+        }
+    }
+
+    private void message(int id) {
+        status.setText(id);
+        status.setVisibility(View.VISIBLE);
+    }
+
+    void open(Uri uri) {
+        if (uri == null || !"content".equals(uri.getScheme())) {
+            message(R.string.no_chat);
+            return;
+        }
+        read(uri, null);
+    }
+
+    private void read(Uri uri, String sender) {
+        pick.setEnabled(false);
+        manage.setEnabled(false);
+        message(R.string.reading);
+        worker.execute(() -> {
+            try (InputStream input = activity.getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IOException();
+                WhatsApp.Result result = WhatsApp.read(input, sender);
+                activity.runOnUiThread(() -> {
+                    if (closed || activity.isFinishing()) return;
+                    finishReading();
+                    if (sender == null) {
+                        String[] names = result.senders().toArray(new String[0]);
+                        dialog = new MaterialAlertDialogBuilder(activity)
+                                .setTitle(R.string.sender)
+                                .setItems(names, (d, i) -> read(uri, names[i]))
+                                .setNegativeButton(android.R.string.cancel, null).show();
+                        dialog.setOnDismissListener(d -> { if (dialog == d) dialog = null; });
+                    } else if (result.words().isEmpty()) message(R.string.no_words);
+                    else review(result.words(), false);
+                });
+            } catch (IOException | RuntimeException e) {
+                // Providers can include private document names in exception messages.
+                activity.runOnUiThread(() -> {
+                    if (closed || activity.isFinishing()) return;
+                    finishReading();
+                    message(R.string.no_chat);
+                });
+            }
+        });
+    }
+
+    private void finishReading() {
+        dialog = null;
+        pick.setEnabled(true);
+        manage.setEnabled(true);
+        status.setVisibility(View.GONE);
+    }
+
+    private void review(Map<String, Integer> available, boolean editing) {
+        String[] keys = available.keySet().toArray(new String[0]);
+        String[] labels = new String[keys.length];
+        for (int i = 0; i < keys.length; i++) labels[i] = keys[i] + "   ·   " + available.get(keys[i]);
+        LinearLayout heading = new LinearLayout(activity);
+        heading.setOrientation(LinearLayout.VERTICAL);
+        heading.setPadding(dp(24), dp(20), dp(24), dp(8));
+        TextView title = new TextView(activity);
+        title.setText(editing ? R.string.saved : R.string.review_title);
+        title.setTextSize(21);
+        title.setTextColor(activity.getColor(R.color.ink));
+        heading.addView(title);
+        TextView help = new TextView(activity);
+        help.setText(editing ? R.string.saved_help : R.string.review_help);
+        help.setTextColor(activity.getColor(R.color.muted));
+        help.setPadding(0, dp(8), 0, 0);
+        heading.addView(help);
+        AlertDialog list = new MaterialAlertDialogBuilder(activity).setCustomTitle(heading)
+                .setAdapter(new ArrayAdapter<>(activity, R.layout.import_word, labels), null)
+                .setNeutralButton(R.string.choose_all, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.save, null).show();
+        dialog = list;
+        list.setOnDismissListener(d -> { if (dialog == d) dialog = null; });
+        ListView rows = list.getListView();
+        rows.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
+        if (editing) {
+            for (int i = 0; i < keys.length; i++) rows.setItemChecked(i, true);
+        }
+        rows.setOnItemClickListener((parent, row, index, id) -> updateButtons(list, editing));
+        updateButtons(list, editing);
+        list.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+            boolean on = rows.getCheckedItemCount() != keys.length;
+            for (int i = 0; i < keys.length; i++) rows.setItemChecked(i, on);
+            updateButtons(list, editing);
+        });
+        list.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            Map<String, Integer> save = editing ? new TreeMap<>() : prefs.imported();
+            for (int i = 0; i < keys.length; i++) {
+                if (rows.isItemChecked(i)) save.merge(keys[i], available.get(keys[i]), Math::max);
+            }
+            if (editing && save.isEmpty()) {
+                confirmation = new MaterialAlertDialogBuilder(activity).setTitle(R.string.forget_all)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.forget, (d, which) -> store(list, save)).show();
+                confirmation.setOnDismissListener(d -> confirmation = null);
+            } else store(list, save);
+        });
+    }
+
+    private void store(AlertDialog list, Map<String, Integer> save) {
+        prefs.saveImported(save);
+        list.dismiss();
+        updateCount();
+    }
+
+    private void updateButtons(AlertDialog list, boolean editing) {
+        ListView rows = list.getListView();
+        int n = rows.getCheckedItemCount();
+        list.getButton(AlertDialog.BUTTON_NEUTRAL).setText(
+                n == rows.getCount() ? R.string.choose_none : R.string.choose_all);
+        if (!editing) {
+            var save = list.getButton(AlertDialog.BUTTON_POSITIVE);
+            save.setText(activity.getString(R.string.learn_count, n));
+            save.setEnabled(n > 0);
+        }
+    }
+
+    void close() {
+        closed = true;
+        worker.shutdownNow();
+        if (confirmation != null) confirmation.dismiss();
+        if (dialog != null) dialog.dismiss();
+    }
+}

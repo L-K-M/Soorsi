@@ -6,3 +6,7 @@ local.properties
 .DS_Store
 *.jks
 *.keystore
+# Keep common chat export filenames out of Git.
+*.zip
+_chat.txt
+WhatsApp*.txt

@@ -60,4 +60,27 @@ public class PredictionTest {
         assertEquals("morning", Prediction.Context.parse("good morning 🌄 ").previous());
         assertEquals("GUTEN", Prediction.matchCase("guten", "GU", false));
     }
+
+    @Test public void confirmedAndRegionalForms() {
+        for (String word : List.of("ech", "esch", "ned", "Lozärn", "Soorsi")) {
+            contains("ech ha " + word.substring(0, 2), word);
+        }
+        contains("esch öpp", "öpper");
+        contains("ech ha no öp", "öppis");
+        contains("met em Schnä", "Schnäggezögli");
+        contains("ich ha ", "s");
+        contains("Ich habe das ", "Update");
+    }
+
+    @Test public void preferencesAndImports() {
+        var profile = new Vocabulary(Set.of(), Map.of("isch", "esch"), Map.of("soorsisch", 40, "soorsislang", 4, "teh", 4));
+        assertEquals("esch", engine.suggest(Prediction.Context.parse("isch"), false, profile)[0]);
+        assertEquals("Esch", engine.suggest(Prediction.Context.parse("Isch"), false, profile)[0]);
+        assertEquals("soorsisch", engine.suggest(Prediction.Context.parse("soorsis"), false, profile)[0]);
+        assertNull(Prediction.correction("teh", profile));
+        assertNull(Prediction.correction("isch", profile));
+        assertEquals("the", Prediction.correction("teh", Vocabulary.EMPTY));
+        assertFalse(Arrays.asList(engine.suggest(Prediction.Context.parse("soorsis"), false,
+                Vocabulary.EMPTY)).contains("soorsisch"));
+    }
 }

@@ -7,6 +7,9 @@ import java.util.regex.Pattern;
 /** Immutable after loading. All three vocabularies compete for the same three slots. */
 final class Prediction {
     private static final int DE = 1, EN = 2, LU = 4;
+    // Local speaker confirmations. These affect ranking, never automatic edits.
+    private static final Set<String> CONFIRMED = new HashSet<>(Arrays.asList(
+            "ech", "esch", "ned", "lozärn", "soorsi"));
     private final String[] keys, words;
     private final byte[] german, english;
     private final Map<String, Seed> seeds = new LinkedHashMap<>();
@@ -114,15 +117,25 @@ final class Prediction {
         }
     }
 
-    private static void addFollowers(Top top, Map<String, Integer> frequencies, String prefix, int base) {
+    private static void addFollowers(Top top, Map<String, Integer> frequencies, String prefix,
+                                     int base, Vocabulary personal, boolean dialect) {
         for (Map.Entry<String, Integer> option : frequencies.entrySet()) {
-            if (lower(option.getKey()).startsWith(prefix)) {
-                top.offer(option.getKey(), base + Math.min(80, option.getValue() * 5));
+            String key = lower(option.getKey());
+            String preferred = personal.preferred().get(key);
+            int score = base + Math.min(80, option.getValue() * 5);
+            if (preferred != null && lower(preferred).startsWith(prefix)) top.offer(preferred, score + 120);
+            if (key.startsWith(prefix)) {
+                if (dialect && CONFIRMED.contains(key)) score += 34;
+                top.offer(option.getKey(), score + personal.weight(key));
             }
         }
     }
 
     String[] suggest(Context text, boolean upper, Set<String> personal) {
+        return suggest(text, upper, new Vocabulary(personal, Collections.emptyMap(), Collections.emptyMap()));
+    }
+
+    String[] suggest(Context text, boolean upper, Vocabulary personal) {
         String typed = text.prefix, prefix = lower(typed);
         Top top = new Top();
         if (prefix.length() > 40) return top.result;
@@ -135,14 +148,28 @@ final class Prediction {
             return new String[]{"Ech", "Ich", "I"};
         }
         // Retain phrase-specific casing (e.g. guten Morgen vs bis morgen).
-        addFollowers(top, pairs, prefix, 255);
-        addFollowers(top, triples, prefix, 350);
+        boolean dialect = last == LU || prior == LU;
+        addFollowers(top, pairs, prefix, 255, personal, dialect);
+        addFollowers(top, triples, prefix, 350, personal, dialect);
         if (!prefix.isEmpty()) {
-            for (String word : personal) {
+            for (var pair : personal.preferred().entrySet()) {
+                String preferred = pair.getValue();
+                if (pair.getKey().equals(prefix) || lower(preferred).startsWith(prefix)) {
+                    top.offer(preferred, 520 - preferred.length());
+                }
+            }
+            for (String word : personal.words()) {
                 String key = lower(word);
                 if (key.startsWith(prefix)) {
                     top.offer(word, 410 - key.length() + (key.equals(prefix) ? 80 : 0));
                 }
+            }
+            for (String key : personal.imported().keySet()) {
+                if (!key.startsWith(prefix)) continue;
+                int index = Arrays.binarySearch(keys, key);
+                String display = seeds.containsKey(key) ? seeds.get(key).spelling
+                        : index >= 0 ? words[index] : key;
+                top.offer(display, 198 + personal.weight(key) + (key.equals(prefix) ? 50 : 0));
             }
             for (Map.Entry<String, Seed> entry : seeds.entrySet()) {
                 String key = entry.getKey();
@@ -152,6 +179,9 @@ final class Prediction {
                 score += Math.min(24, s.count * 2);
                 if ((last & s.languages) != 0) score += 28;
                 if ((prior & s.languages) != 0) score += 12;
+                if (CONFIRMED.contains(key) && (dialect || prefix.length() >= 2)) {
+                    score = Math.max(score, dialect ? 264 : 218);
+                }
                 if (key.equals(prefix)) score += 55;
                 top.offer(s.spelling, score);
             }
@@ -186,6 +216,11 @@ final class Prediction {
     }
 
     // A closed list keeps the automatic path independent from probabilistic suggestions.
+    static String correction(String typed, Vocabulary personal) {
+        if (personal.protectedSpelling(lower(typed))) return null;
+        return correction(typed, personal.words());
+    }
+
     static String correction(String typed, Set<String> personal) {
         String key = lower(typed);
         String corrected = switch (key) {

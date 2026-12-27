@@ -7,7 +7,7 @@
     <string name="choose_hint">Choose Soorsi to start typing in all three languages.</string>
     <string name="try_here">Try typing here</string>
     <string name="example" translatable="false">Ech ha s Update installiert.</string>
-    <string name="privacy">Soorsi works offline. Only words you add yourself are saved.</string>
+    <string name="privacy">Soorsi works offline. Your spellings and selected word counts stay on this device.</string>
     <string name="autocorrect">Fix common typos on space</string>
     <string name="undo">Backspace undoes a correction.</string>
     <string name="vocabulary">My words</string>
@@ -29,4 +29,29 @@
     <string name="symbols">Numbers and symbols</string>
     <string name="more">More symbols</string>
     <string name="letters">Letters</string>
+    <string name="prefer">Prefer a spelling</string>
+    <string name="prefer_title">Which spelling do you use?</string>
+    <string name="prefer_hint">For example, suggest esch when isch comes up. This never replaces text automatically.</string>
+    <string name="instead">Instead of</string>
+    <string name="preferred">Suggest</string>
+    <string name="different">Enter two different spellings.</string>
+    <string name="save">Save</string>
+    <string name="chat_title">Words from WhatsApp</string>
+    <string name="chat_help">Export one chat without media. Choose your name, then pick the words you want Soorsi to learn. Messages are never saved.</string>
+    <string name="pick_chat">Choose a .txt or .zip file</string>
+    <string name="reading">Reading on this device…</string>
+    <string name="sender">Which sender are you?</string>
+    <string name="no_chat">Couldn’t read this chat. Choose a WhatsApp export without media, up to 16 MB, with one UTF-8 text file.</string>
+    <string name="no_picker">No file picker is available on this device.</string>
+    <string name="no_words">No word was found in three separate messages from this sender.</string>
+    <string name="review_title">Choose words to learn</string>
+    <string name="review_help">Each count shows how many of your messages used that word. Only checked words and their counts are saved.</string>
+    <string name="review_saved">Review saved words (%1$d)</string>
+    <string name="saved_help">Uncheck words to forget them, then save.</string>
+    <string name="saved">Saved words</string>
+    <string name="choose_all">Select all</string>
+    <string name="choose_none">Clear selection</string>
+    <string name="forget_all">Forget all imported words?</string>
+    <string name="forget">Forget</string>
+    <string name="learn_count">Learn (%1$d)</string>
 </resources>
