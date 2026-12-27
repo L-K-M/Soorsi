@@ -77,7 +77,7 @@ final class Preferences {
         Map<String, String> result = new TreeMap<>();
         for (String item : data.getStringSet("preferred", Collections.emptySet())) {
             String[] pair = item.split(" ", 2);
-            if (pair.length == 2) result.put(pair[0], pair[1]);
+            if (pair.length == 2 && !pair[0].isEmpty() && !pair[1].isEmpty()) result.put(pair[0], pair[1]);
         }
         return result;
     }
