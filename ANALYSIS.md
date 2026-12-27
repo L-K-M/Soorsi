@@ -483,6 +483,54 @@ Remaining ideas from this review:
 Checked and ruled out: the bottom row doesn't need its own navigation bar padding. In the Android 16
 framework, `InputMethodService` already fits its window to the status and navigation bars.
 
+## Glm-5-3-flash-gestures review
+
+Focus: touch handling, spacebar dragging, repeat deletion, caps lock, symbol layers and
+interruptions during gestures. Implemented in open pull requests, each with focused Robolectric
+regression tests; the full `testDebugUnitTest lintDebug assembleDebug` run was green on the
+stacked tip at review time.
+
+- [#43](https://github.com/L-K-M/Soorsi/pull/43): the held-backspace repeat accelerates
+  (one delete after the 380 ms initial delay, then repeats from 64 ms towards 28 ms), every
+  repeated delete ticks haptically (`CLOCK_TICK`), and gesture interruptions are handled: the
+  press cancels when the finger leaves the key in any direction and re-arms when it comes back.
+  The tests count Delete events through a recording `InputConnection` proxy because an
+  unattached Robolectric editor drops key events — a reusable trick for future IME tests.
+- [#44](https://github.com/L-K-M/Soorsi/pull/44): the spacebar cursor drag engages only past
+  the touch slop, so sub-slop wiggles still type a space and an aborted drag types nothing;
+  each cursor step ticks haptically.
+- [#45](https://github.com/L-K-M/Soorsi/pull/45): a long press on shift (500 ms) engages caps
+  lock in addition to double-tap; both routes give a `LONG_PRESS` haptic and the key announces
+  "Caps lock" while locked.
+- [#46](https://github.com/L-K-M/Soorsi/pull/46): slide-to-select — moving the finger across a
+  row hands the gesture to the key under it, sliding back restores the first key, and the
+  multi-touch shift chord is protected by a test.
+
+Overlap note for the coordinator: #43 overlaps #17 (slide-off cancel) and #44 overlaps #19
+(spacebar drag tick). The implementations are independent; keep whichever is preferred.
+
+Remaining ideas from this review:
+
+- **Key-press popup bubble**, themed per design (Memphis pink, Skull slime, Sunset ice,
+  Bubblegum candy). The same popup infrastructure should later host long-press alternate
+  characters (accents on vowels, `.` → `: ; ! ?`, `$` → `€ £`, `'` → `’`). Verify at 320 dp and
+  780 dp in all five themes with the Robolectric previews, and keep the shift chord working.
+- **Symbol layer gaps**: no comma or period on ?123 — the bottom row is only `_` between globe
+  and space. Add small `,` and `.` keys, move `_` to the MORE layer, and replace `•` on MORE
+  with `…` (`AutoSpace.punctuation` already treats `…` as a word mark but no key types it).
+  Keep tap targets identical across themes per README.
+- **Space drag drops a pending auto-space**: `SoorsiService.moveCursor` clears `automaticSpace`,
+  so Backspace after a space-drag no longer undoes an auto-space from immediately before.
+  Decide whether to preserve the pending state or document the behaviour.
+- **Focus looks pressed**: `Key.onDraw` renders the pressed face for `isPressed() || isFocused()`,
+  so a D-pad-focused key looks held. Separate the focus ring from the pressed face.
+- **Sliding onto shift** does not arm the caps long-press (deliberate). Re-check once long-press
+  alternates land.
+
+Checked and ruled out: multi-touch shift chords already work because keys are separate views
+(now test-protected in #46); suggestion keys already receive the same down-haptic as other keys
+through the shared touch handler.
+
 ## Release boundary
 
 Leave versioning, signing, publishing and release automation to the separate release work. Soorsi
