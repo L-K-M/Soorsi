@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.Toast;
 
 import java.io.IOException;
 import java.util.Map;
@@ -271,11 +272,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     private void remember() {
         String key = Prediction.lower(typedWord);
-        boolean learned = personal.learned().containsKey(key);
-        if (!learned && !learner.record(typedWord)) return;
         Map<String, Integer> saved = prefs.learned();
-        saved.merge(key, learned ? 1 : WordLearner.USES, Integer::sum);
+        boolean known = saved.containsKey(key);
+        if (!known && !learner.record(typedWord)) return;
+        saved.merge(key, known ? 1 : WordLearner.USES, Integer::sum);
         prefs.saveLearned(saved);
+        // Say so once: a word accepted into the vocabulary should not appear silently.
+        if (!known) Toast.makeText(this, getString(R.string.learned_word, typedWord), Toast.LENGTH_SHORT).show();
     }
 
     private boolean finishWord(InputConnection ic, String text, boolean mark) {

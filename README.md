@@ -53,7 +53,7 @@ Use **Prefer a spelling** to pair a form you see with the version you use, for e
 
 ### Learn as I type
 
-Finish a new word with Space, punctuation or Enter. After three uses, Soorsi offers it as a completion and protects it from autocorrection. The first two uses count only in memory while the keyboard service is running. Turning learning off clears pending counts. Accepted autocorrections and suggestions do not teach the keyboard a new word. Undo a correction and finish the word again to count your own spelling.
+Finish a new word with Space, punctuation or Enter. After three uses, Soorsi shows a short confirmation, offers the word as a completion and protects it from autocorrection. The first two uses count only in memory while the keyboard service is running. Turning learning off clears pending counts. Accepted autocorrections and suggestions do not teach the keyboard a new word. Undo a correction and finish the word again to count your own spelling.
 
 Soorsi learns individual words of 3–32 Latin letters with an optional initial capital. It combines upper- and lowercase variants. Paste, existing text and words containing numbers are excluded. Use **My words** for a spelling you want to save immediately.
 

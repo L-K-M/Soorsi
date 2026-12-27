@@ -10,6 +10,7 @@ import android.net.Uri;
 import androidx.appcompat.app.AlertDialog;
 import com.google.android.material.slider.Slider;
 import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.shadows.ShadowToast;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -422,6 +423,20 @@ public class KeyboardTest {
         tap("soorsilüt");
         assertTrue(editor.getText().toString().endsWith("soorsilüt "));
         assertEquals(Map.of("soorsilüt", 3), new Preferences(ime).learned());
+    }
+
+    @Test public void learningConfirmsAWordOnce() {
+        Preferences prefs = new Preferences(ime);
+        typeKeys("soorsitau ");
+        typeKeys("soorsitau ");
+        assertEquals(0, ShadowToast.shownToastCount());
+        typeKeys("soorsitau ");
+        assertEquals(Map.of("soorsitau", 3), prefs.learned());
+        assertEquals(1, ShadowToast.shownToastCount());
+        assertEquals(ime.getString(R.string.learned_word, "soorsitau"), ShadowToast.getTextOfLatestToast());
+        typeKeys("soorsitau ");
+        assertEquals(1, ShadowToast.shownToastCount());
+        assertEquals(Map.of("soorsitau", 4), prefs.learned());
     }
 
     @Test public void learnsRejectedCorrectionsOnlyWhenKept() {
