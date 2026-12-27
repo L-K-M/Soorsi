@@ -175,18 +175,30 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     private static String tail(String text) {
         int start = Math.max(0, text.length() - CONTEXT);
-        // Avoid splitting a UTF-16 surrogate pair (e.g. an emoji) at the boundary.
-        if (start > 0 && start < text.length()
-                && Character.isLowSurrogate(text.charAt(start))
-                && Character.isHighSurrogate(text.charAt(start - 1))) {
-            start--;
+        // Keep the window within CONTEXT UTF-16 units: a surrogate pair split at
+        // the window start is dropped entirely, so tail() never returns more units
+        // than before() reads and both context paths agree on the same text.
+        if (start > 0 && start < text.length() && Character.isLowSurrogate(text.charAt(start))) {
+            start++;
         }
         return text.substring(start);
     }
 
     private static String before(InputConnection ic) {
         CharSequence text = ic.getTextBeforeCursor(CONTEXT, 0);
-        return text == null ? null : text.toString();
+        if (text == null) return null;
+        String s = text.toString();
+        if (s.length() > CONTEXT) {
+            // Some editors back off to avoid splitting a pair and return an extra
+            // unit; retake the canonical window.
+            s = s.substring(s.length() - CONTEXT);
+        }
+        if (!s.isEmpty() && Character.isLowSurrogate(s.charAt(0))) {
+            // The window starts mid-pair; drop the orphaned low surrogate so this
+            // matches tail()'s normalization of the same underlying text.
+            s = s.substring(1);
+        }
+        return s;
     }
 
     private void refresh() {
