@@ -12,6 +12,7 @@ import com.google.android.material.slider.Slider;
 import org.robolectric.shadows.ShadowDialog;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -307,6 +308,12 @@ public class KeyboardTest {
         event.recycle();
     }
 
+    private void touchAt(View v, int action, float x, float y) {
+        MotionEvent event = MotionEvent.obtain(10, 10, action, x, y, 0);
+        v.dispatchTouchEvent(event);
+        event.recycle();
+    }
+
     @Test public void touchAndCancel() {
         View button = find(keyboard, "ä");
         touch(button, MotionEvent.ACTION_DOWN, 12);
@@ -314,6 +321,49 @@ public class KeyboardTest {
         touch(button, MotionEvent.ACTION_DOWN, 12);
         touch(button, MotionEvent.ACTION_CANCEL, 12);
         assertEquals("ä", editor.getText().toString());
+    }
+
+    @Test public void backspaceRepeatStopsOnCancel() {
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            View erase = find(keyboard, ime.getString(R.string.backspace));
+            typeKeys("abcd");
+            touchAt(erase, MotionEvent.ACTION_DOWN, 10, 15);
+            touchAt(erase, MotionEvent.ACTION_CANCEL, 10, 15);
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700));
+            assertEquals("abcd", editor.getText().toString());
+        }
+    }
+
+    @Test public void backspaceRepeatSurvivesSlideOutAndBack() {
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            View erase = find(keyboard, ime.getString(R.string.backspace));
+            typeKeys("abcdefgh");
+            touchAt(erase, MotionEvent.ACTION_DOWN, 10, 15);
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700));
+            int afterHold = editor.getText().toString().length();
+            assertTrue("repeat should delete while held", afterHold <= 4);
+            // Sliding off the key in any direction cancels the press and the repeat.
+            touchAt(erase, MotionEvent.ACTION_MOVE, 10, -100);
+            int afterSlide = editor.getText().toString().length();
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600));
+            assertEquals(afterSlide, editor.getText().toString().length());
+            // Coming back onto the key re-arms the repeat.
+            touchAt(erase, MotionEvent.ACTION_MOVE, 10, 15);
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400));
+            assertTrue("repeat should resume on re-entry",
+                    editor.getText().toString().length() < afterSlide);
+            touchAt(erase, MotionEvent.ACTION_UP, 10, 15);
+        }
+    }
+
+    @Test public void slidingOffALetterKeyCancelsIt() {
+        View button = find(keyboard, "ä");
+        touch(button, MotionEvent.ACTION_DOWN, 12);
+        touch(button, MotionEvent.ACTION_MOVE, 300, 15);
+        touch(button, MotionEvent.ACTION_UP, 300, 15);
+        assertEquals("", editor.getText().toString());
     }
 
     @Test public void phonePreviewAndSetup() throws Exception {
