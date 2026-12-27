@@ -27,6 +27,7 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
 public final class MainActivity extends Activity {
+    private ThemePicker themes;
     private ChatImport imports;
     private AlertDialog spellingDialog;
     private Preferences prefs;
@@ -72,6 +73,8 @@ public final class MainActivity extends Activity {
         setup = new MaterialButton(this);
         setup.setMinHeight(dp(56));
         body.addView(setup);
+        label(body, R.string.keyboard_theme, 16, 12);
+        themes = new ThemePicker(this, prefs, body);
         TextInputEditText sample = field(body, R.string.try_here, 16);
         sample.setId(R.id.sample);
         sample.setMinLines(2);
@@ -186,6 +189,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (themes != null) themes.close();
         if (imports != null) imports.close();
         if (spellingDialog != null) spellingDialog.dismiss();
         super.onDestroy();

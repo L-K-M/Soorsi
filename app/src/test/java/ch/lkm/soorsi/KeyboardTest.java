@@ -190,6 +190,11 @@ public class KeyboardTest {
 
     @Test public void phonePreviewAndSetup() throws Exception {
         keyboard.suggest(new String[]{"Soorsi","Lozärn","Sursee"});
+        for (KeyTheme theme : KeyTheme.values()) {
+            keyboard.applyTheme(theme);
+            render(keyboard,360,0, theme.name());
+        }
+        keyboard.applyTheme(KeyTheme.MEMPHIS);
         render(keyboard,320,0,"phone");
         render(keyboard,780,0,"wide");
         tap("?123");
@@ -290,5 +295,42 @@ public class KeyboardTest {
             ((com.google.android.material.chip.Chip) find(content, "isch → esch")).performCloseIconClick();
             assertTrue(prefs.preferred().isEmpty());
         }
+    }
+
+    @Test public void chooseThemeWhileKeyboardIsVisible() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        assertEquals(KeyTheme.MEMPHIS, prefs.theme());
+        try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
+            View content = activity.get().findViewById(android.R.id.content);
+            render(content,320,720,"themes-setup");
+            find(content, "Memphis").performClick();
+            AlertDialog picker = (AlertDialog) ShadowDialog.getLatestDialog();
+            shadowOf(Looper.getMainLooper()).idle();
+            View panel = picker.getWindow().getDecorView();
+            render(panel,320,650,"picker");
+            tap(ime.getString(R.string.shift));
+            find(panel,"Skull Club").performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertFalse(picker.isShowing());
+            assertEquals(KeyTheme.SKULL, new Preferences(ime).theme());
+            assertTrue(keyboard.uppercase());
+            assertEquals(KeyTheme.SKULL, ((KeyArt) ReflectionHelpers.getField(keyboard, "art")).theme);
+            render(content,360,800,"themes-selected");
+            tap("Ä"); tap("1"); tap("2"); tap("3");
+            assertEquals("Ä123", editor.getText().toString());
+            keyboard.start(false, false, EditorInfo.IME_ACTION_SEND, false);
+            render(keyboard,320,0,"skull-password");
+            assertFalse(keyboard.wantsSuggestions());
+        }
+    }
+
+    @Test @Config(qualifiers="w720dp-h360dp-land-xhdpi")
+    public void compactHeightAndSkullScale() throws Exception {
+        keyboard.applyTheme(KeyTheme.SKULL);
+        keyboard.suggest(new String[]{"Eifach","schriibe","Soorsi"});
+        render(keyboard,1440,0,"land");
+        assertTrue(keyboard.getHeight() <= 440);
+        tap("9"); tap("a");
+        assertEquals("9a",editor.getText().toString());
     }
 }

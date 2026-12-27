@@ -51,4 +51,6 @@
     <string name="forget_all">Alle importierten Wörter vergessen?</string>
     <string name="forget">Vergessen</string>
     <string name="learn_count">Lernen (%1$d)</string>
+    <string name="keyboard_theme">Tastaturdesign</string>
+    <string name="current_theme">Tastaturdesign, %1$s</string>
 </resources>

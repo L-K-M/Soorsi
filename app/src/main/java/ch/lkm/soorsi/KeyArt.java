@@ -1,0 +1,299 @@
+package ch.lkm.soorsi;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.graphics.Shader;
+
+/** Theme artwork for the keyboard and its chooser. */
+final class KeyArt {
+    enum Face { WORD, LETTER, DIGIT, CONTROL, ACTION, SPACE }
+
+    private static final int INK = 0xff151330, PAPER = 0xfffffae9, PINK = 0xffff61b5,
+            JADE = 0xff35eddf, YELLOW = 0xffffdf36;
+    private static final int BONE = 0xfffffade, VOID = 0xff180e2f, SLIME = 0xffbdff32;
+    private static final int NIGHT = 0xff180f3c, ICE = 0xff79f6ff, ROSE = 0xffff6bb0;
+    private static final int PLUM = 0xff66194b;
+    private static final int[] CANDY = {0xffffbddb, 0xffffd1a2, 0xfffdf599, 0xffadffed, 0xffd9ccff};
+    private static final int[] PRINT = {YELLOW, JADE, PINK, YELLOW, JADE};
+
+    final KeyTheme theme;
+    final int background;
+    private final float density;
+    private final Context context;
+    private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path = new Path();
+    private final Bitmap skull;
+    private final Paint pixels = new Paint();
+    private final Rect dst = new Rect();
+    private final LinearGradient sun;
+
+    KeyArt(Context context, KeyTheme theme) {
+        this.context = context;
+        this.theme = theme;
+        density = context.getResources().getDisplayMetrics().density;
+        background = switch (theme) {
+            case MEMPHIS -> PAPER;
+            case SKULL -> VOID;
+            case SUNSET -> NIGHT;
+            case BUBBLEGUM -> 0xffffbadc;
+            case CLASSIC -> context.getColor(R.color.bed);
+        };
+        skull = theme == KeyTheme.SKULL
+                ? BitmapFactory.decodeResource(context.getResources(), R.drawable.skull) : null;
+        pixels.setFilterBitmap(false);
+        sun = new LinearGradient(0, -17, 0, 17, 0xffffe16a, 0xffff337b, Shader.TileMode.CLAMP);
+    }
+
+    int ink(Face face) {
+        return switch (theme) {
+            case MEMPHIS -> INK;
+            case SKULL -> switch (face) {
+                case DIGIT -> SLIME;
+                case ACTION, SPACE -> VOID;
+                default -> BONE;
+            };
+            case SUNSET -> switch (face) {
+                case ACTION, SPACE -> NIGHT;
+                case DIGIT, CONTROL -> ICE;
+                default -> 0xfffff6ff;
+            };
+            case BUBBLEGUM -> face == Face.ACTION ? 0xffffffff : PLUM;
+            case CLASSIC -> context.getColor(face == Face.ACTION ? R.color.on_lake : R.color.ink);
+        };
+    }
+
+    // All vector drawing coordinates below are dp. The skull is snapped separately in physical pixels.
+    void cap(Canvas c, int width, int height, Face face, int index, boolean down, boolean hasBanner) {
+        if (face == Face.WORD && !down) return;
+        c.save();
+        c.scale(density, density);
+        float w = width / density, h = height / density;
+        if (face == Face.WORD) {
+            box(c, 1, 1, w-1, h-1, 7, switch (theme) {
+                case CLASSIC -> context.getColor(R.color.pressed);
+                case MEMPHIS -> JADE;
+                case SKULL -> 0xff65379a;
+                case SUNSET -> 0xff692e9c;
+                case BUBBLEGUM -> 0xfffff5fc;
+            });
+        } else switch (theme) {
+            case MEMPHIS -> {
+                int fill = switch (face) {
+                    case DIGIT -> PRINT[index / 2];
+                    case CONTROL -> JADE;
+                    case ACTION -> PINK;
+                    case SPACE -> YELLOW;
+                    default -> 0xffffffff;
+                };
+                float y = down ? 2 : 0;
+                box(c, 2, 3+y, w-1, h-1, 6, INK);
+                box(c, 1, 2+y, w-2, h-3+y, 6, INK);
+                box(c, 2.6f, 3.6f+y, w-3.6f, h-4.6f+y, 4.4f, down ? 0xffffafcc : fill);
+                if (face == Face.SPACE) {
+                    zigzag(c, 9, h/2, INK);
+                    checker(c, w-28, h/2-6, 4, 5, 3, INK);
+                }
+            }
+            case SKULL -> {
+                int fill = switch (face) {
+                    case ACTION -> SLIME;
+                    case SPACE -> 0xffc4a2ff;
+                    case CONTROL -> 0xff6b3c98;
+                    case DIGIT -> 0xff28203e;
+                    default -> 0xff443067;
+                };
+                int edge = face == Face.ACTION ? 0xff68ad48 : 0xff2b184b;
+                float t = down ? 5 : 2;
+                box(c, 1.5f, t, w-1.5f, h-1, 4, edge);
+                box(c, 1.5f, t, w-1.5f, h-(down ? 2 : 5), 4,
+                        down && face != Face.ACTION && face != Face.SPACE ? 0xff822178 : fill);
+                box(c, 4, t, w-4, t+1.6f, 0, 0x44ffffff);
+                if (face == Face.SPACE && hasBanner) {
+                    checker(c, 6, h/2-7, 4, 4, 3, VOID);
+                    checker(c, w-22, h/2-7, 4, 4, 3, VOID);
+                }
+            }
+            case SUNSET -> {
+                int fill = switch (face) {
+                    case ACTION -> ICE;
+                    case SPACE -> ROSE;
+                    case CONTROL -> 0xff3f206b;
+                    case DIGIT -> 0xff21154e;
+                    default -> 0xff352263;
+                };
+                box(c, 2, 2, w-2, h-2, 6, down ? ICE : face == Face.DIGIT ? 0xff327ba0 : 0xff9851cc);
+                box(c, 3, 3, w-3, h-(down ? 3 : 5), 5,
+                        down && face != Face.ACTION && face != Face.SPACE ? 0xff56267d : fill);
+                if (face == Face.SPACE) {
+                    for (int i = 0; i < 3; i++) {
+                        slash(c, 9+i*6, h/2+7, NIGHT);
+                        slash(c, w-28+i*6, h/2+7, NIGHT);
+                    }
+                }
+            }
+            case BUBBLEGUM -> {
+                int fill = switch (face) {
+                    case ACTION -> 0xffab175c;
+                    case SPACE -> 0xffffedfa;
+                    case CONTROL -> 0xffbafbf3;
+                    case DIGIT -> CANDY[index / 2];
+                    default -> 0xfffff7fc;
+                };
+                float r = Math.min(15, w/2-2), y = down ? 3 : 0;
+                box(c, 1.5f, 2+y, w-1.5f, h-1, r, 0xffc45793);
+                box(c, 1.5f, 2+y, w-1.5f, h-4+y, r, down && face != Face.ACTION ? 0xffffe37e : fill);
+                box(c, w*.32f, 4+y, w*.68f, 6.5f+y, 2, 0x9affffff);
+                if (face == Face.SPACE) {
+                    heart(c, 17, h/2-1, 8);
+                    heart(c, w-17, h/2-1, 8);
+                }
+            }
+            case CLASSIC -> {
+                int fill = switch (face) {
+                    case ACTION -> R.color.lake;
+                    case CONTROL -> R.color.control;
+                    default -> R.color.key;
+                };
+                float d = down ? 0 : 2;
+                box(c, d, d+1, w-d, h-d-1, 8,
+                        context.getColor(down && face != Face.ACTION ? R.color.pressed : fill));
+            }
+        }
+        c.restore();
+        if (!hasBanner && face == Face.SPACE && skull != null) {
+            skullPair(c, width, height, 22, 6);
+        }
+    }
+
+    // Reserve the middle of each prediction slot for text, even when the art is dense.
+    void banner(Canvas c, int width, int height, boolean sample) {
+        if (height <= 0 || theme == KeyTheme.CLASSIC) return;
+        float w = width/density, h = height/density;
+        c.save();
+        c.clipRect(0, 0, width, height);
+        c.scale(density, density);
+        switch (theme) {
+            case MEMPHIS -> {
+                for (int side = 0; side < 2; side++) {
+                    c.save();
+                    if (side == 1) { c.translate(w, h); c.rotate(180); }
+                    shape(c, INK, 2, 5, 27, 10, 10, 31);
+                    shape(c, side == 0 ? PINK : JADE, 4, 7, 24, 11, 11, 27);
+                    circle(c, 22, h-11, 7, INK);
+                    circle(c, 22, h-11, 5, YELLOW);
+                    circle(c, 22, h-11, 2, PAPER);
+                    checker(c, w*.22f, 1, 3, 6, 2, INK);
+                    zigzag(c, w*.38f, h-5, side == 0 ? PINK : 0xff137a83);
+                    c.restore();
+                }
+            }
+            case SKULL -> {
+                for (int i = 0; !sample && i < 2; i++) {
+                    float x = 34 + (w-68)*(i+1)/3;
+                    shape(c, SLIME, x+1, h/2-9, x-5, h/2+1, x-1, h/2+1, x-3, h/2+9,
+                            x+5, h/2-2, x+1, h/2-2);
+                }
+                checker(c, 0, h-4, 4, (int)(w/4)+1, 1, 0xff683ca0);
+            }
+            case SUNSET -> {
+                for (int i = 0; i < w; i += 17) {
+                    circle(c, i, (i*13)%9+1, .9f, 0xfff3cfff);
+                }
+                for (int side = 0; side < 2; side++) {
+                    c.save();
+                    if (side == 1) { c.translate(w, 0); c.scale(-1, 1); }
+                    c.translate(14, h*.53f);
+                    pen.setShader(sun);
+                    c.drawCircle(0, 0, 16, pen);
+                    pen.setShader(null);
+                    for (int i = 0; i < 4; i++) box(c, -16, i*4-1, 16, i*4+i*.5f, 0, NIGHT);
+                    c.restore();
+                }
+                for (float x = -15; x < w; x+=68) {
+                    shape(c, 0xff9744bf, x, h, x+18, h-12, x+28, h-5, x+42, h-9, x+68, h);
+                    shape(c, 0xff392279, x, h, x+18, h-10, x+26, h-4, x+44, h-7, x+68, h);
+                }
+                box(c, 0, h-2, w, h, 0, ROSE);
+            }
+            case BUBBLEGUM -> {
+                for (int side = 0; side < 2; side++) {
+                    c.save();
+                    if (side == 1) { c.translate(w, 0); c.scale(-1, 1); }
+                    heart(c, 15, h/2, 12);
+                    circle(c, 26, 7, 4, 0xfffffcbb);
+                    circle(c, 5, h-6, 3, 0xffffffff);
+                    if (!sample) circle(c, 34+(w-68)/3, h/2, 3, 0xffffffff);
+                    c.restore();
+                }
+            }
+            default -> { }
+        }
+        c.restore();
+        if (skull != null) skullPair(c, width, height, 34, 1);
+    }
+
+    private void skullPair(Canvas c, int width, int height, int limit, int inset) {
+        int scale = Math.max(1, (int)(Math.min(height-4*density, limit*density)/skull.getWidth()));
+        int size = scale * skull.getWidth(), y = (height-size)/2;
+        for (int side = 0; side < 2; side++) {
+            int margin = Math.round(inset * density);
+            int x = side == 0 ? margin : width-size-margin;
+            dst.set(x, y, x+size, y+size);
+            c.drawBitmap(skull, null, dst, pixels);
+        }
+    }
+
+    private void box(Canvas c, float l, float t, float r, float b, float radius, int color) {
+        pen.setColor(color);
+        c.drawRoundRect(l, t, r, b, radius, radius, pen);
+    }
+
+    private void circle(Canvas c, float x, float y, float r, int color) {
+        pen.setColor(color);
+        c.drawCircle(x,y,r,pen);
+    }
+
+    private void shape(Canvas c, int color, float... coords) {
+        path.rewind();
+        path.moveTo(coords[0], coords[1]);
+        for (int i=2; i<coords.length; i+=2) path.lineTo(coords[i], coords[i+1]);
+        path.close();
+        pen.setColor(color);
+        c.drawPath(path, pen);
+    }
+
+    private void checker(Canvas c, float x, float y, int s, int cols, int rows, int color) {
+        for (int j=0; j<rows; j++) {
+            for (int i=j%2; i<cols; i+=2) box(c, x+i*s, y+j*s, x+(i+1)*s, y+(j+1)*s, 0, color);
+        }
+    }
+
+    private void zigzag(Canvas c, float x, float y, int color) {
+        shape(c, color, x, y+2, x+5,y-4, x+10,y+1, x+15,y-4, x+21,y+2, x+19,y+4,
+                x+15,y, x+10,y+5, x+5,y, x+2,y+4);
+    }
+
+    private void slash(Canvas c, float x, float y, int color) {
+        shape(c, color, x, y, x+6,y-16, x+10,y-16, x+4,y);
+    }
+
+    private void heart(Canvas c, float x, float y, float r) {
+        c.save();
+        c.translate(x, y);
+        c.scale(r/10, r/10);
+        path.rewind();
+        path.moveTo(0,9);
+        path.cubicTo(-20,-4, -5,-14, 0,-6);
+        path.cubicTo(5,-14, 20,-4, 0,9);
+        pen.setColor(0xffdf206c);
+        c.drawPath(path, pen);
+        box(c,-6,-6,-2,-4,1,0xffffebfb);
+        c.restore();
+    }
+}

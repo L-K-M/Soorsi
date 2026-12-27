@@ -17,6 +17,24 @@ final class Preferences {
         data = context.getSharedPreferences("keyboard", Context.MODE_PRIVATE);
     }
 
+    KeyTheme theme() {
+        String saved = data.getString("theme", "");
+        for (KeyTheme theme : KeyTheme.values()) if (theme.name().equals(saved)) return theme;
+        return KeyTheme.MEMPHIS;
+    }
+
+    void setTheme(KeyTheme theme) {
+        data.edit().putString("theme", theme.name()).apply();
+    }
+
+    void listen(SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        data.registerOnSharedPreferenceChangeListener(listener);
+    }
+
+    void stopListening(SharedPreferences.OnSharedPreferenceChangeListener listener) {
+        data.unregisterOnSharedPreferenceChangeListener(listener);
+    }
+
     boolean correct() { return data.getBoolean("correct", true); }
     void setCorrect(boolean enabled) { data.edit().putBoolean("correct", enabled).apply(); }
 

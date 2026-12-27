@@ -1,0 +1,22 @@
+# Skull Club, 16 x 16. Render with pixeltool.py text render.
+k = #180E2F
+b = #FFFADE
+l = #C0A4FA
+p = #8552B4
+g = #BDFF32
+.....kkkkkk.....
+...kkbbbbbbkk...
+..kbbbbbbbkblk..
+.kbbbbbbbkbkblk.
+.kbbbbbbbbbbbpk.
+kbbbbbbbbbbbbblk
+kbbkkkbbbbkkklpk
+kbkkkkkbbkkkkkpk
+kbkkggkbbkggkkpk
+klbkkkbbbbkkklpk
+.kllbbbkkbbblpk.
+..kkblbllblbkk..
+....kbbbbblk....
+....kbkbkbpk....
+....klklklpk....
+.....kkkkkk.....

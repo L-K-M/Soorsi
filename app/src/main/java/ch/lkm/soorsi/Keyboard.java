@@ -1,8 +1,8 @@
 package ch.lkm.soorsi;
 
 import android.content.Context;
+import android.graphics.Typeface;
 import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.text.TextUtils;
@@ -19,6 +19,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import ch.lkm.soorsi.KeyArt.Face;
+
 final class Keyboard extends LinearLayout {
     interface Listener {
         void type(String text);
@@ -34,7 +36,8 @@ final class Keyboard extends LinearLayout {
     private final Listener listener;
     private final Key[] suggestions = new Key[3];
     private final List<Key> letters = new ArrayList<>();
-    private final int rowHeight;
+    private final int rowHeight, digitHeight;
+    private KeyArt art;
     private final LinearLayout bar;
     private Layer layer;
     private Key shiftKey;
@@ -46,20 +49,46 @@ final class Keyboard extends LinearLayout {
         super(context);
         this.listener = listener;
         int h = getResources().getConfiguration().screenHeightDp;
-        rowHeight = dp(h < 500 ? 40 : h < 650 ? 50 : 58);
+        rowHeight = dp(h < 400 ? 35 : h < 500 ? 40 : h < 650 ? 48 : 54);
+        digitHeight = dp(h < 400 ? 32 : h < 500 ? 36 : 48);
+        art = new KeyArt(context, new Preferences(context).theme());
         setOrientation(VERTICAL);
         setLayoutDirection(LAYOUT_DIRECTION_LTR);
-        setBackgroundColor(color(R.color.bed));
+        setBackgroundColor(art.background);
+        setWillNotDraw(false);
         setPadding(dp(2), 0, dp(2), dp(4));
-        bar = row(dp(h < 500 ? 36 : 48));
+        bar = row(dp(h < 500 ? 38 : 50));
+        styleBar();
         for (int i = 0; i < suggestions.length; ++i) {
-            Key k = key(bar, "", 1, 0, 16);
+            Key k = key(bar, "", 1, Face.WORD, 16);
             k.setEllipsize(TextUtils.TruncateAt.END);
-            k.setPadding(dp(3), 0, dp(3), 0);
+
             k.setOnClickListener(v -> listener.choose(k.getText().toString()));
             suggestions[i] = k;
         }
         clearSuggestions();
+    }
+
+    void applyTheme(KeyTheme theme) {
+        if (theme == art.theme) return;
+        art = new KeyArt(getContext(), theme);
+        setBackgroundColor(art.background);
+        styleBar();
+        for (int row = 0; row < getChildCount(); row++) {
+            LinearLayout keys = (LinearLayout) getChildAt(row);
+            for (int i = 0; i < keys.getChildCount(); i++) ((Key) keys.getChildAt(i)).style();
+        }
+        invalidate();
+    }
+
+    private void styleBar() {
+        int inset = art.theme == KeyTheme.CLASSIC ? 0 : dp(34);
+        bar.setPadding(inset, 0, inset, 0);
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        if (bar.getVisibility() == VISIBLE) art.banner(canvas, getWidth(), bar.getHeight(), false);
     }
 
     void start(boolean numbers, boolean predictions, int editorAction, boolean caps) {
@@ -101,29 +130,35 @@ final class Keyboard extends LinearLayout {
         }
         boolean abc = layer == Layer.ABC;
         boolean more = layer == Layer.MORE;
-        chars(row(rowHeight), abc ? "qwertzuiopü" : more ? "~`|•√π÷×=∆" : "1234567890");
+        // The same digit row on all text layers keeps the letter and symbol keys aligned.
+        LinearLayout digits = row(digitHeight);
+        for (char digit : "1234567890".toCharArray()) {
+            Key key = key(digits, String.valueOf(digit), 1, Face.DIGIT, 18);
+            key.setOnClickListener(v -> type(key.value));
+        }
+        chars(row(rowHeight), abc ? "qwertzuiopü" : more ? "~`|•√π÷×=∆" : "éèàâêîôûçß");
         chars(row(rowHeight), abc ? "asdfghjklöä" : more ? "£¥¢°^{}\\©®" : "@#%&-+()!?");
         LinearLayout third = row(rowHeight);
         if (abc) {
-            shiftKey = key(third, "", 1.6f, R.color.control, 16);
+            shiftKey = key(third, "", 1.6f, Face.CONTROL, 16);
             shiftKey.setOnClickListener(v -> shift());
         } else {
-            key(third, more ? "123" : "=<", 1.6f, R.color.control, 16)
+            key(third, more ? "123" : "=<", 1.6f, Face.CONTROL, 16)
                     .command(more ? R.string.symbols : R.string.more, () -> show(more ? Layer.SYMBOLS : Layer.MORE));
         }
         chars(third, abc ? "yxcvbnm'" : more ? "[]<>«»§" : "*/:;$€\"");
         erase(third, 1.6f);
         LinearLayout bottom = row(rowHeight);
-        key(bottom, abc ? "?123" : "ABC", 1.6f, R.color.control, 15)
+        key(bottom, abc ? "?123" : "ABC", 1.6f, Face.CONTROL, 15)
                 .command(abc ? R.string.symbols : R.string.letters, () -> {
                     show(abc ? Layer.SYMBOLS : Layer.ABC);
                     listener.requestPredictions();
                 });
-        Key globe = key(bottom, "", 1.2f, R.color.control, 16);
+        Key globe = key(bottom, "", 1.2f, Face.CONTROL, 16);
         globe.icon(R.drawable.world);
         globe.command(R.string.choose, listener::switchKeyboard);
         chars(bottom, abc ? "," : "_");
-        Key space = key(bottom, "Soorsi", 4.4f, R.color.key, 14);
+        Key space = key(bottom, "Soorsi", 4.4f, Face.SPACE, 15);
         space.space = true;
         space.command(R.string.space, () -> type(" "));
         chars(bottom, abc ? "." : "'");
@@ -132,7 +167,7 @@ final class Keyboard extends LinearLayout {
     }
 
     private void enter(LinearLayout row, float weight) {
-        Key k = key(row, "", weight, R.color.lake, 16);
+        Key k = key(row, "", weight, Face.ACTION, 16);
         int icon = R.drawable.enter, desc = R.string.enter;
         switch (action) {
             case EditorInfo.IME_ACTION_NEXT -> { icon = R.drawable.next; desc = R.string.next; }
@@ -147,7 +182,7 @@ final class Keyboard extends LinearLayout {
     }
 
     private void erase(LinearLayout row, float weight) {
-        Key k = key(row, "", weight, R.color.control, 16);
+        Key k = key(row, "", weight, Face.CONTROL, 16);
         k.icon(R.drawable.erase);
         k.erase = true;
         k.command(R.string.backspace, listener::backspace);
@@ -155,7 +190,7 @@ final class Keyboard extends LinearLayout {
 
     private void chars(LinearLayout row, String values) {
         for (char c : values.toCharArray()) {
-            Key k = key(row, String.valueOf(c), 1, R.color.key, 22);
+            Key k = key(row, String.valueOf(c), 1, Face.LETTER, 22);
             if (layer == Layer.ABC && Character.isLetter(c)) letters.add(k);
             k.setOnClickListener(v -> type(k.getText().toString()));
         }
@@ -185,7 +220,7 @@ final class Keyboard extends LinearLayout {
 
     private void updateCase() {
         if (shiftKey == null) return;
-        shiftKey.face = upper ? R.color.lake : R.color.control;
+        shiftKey.face = upper ? Face.ACTION : Face.CONTROL;
         shiftKey.icon(locked ? R.drawable.caps : R.drawable.shift);
         shiftKey.setContentDescription(getContext().getString(locked ? R.string.caps : R.string.shift));
         for (Key key : letters) key.setText(upper ? key.value.toUpperCase(Locale.ROOT) : key.value);
@@ -203,13 +238,12 @@ final class Keyboard extends LinearLayout {
         return row;
     }
 
-    private Key key(LinearLayout row, String value, float weight, int face, int size) {
+    private Key key(LinearLayout row, String value, float weight, Face face, int size) {
         Key k = new Key(value, face, size);
         row.addView(k, new LayoutParams(0, -1, weight));
         return k;
     }
 
-    private int color(int id) { return getContext().getColor(id); }
     private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density * n); }
 
     // Draw the gap inside the hit area so that touches between keycaps still type.
@@ -217,8 +251,7 @@ final class Keyboard extends LinearLayout {
     @android.annotation.SuppressLint("AppCompatCustomView")
     private final class Key extends TextView {
         final String value;
-        int face;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Face face;
         private Drawable icon;
         private boolean space, erase, consumed;
         private float cursorX;
@@ -231,25 +264,32 @@ final class Keyboard extends LinearLayout {
             }
         };
 
-        Key(String value, int face, int size) {
+        Key(String value, Face face, int size) {
             super(Keyboard.this.getContext());
             this.value = value;
             this.face = face;
             setText(value);
             setTextSize(size);
-            if (face != 0) {
-                int max = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size,
-                        getResources().getDisplayMetrics());
-                setAutoSizeTextTypeUniformWithConfiguration(dp(11), Math.max(dp(12), max),
-                        1, TypedValue.COMPLEX_UNIT_PX);
-                setPadding(dp(2), 0, dp(2), 0);
-            }
-            setTextColor(color(R.color.ink));
+            int max = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size,
+                    getResources().getDisplayMetrics());
+            setAutoSizeTextTypeUniformWithConfiguration(dp(11), Math.max(dp(12), max),
+                    1, TypedValue.COMPLEX_UNIT_PX);
+            style();
             setMaxLines(1);
             setGravity(Gravity.CENTER);
             setIncludeFontPadding(false);
             setFocusable(true);
             setClickable(true);
+        }
+
+        void style() {
+            setTextColor(art.ink(face));
+            setTypeface(Typeface.DEFAULT, art.theme == KeyTheme.CLASSIC || face == Face.WORD
+                    || art.theme == KeyTheme.SUNSET && face == Face.LETTER ? Typeface.NORMAL : Typeface.BOLD);
+            int pad = dp(face == Face.WORD ? 7 : face == Face.SPACE ? 30 : 2);
+            setPadding(pad, 0, pad, face == Face.WORD && art.theme == KeyTheme.SUNSET ? dp(4) : 0);
+            if (icon != null) icon.setTint(art.ink(face));
+            invalidate();
         }
 
         @Override public CharSequence getAccessibilityClassName() { return Button.class.getName(); }
@@ -261,26 +301,25 @@ final class Keyboard extends LinearLayout {
 
         void icon(int id) {
             icon = getContext().getDrawable(id).mutate();
-            icon.setTint(color(face == R.color.lake ? R.color.on_lake : R.color.ink));
+            icon.setTint(art.ink(face));
             invalidate();
         }
 
         @Override protected void onDraw(Canvas canvas) {
-            if (face != 0 || isPressed() || isFocused()) {
-                int id = isPressed() || isFocused() ? R.color.pressed : face;
-                if (face == R.color.lake && id != face) id = R.color.lake;
-                paint.setColor(color(id));
-                int radius = dp(8);
-                int inset = dp(isPressed() || isFocused() ? 0 : 2);
-                canvas.drawRoundRect(inset, inset + dp(1), getWidth() - inset, getHeight() - inset - dp(1),
-                        radius, radius, paint);
-            }
+            int index = face == Face.DIGIT ? (value.charAt(0) - '0' + 9) % 10 : 0;
+            art.cap(canvas, getWidth(), getHeight(), face, index, isPressed() || isFocused(),
+                    bar.getVisibility() == VISIBLE);
             if (icon == null) super.onDraw(canvas);
             else {
                 int x = getWidth()/2, y = getHeight()/2, r = Math.min(dp(12), x - dp(2));
                 icon.setBounds(x-r, y-r, x+r, y+r);
                 icon.draw(canvas);
             }
+        }
+
+        @Override protected void drawableStateChanged() {
+            super.drawableStateChanged();
+            invalidate();
         }
 
         @Override public boolean onTouchEvent(MotionEvent event) {

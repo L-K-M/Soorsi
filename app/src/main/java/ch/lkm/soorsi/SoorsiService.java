@@ -1,5 +1,6 @@
 package ch.lkm.soorsi;
 
+import android.content.SharedPreferences;
 import android.content.res.AssetManager;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
@@ -22,6 +23,9 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private Keyboard board;
     private Prediction model;
     private Preferences prefs;
+    private final SharedPreferences.OnSharedPreferenceChangeListener preferencesChanged = (data, key) -> {
+        if (board != null && "theme".equals(key)) board.applyTheme(prefs.theme());
+    };
     private Vocabulary personal = Vocabulary.EMPTY;
     private boolean active, correct;
     private int action, capsMode;
@@ -32,6 +36,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     @Override public void onCreate() {
         super.onCreate();
         prefs = new Preferences(this);
+        prefs.listen(preferencesChanged);
         AssetManager assets = getAssets();
         loader.execute(() -> {
             try {
@@ -110,6 +115,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     @Override public void onDestroy() {
         reset();
+        prefs.stopListening(preferencesChanged);
         loader.shutdownNow();
         super.onDestroy();
     }
