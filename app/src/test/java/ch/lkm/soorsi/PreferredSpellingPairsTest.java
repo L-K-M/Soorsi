@@ -30,6 +30,16 @@ public class PreferredSpellingPairsTest {
         assertNotNull(prefs.vocabulary());
     }
 
+    @Test public void whitespaceAroundHalvesIsRepairedNotKept() {
+        // The gäll entries reproduce the defect with an independent key: split(" ", 2) on
+        // "gäll  guet" leaves a one-space value, and a whitespace-only value must never win.
+        store().edit().clear()
+                .putStringSet("preferred", Set.of("isch esch", "gäll  guet", "gäll  ", "gäll ", "öppis   "))
+                .commit();
+        Preferences prefs = new Preferences(getApplication());
+        assertEquals(Map.of("isch", "esch", "gäll", "guet"), prefs.preferred());
+    }
+
     @Test public void pairsRoundTripThroughTheSavedForm() {
         store().edit().clear().commit();
         Preferences prefs = new Preferences(getApplication());
