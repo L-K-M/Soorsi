@@ -160,7 +160,12 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private void refresh() {
         if (!active || !board.wantsSuggestions()) return;
         InputConnection ic = getCurrentInputConnection();
-        offeredFor = ic == null ? null : before(ic);
+        offeredFor = null;
+        if (ic == null || safeFollowing(ic) == null) {
+            board.clearSuggestions();
+            return;
+        }
+        offeredFor = before(ic);
         if (offeredFor == null) board.clearSuggestions();
         else board.suggest(model.suggest(Prediction.Context.parse(offeredFor), board.uppercase(), personal));
     }
