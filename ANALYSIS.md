@@ -363,31 +363,56 @@ Changes implemented in open pull requests, not merged by this review:
   Material 3's lavender `colorSurfaceContainerHigh` (`#ECE6F0` measured in the generated previews against
   `#FAFCFD` for the settings surface). A small `ThemeOverlay.Soorsi.Dialog` fixes every dialog — sender
   picker, word review, theme picker, spelling pair — with light `#F1F6F8` and night `#1B262A`.
+- [#39](https://github.com/L-K-M/Soorsi/pull/39): the import reads Latin words instead of `a-z` plus five
+  accents. `WhatsApp.WORD` becomes `[\p{IsLatin}'’]{3,32}` and the edge strip becomes a `String`, so a new
+  `word()` helper trims quotes in one character pass instead of running two regular expressions per token.
+  `Grüße`, `Straße`, `heißt`, `don't` and `I'm` were dropped before, although the bundled dictionary folds
+  `ß` to `ss` and holds 1 704 apostrophe words. `WhatsAppTest.latinLettersAndApostrophes` keeps Cyrillic,
+  Greek, digits, hyphens, addresses and the 3–32 letter rule out.
+- [#40](https://github.com/L-K-M/Soorsi/pull/40): WhatsApp's own placeholders are no longer learned. A
+  synthetic chat of six repeated placeholders used to yield `image`, `video`, `omitted`, `deleted`, `diese`,
+  `gelöscht`, `was` and `you` with counts up to 6, and `Alex added Bob: +41 79 4…` was offered as a sender
+  label. `notice()` drops media, deletion and call text in English and German, `groupNotice()` drops labels
+  that name an action; `chatNoticesAreNotLearned` and `groupNoticesAreNotSenders` cover both.
+- [#41](https://github.com/L-K-M/Soorsi/pull/41): a chat that crosses 50 000 distinct words or 2 048 sender
+  labels used to abort the whole import with "Couldn't read this chat". Both caps now truncate instead: the
+  first 50 000 words and the first 2 048 labels are kept, and a word already counted keeps counting. The
+  synthetic cases measure `{alpha=4}` across 50 100 filler words and `senders=2048` with 2 100 labels.
+- [#47](https://github.com/L-K-M/Soorsi/pull/47): a test for the optional import while **Learn as I type** is
+  off. Typing an unknown word three times stores nothing, a manual import still stores its word, and that
+  word then completes from the suggestion bar. Checked against a mutation that drops the learned-word
+  completion loop in `Prediction.suggest`: the test then fails at the suggestion tap.
 
-Verified with the shared Gradle wrapper on each branch, all on top of `main` after 0.7.0: 55 tests green
-on #21, 55 on #29, 54 on #35 (it adds no test); `lintDebug` green on #35 with the same eight pre-existing
-warnings. The shared Gradle slots were saturated all session, so each run waited 10–25 minutes for one.
-Not verified on a device; only synthetic words and the bundled phrases were used.
+Verified with the shared Gradle wrapper, each branch against `main` at 54 tests: 55 green on #21, 55 on
+#29, 54 on #35 (it adds no test), 56 on #41, 55 on #47; `lintDebug` green on #35 with the same eight
+pre-existing warnings. The shared Gradle slots were saturated for long stretches, so runs waited 10–25
+minutes for one. Not verified on a device; only synthetic words, synthetic chats and the bundled phrases
+were used.
 
-Importer findings were prepared as two commits but not opened as pull requests, because 0.7.0 demotes the
-import. They are preserved as patches outside the repository and still apply to `WhatsApp.java` on
-`main`; the first also answers the open `WhatsApp.WORD` accent question above.
+The three importer branches (#39, #40, #41) each merge cleanly into `main` alone. Merged together they need
+a small hand resolution in `WhatsApp.accept`, because all three rewrite the same token loop; the exact
+resolution is a comment on each pull request, and the merged result is 59 tests green.
 
-- The word filter admits only `a-z` plus a few accents, so a word containing `ß` (`Grüße`, `Straße`,
-  `heißt`) or an apostrophe (`don't`, `I'm`) is dropped. The bundled dictionary folds `ß` to `ss` and holds
-  1704 apostrophe words, so the importer cannot learn words the vocabulary would match. Reading
-  `\p{IsLatin}` plus `'`/`’` and stripping quotes from token edges fixed it; a single character pass also
-  replaced two regular expressions per token (20–30 % faster on the token stage in a 200 000-line
-  micro-benchmark, counts identical).
-- WhatsApp placeholders were learned as the writer's vocabulary. A synthetic chat of six repeated
-  placeholders produced `image`, `video`, `omitted`, `deleted`, `message`, `diese`, `gelöscht`, `hast`,
-  `nachricht`, `was`, `you` with counts up to 6. Group notices such as `Alex added Bob: +41 79 4…` were
-  offered as sender labels. Filtering `… omitted`, the deletion notices and action labels by exact text
-  fixed both.
-- Also unchanged on `main`: `MAX_WORDS` (50 000 distinct words) and 2 048 sender labels abort the whole
-  import with "Couldn't read this chat"; after the cap the reader should keep counting known words and
-  ignore new ones. A 15 MiB synthetic export takes roughly 1 s per pass per 12 MiB of text in a warm JVM,
-  and the import runs twice (discovery, then counting).
+Remaining importer ideas, all still on `main`:
+
+- **The export is read twice.** Once to discover sender labels, once to count the chosen sender's words. A
+  15 MiB synthetic export takes roughly 1 s per pass per 12 MiB of text in a warm JVM, so the writer waits
+  for both passes. Keeping the first pass's counts per sender in the `ChatImport` instance, or scanning once
+  and counting every label the picker offers, would halve it; the 50 000-word cap bounds the memory.
+- **Every failure reads the same.** "Export too large", "Ambiguous archive", "Too many entries" and "No
+  matching chat" all surface as `R.string.no_chat` ("Couldn't read this chat"), so a writer whose export is
+  20 MiB is told to check the sender. Distinct strings for too large, more than one text file and no
+  messages would answer it. Keep provider names out of the text: the existing catch-all is deliberate.
+- **The sender picker shows no sizes.** One label per row, with no hint which of six participants holds the
+  messages. A count per label, from what the discovery pass already sees, would make the choice one glance.
+- **The saved-words editor hides the counts.** `ChatImport.review` appends `· N` only while importing
+  (`editing ? keys[i] : keys[i] + "   ·   " + …`), so **Review saved words** is a flat list with no hint
+  which entry rests on one import and which on nine uses. Show the count in both modes, or sort by it, so
+  the writer can prune the weak ones.
+- **Rotation still loses an import in progress.** The picked URI and both dialogs live in `ChatImport`
+  fields, so a rotation during the import drops them and the writer starts again. `onSaveInstanceState`
+  carrying the URI plus the finished `WhatsApp.Result` would fix it. Measured before 0.7.0 rewrote
+  `ChatImport`; re-check first.
 
 Numbers and behaviours worth keeping:
 
