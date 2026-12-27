@@ -126,8 +126,11 @@ final class ChatImport {
                         dialog.setOnDismissListener(d -> {
                             if (dialog != d) return;
                             dialog = null;
-                            // Nothing was chosen, so the picked file is no longer pending.
-                            if (sender == null) uri = null;
+                            // The dismiss also fires when a sender was picked, by which time
+                            // the fields have moved on; only a real cancel clears the file.
+                            if (ChatImport.this.sender == null && ChatImport.this.words == null) {
+                                ChatImport.this.uri = null;
+                            }
                         });
                     } else if (result.words().isEmpty()) message(R.string.no_words);
                     else review(result.words(), false);
