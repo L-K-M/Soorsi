@@ -58,6 +58,57 @@ public class DigitRowTest {
         }
     }
 
+    @Test public void heightSettingScalesShownAndFutureLetterAndNumberLayouts() {
+        for (boolean numbers : new boolean[]{false, true}) {
+            if (numbers) keyboard.applyHeight(100);
+            keyboard.start(numbers, false, EditorInfo.IME_ACTION_DONE, false);
+            int defaultHeight = height();
+            keyboard.applyHeight(80);
+            assertTrue(height() < defaultHeight);
+            keyboard.applyHeight(100);
+            assertEquals(defaultHeight, height());
+            keyboard.applyHeight(130);
+            assertTrue(height() > defaultHeight);
+            assertDigitsOnce();
+        }
+    }
+
+    @Test public void heightChangesPreserveShiftedLetters() {
+        keyboard.start(false, true, EditorInfo.IME_ACTION_DONE, false);
+        int defaultHeight = height();
+        tap("Shift");
+        keyboard.applyHeight(80);
+        assertTrue(height() < defaultHeight);
+        assertTrue(keyboard.uppercase());
+        assertEquals("Q", texts(keyboard.getChildAt(2)).get(0));
+        assertDigitRow();
+    }
+
+    @Test public void heightChangesPreserveSymbolsAcrossLayerSwitches() {
+        keyboard.start(false, false, EditorInfo.IME_ACTION_DONE, false);
+        int defaultHeight = height();
+        tap("?123");
+        keyboard.applyHeight(80);
+        assertTrue(height() < defaultHeight);
+        assertNotNull(find(keyboard, "=<"));
+        assertDigitRow();
+        int symbolsHeight = height();
+        tap("ABC");
+        assertEquals(symbolsHeight, height());
+        assertNotNull(find(keyboard, "?123"));
+        assertDigitRow();
+        tap("?123");
+        assertEquals(symbolsHeight, height());
+        assertNotNull(find(keyboard, "=<"));
+        assertDigitRow();
+    }
+
+    private int height() {
+        keyboard.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        return keyboard.getMeasuredHeight();
+    }
+
     private void assertDigitRow() {
         assertEquals(DIGITS, String.join("", texts(keyboard.getChildAt(1))));
         assertDigitsOnce();

@@ -36,7 +36,7 @@ final class Keyboard extends LinearLayout {
     private final Listener listener;
     private final Key[] suggestions = new Key[3];
     private final List<Key> letters = new ArrayList<>();
-    private final int rowHeight, digitHeight;
+    private int rowHeight, digitHeight;
     private KeyArt art;
     private final LinearLayout bar;
     private Layer layer;
@@ -48,16 +48,15 @@ final class Keyboard extends LinearLayout {
     Keyboard(Context context, Listener listener) {
         super(context);
         this.listener = listener;
-        int h = getResources().getConfiguration().screenHeightDp;
-        rowHeight = dp(h < 400 ? 35 : h < 500 ? 40 : h < 650 ? 48 : 54);
-        digitHeight = dp(h < 400 ? 32 : h < 500 ? 36 : 48);
-        art = new KeyArt(context, new Preferences(context).theme());
+        Preferences prefs = new Preferences(context);
+        art = new KeyArt(context, prefs.theme());
         setOrientation(VERTICAL);
         setLayoutDirection(LAYOUT_DIRECTION_LTR);
         setBackgroundColor(art.background);
         setWillNotDraw(false);
         setPadding(dp(2), 0, dp(2), dp(4));
-        bar = row(dp(h < 500 ? 38 : 50));
+        bar = row(0);
+        applyHeight(prefs.heightPercent());
         styleBar();
         for (int i = 0; i < suggestions.length; ++i) {
             Key k = key(bar, "", 1, Face.WORD, 16);
@@ -67,6 +66,26 @@ final class Keyboard extends LinearLayout {
             suggestions[i] = k;
         }
         clearSuggestions();
+    }
+
+    // Resize the existing rows so changing height preserves shift, layer and predictions.
+    void applyHeight(int percent) {
+        int h = getResources().getConfiguration().screenHeightDp;
+        int letters = h < 400 ? 35 : h < 500 ? 40 : h < 650 ? 48 : 54;
+        int digits = h < 400 ? 32 : h < 500 ? 36 : 48;
+        int suggestions = h < 500 ? 38 : 50;
+        float scale = Math.max(Preferences.MIN_HEIGHT, Math.min(percent, Preferences.MAX_HEIGHT)) / 100f;
+        // Keep space for the editor in landscape and short split-screen windows.
+        if (h > 0) scale = Math.min(scale, (h * .70f - 6) / (4 * letters + digits + suggestions));
+        rowHeight = dp(Math.max(28, letters * scale));
+        digitHeight = dp(Math.max(26, digits * scale));
+        bar.getLayoutParams().height = dp(Math.max(36, suggestions * scale));
+        for (int i = 1; i < getChildCount(); i++) {
+            getChildAt(i).getLayoutParams().height =
+                    i == 1 && layer != Layer.NUMBER ? digitHeight : rowHeight;
+        }
+        requestLayout();
+        invalidate();
     }
 
     void applyTheme(KeyTheme theme) {
@@ -244,7 +263,7 @@ final class Keyboard extends LinearLayout {
         return k;
     }
 
-    private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density * n); }
+    private int dp(float n) { return Math.round(getResources().getDisplayMetrics().density * n); }
 
     // Draw the gap inside the hit area so that touches between keycaps still type.
     // InputMethodService supplies a platform IME theme without AppCompat attributes.

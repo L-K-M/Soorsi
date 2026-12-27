@@ -15,6 +15,12 @@ Tap a suggestion to complete a word and add a space. A following punctuation mar
 
 **My words** lets you save your own spellings and remove them later. A short list of common typos can be corrected when you press space. Backspace immediately restores the original spelling. You can disable automatic corrections in the app.
 
+## Keyboard height
+
+Open Soorsi and tap **Try typing here** to show the keyboard. Drag **Keyboard height** to resize it while you type. The slider saves your choice automatically, from 80% to 130% in 5% steps. **Reset** restores 100%.
+
+The same setting applies to letters, symbols and the number pad in every theme. On short screens, Soorsi limits the maximum height to leave room for the text field.
+
 ## Keyboard themes
 
 Tap **Keyboard theme** in Soorsi to switch designs. The change takes effect immediately and carries across apps. All five layouts have the same tap targets and keep the digits in place on both symbol pages. Number and phone fields still open a dedicated keypad.
@@ -52,7 +58,7 @@ Soorsi ranks completions from all three vocabularies. It checks the preceding on
 
 The keyboard runs on the device and requests no internet permission. It reads up to 96 characters before the cursor for context in supported text fields. It checks the selection and following character before replacing text. It skips predictions and corrections in password, number, URL, email address and other restricted fields, including those marked for no suggestions or no personalized learning. It relies on apps to identify those fields.
 
-Soorsi saves the correction setting, manual spellings, preference pairs and the selected words with counts in private app storage. It keeps no typing history. The importer reads only the export you choose. It saves no sender names, message text or copy of the file. The original export remains where you saved it.
+Soorsi saves your theme, keyboard height, correction setting, manual spellings, preference pairs and the selected words with counts in private app storage. It keeps no typing history. The importer reads only the export you choose. It saves no sender names, message text or copy of the file. The original export remains where you saved it.
 
 ## Build and test
 

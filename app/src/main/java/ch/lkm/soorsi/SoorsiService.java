@@ -24,7 +24,9 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private Prediction model;
     private Preferences prefs;
     private final SharedPreferences.OnSharedPreferenceChangeListener preferencesChanged = (data, key) -> {
-        if (board != null && "theme".equals(key)) board.applyTheme(prefs.theme());
+        if (board == null) return;
+        if ("theme".equals(key)) board.applyTheme(prefs.theme());
+        if (Preferences.HEIGHT.equals(key)) board.applyHeight(prefs.heightPercent());
     };
     private Vocabulary personal = Vocabulary.EMPTY;
     private boolean active, correct;

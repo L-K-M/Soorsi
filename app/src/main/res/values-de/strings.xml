@@ -53,4 +53,7 @@
     <string name="learn_count">Lernen (%1$d)</string>
     <string name="keyboard_theme">Tastaturdesign</string>
     <string name="current_theme">Tastaturdesign, %1$s</string>
+    <string name="keyboard_height">Tastaturhöhe</string>
+    <string name="height_percent">%1$d%%</string>
+    <string name="reset_height">Zurücksetzen</string>
 </resources>

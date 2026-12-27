@@ -23,6 +23,8 @@ import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.slider.LabelFormatter;
+import com.google.android.material.slider.Slider;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -75,6 +77,7 @@ public final class MainActivity extends Activity {
         body.addView(setup);
         label(body, R.string.keyboard_theme, 16, 12);
         themes = new ThemePicker(this, prefs, body);
+        heightControl(body);
         TextInputEditText sample = field(body, R.string.try_here, 16);
         sample.setId(R.id.sample);
         sample.setMinLines(2);
@@ -128,6 +131,44 @@ public final class MainActivity extends Activity {
         imports = new ChatImport(this, prefs, body);
         label(body, R.string.privacy, 14, 22);
         setContentView(scroll);
+    }
+
+    private void heightControl(LinearLayout body) {
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(0, dp(8), 0, 0);
+        TextView height = label(header, R.string.keyboard_height, 16, 0);
+        height.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        TextView percent = label(header, 0, 16, 0);
+        percent.setTextColor(getColor(R.color.lake));
+        MaterialButton reset = new MaterialButton(this, null,
+                androidx.appcompat.R.attr.borderlessButtonStyle);
+        reset.setId(R.id.reset_height);
+        reset.setText(R.string.reset_height);
+        reset.setMinHeight(dp(48));
+        header.addView(reset);
+        body.addView(header);
+
+        Slider slider = new Slider(this);
+        slider.setId(R.id.height_slider);
+        slider.setContentDescription(getString(R.string.keyboard_height));
+        slider.setValueFrom(Preferences.MIN_HEIGHT);
+        slider.setValueTo(Preferences.MAX_HEIGHT);
+        slider.setStepSize(5);
+        slider.setLabelBehavior(LabelFormatter.LABEL_GONE);
+        slider.setLabelFormatter(value -> getString(R.string.height_percent, (int) value));
+        int initial = prefs.heightPercent();
+        slider.setValue(initial);
+        percent.setText(getString(R.string.height_percent, initial));
+        reset.setEnabled(initial != Preferences.DEFAULT_HEIGHT);
+        slider.addOnChangeListener((view, value, fromUser) -> {
+            int chosen = (int) value;
+            percent.setText(getString(R.string.height_percent, chosen));
+            reset.setEnabled(chosen != Preferences.DEFAULT_HEIGHT);
+            prefs.setHeightPercent(chosen);
+        });
+        reset.setOnClickListener(v -> slider.setValue(Preferences.DEFAULT_HEIGHT));
+        body.addView(slider);
     }
 
     private TextView label(LinearLayout parent, int id, int size, int gap) {

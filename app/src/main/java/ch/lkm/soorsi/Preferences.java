@@ -35,6 +35,15 @@ final class Preferences {
         data.unregisterOnSharedPreferenceChangeListener(listener);
     }
 
+    static final String HEIGHT = "height_percent";
+    static final int MIN_HEIGHT = 80, DEFAULT_HEIGHT = 100, MAX_HEIGHT = 130;
+
+    int heightPercent() { return data.getInt(HEIGHT, DEFAULT_HEIGHT); }
+
+    void setHeightPercent(int percent) {
+        data.edit().putInt(HEIGHT, percent).apply();
+    }
+
     boolean correct() { return data.getBoolean("correct", true); }
     void setCorrect(boolean enabled) { data.edit().putBoolean("correct", enabled).apply(); }
 

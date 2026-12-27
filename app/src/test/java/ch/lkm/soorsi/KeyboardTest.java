@@ -8,6 +8,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.slider.Slider;
 import org.robolectric.shadows.ShadowDialog;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -330,7 +331,44 @@ public class KeyboardTest {
         keyboard.suggest(new String[]{"Eifach","schriibe","Soorsi"});
         render(keyboard,1440,0,"land");
         assertTrue(keyboard.getHeight() <= 440);
+        keyboard.applyHeight(130);
+        render(keyboard,1440,0,"land-tall");
+        assertTrue(keyboard.getHeight() <= 504);
         tap("9"); tap("a");
         assertEquals("9a",editor.getText().toString());
+    }
+
+    @Test public void heightSliderUpdatesLivePersistsAndResets() throws Exception {
+        try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity main = activity.get();
+            Slider slider = main.findViewById(R.id.height_slider);
+            View reset = main.findViewById(R.id.reset_height);
+            assertEquals(100, slider.getValue(), 0);
+            assertFalse(reset.isEnabled());
+            keyboard.suggest(new String[]{"Ech", "Soorsi", "Lozärn"});
+            slider.setValue(80);
+            shadowOf(Looper.getMainLooper()).idle();
+            render(keyboard,320,0,"height-small");
+            assertEquals(254, keyboard.getHeight());
+            tap("a"); tap("2");
+            slider.setValue(130);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(reset.isEnabled());
+            render(main.findViewById(android.R.id.content),320,740,"height-settings");
+            render(keyboard,360,0,"height-tall");
+            assertEquals(411, keyboard.getHeight());
+            assertEquals(130, new Preferences(ime).heightPercent());
+            Keyboard fresh = (Keyboard) ime.onCreateInputView();
+            ime.onStartInputView(info, true);
+            render(fresh,780,0,"height-unfolded");
+            assertEquals(411, fresh.getHeight());
+            reset.performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(100, slider.getValue(), 0);
+            assertEquals(100, new Preferences(ime).heightPercent());
+            render(fresh,360,0,"height-reset");
+            assertEquals(318, fresh.getHeight());
+            assertEquals("a2",editor.getText().toString());
+        }
     }
 }

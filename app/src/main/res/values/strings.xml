@@ -56,4 +56,7 @@
     <string name="learn_count">Learn (%1$d)</string>
     <string name="keyboard_theme">Keyboard theme</string>
     <string name="current_theme">Keyboard theme, %1$s</string>
+    <string name="keyboard_height">Keyboard height</string>
+    <string name="height_percent">%1$d%%</string>
+    <string name="reset_height">Reset</string>
 </resources>

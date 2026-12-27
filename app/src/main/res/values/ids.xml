@@ -3,4 +3,6 @@
     <item type="id" name="spelling"/>
     <item type="id" name="original"/>
     <item type="id" name="preferred"/>
+    <item type="id" name="height_slider"/>
+    <item type="id" name="reset_height"/>
 </resources>
