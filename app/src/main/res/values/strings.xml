@@ -13,7 +13,7 @@
     <string name="undo">Backspace undoes a correction.</string>
     <string name="vocabulary">My words</string>
     <string name="word_hint">Add a spelling</string>
-    <string name="invalid_word">Enter a single word of up to 40 letters.</string>
+    <string name="invalid_word">Enter a single word of up to 40 characters.</string>
     <string name="remove">Remove %1$s</string>
     <string name="add">Add</string>
     <string name="shift">Shift</string>
