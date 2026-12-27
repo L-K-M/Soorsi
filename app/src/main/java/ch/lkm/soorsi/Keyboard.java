@@ -183,7 +183,7 @@ final class Keyboard extends LinearLayout {
         Key space = key(bottom, "Soorsi", 4.4f, Face.SPACE, 15);
         space.space = true;
         space.command(R.string.space, () -> {
-            if (layer == Layer.ABC) {
+            if (layer == Layer.ABC && predict) {
                 long now = SystemClock.uptimeMillis();
                 if (lastSpace != 0 && now - lastSpace < 400) {
                     lastSpace = 0;

@@ -399,6 +399,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     @Override public void doubleSpace() {
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
+        if (!predict) { type(" "); return; }
         // The first tap already committed a space. Replace it with ". " if it is still there.
         CharSequence last = ic.getTextBeforeCursor(1, 0);
         if (last == null || last.length() != 1 || last.charAt(0) != ' ') {
@@ -408,6 +409,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         undo = null;
         restoredText = null;
         automaticSpace = null;
+        typedWord = "";
         ic.deleteSurroundingText(1, 0);
         type(".");
         type(" ");

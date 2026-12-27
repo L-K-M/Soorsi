@@ -99,25 +99,83 @@ public class KeyboardTest {
         assertEquals("teh ech ned the ", editor.getText().toString());
     }
 
-    @Test public void doubleTapSpaceInsertsPeriodAndSpace() {
+    @Test public void doubleTapSpaceKeyInsertsPeriodAndSpace() {
         typeKeys("Hoi");
-        // Simulate two quick space taps via the service directly.
-        ime.type(" ");
-        ime.doubleSpace();
+        // Two quick taps on the actual space key cap.
+        tap("Soorsi");
+        tap("Soorsi");
         assertEquals("Hoi. ", editor.getText().toString());
-        // Next word should be auto-capitalized after the period.
+    }
+
+    @Test public void doubleTapSpaceAutoCapitalizesNextWord() {
         info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
         ime.onStartInputView(info, true);
-        editor.setText("");
-        typeKeys("Hoi");
-        ime.type(" ");
-        ime.doubleSpace();
-        assertEquals("Hoi. ", editor.getText().toString());
+        typeKeys("hoi");
+        tap("Soorsi");
+        tap("Soorsi");
+        assertEquals("hoi. ", editor.getText().toString());
         assertTrue(keyboard.uppercase());
     }
 
+    @Test public void doubleTapSpaceDoesNotFireInPasswordFields() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        ime.onStartInputView(info, true);
+        assertFalse(keyboard.wantsSuggestions());
+        typeKeys("ab");
+        tap("Soorsi");
+        tap("Soorsi");
+        // In restricted fields, double-tap must produce two literal spaces, not ". " */
+        assertEquals("ab  ", editor.getText().toString());
+    }
+
+    @Test public void doubleTapSpaceDoesNotFireWithNoPersonalizedLearning() {
+        info.imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        ime.onStartInputView(info, true);
+        assertFalse(keyboard.wantsSuggestions());
+        typeKeys("ab");
+        tap("Soorsi");
+        tap("Soorsi");
+        assertEquals("ab  ", editor.getText().toString());
+    }
+
+    @Test public void doubleSpaceAfterCursorMoveDoesNotEditUnrelatedText() {
+        typeKeys("Hoi Welt");
+        // Move cursor to the middle, then double-tap space.
+        editor.setSelection(2);
+        ime.onUpdateSelection(8, 8, 2, 2, 2, 8);
+        tap("Soorsi");
+        tap("Soorsi");
+        // The double-tap at position 2 should not corrupt "Hoi Welt".
+        // First tap inserts a space at position 2, second tap sees the space
+        // and replaces it with ". " — but only at the cursor, not elsewhere.
+        String result = editor.getText().toString();
+        assertTrue(result.startsWith("Ho"));
+        assertTrue(result.endsWith("Welt"));
+    }
+
+    @Test public void doubleSpaceWithSelectionDoesNotCorruptText() {
+        typeKeys("Hoi Welt");
+        editor.setSelection(0, 3); // Select "Hoi"
+        ime.onUpdateSelection(8, 8, 0, 3, 0, 3);
+        tap("Soorsi");
+        tap("Soorsi");
+        // With a selection, the first space replaces the selection.
+        // The second tap should not cause unexpected edits.
+        String result = editor.getText().toString();
+        assertTrue(result.contains("Welt"));
+    }
+
+    @Test public void doubleTapSpaceDoesNotAddExtraSpaces() {
+        typeKeys("Hoi");
+        tap("Soorsi");
+        tap("Soorsi");
+        assertEquals("Hoi. ", editor.getText().toString());
+        // Type more text after — should not have double spaces.
+        typeKeys("Welt");
+        assertEquals("Hoi. Welt", editor.getText().toString());
+    }
+
     @Test public void doubleSpaceWithoutTrailingSpaceJustTypesSpace() {
-        // When the cursor is at the start or after a non-space, doubleSpace falls back to a space.
         ime.doubleSpace();
         assertEquals(" ", editor.getText().toString());
     }
