@@ -288,6 +288,16 @@ public class KeyboardTest {
         assertEquals("Soorsi. hüt", editor.getText().toString());
     }
 
+    @Test public void completionKeepsOneSpaceBeforeExistingWhitespace() {
+        ime.type("Soo");
+        shadowOf(Looper.getMainLooper()).idle();
+        ime.type(" ");
+        editor.setSelection(3);
+        shadowOf(Looper.getMainLooper()).idle();
+        tap("Soorsi");
+        assertEquals("Soorsi ", editor.getText().toString());
+    }
+
     private void render(View view, int width, int height, String name) throws IOException {
         view.measure(makeMeasureSpec(width, EXACTLY),
                 height == 0 ? makeMeasureSpec(0, UNSPECIFIED) : makeMeasureSpec(height, EXACTLY));

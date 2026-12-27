@@ -282,9 +282,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         restoredText = null;
         Prediction.Context context = Prediction.Context.parse(offeredFor);
         String original = offeredFor;
-        if (replace(ic, original, context.prefix(), word + " ")) {
-            String after = original.substring(0, original.length() - context.prefix().length()) + word + " ";
-            automaticSpace = new AutoSpace(tail(after));
+        String inserted = replaceAtBoundary(ic, original, context.prefix(), word, true);
+        if (inserted != null) {
+            String after = original.substring(0, original.length() - context.prefix().length()) + inserted;
+            automaticSpace = inserted.endsWith(" ") ? new AutoSpace(tail(after)) : null;
             changed(true);
         } else requestPredictions();
     }
