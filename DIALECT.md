@@ -14,6 +14,7 @@ The [example messages](app/src/main/assets/soorsi.txt) are original illustration
 
 - Add an individual word for a missing form.
 - Save a preference such as *isch → esch* to offer your spelling when the other one comes up.
-- Review frequent words in a local WhatsApp export. The app uses selected word counts to rank spellings. It does not publish them or upload them to this project.
+- With **Learn as I type** on, type an unfamiliar word three times to teach it to Soorsi. Review or forget learned words in the app. They stay on your device.
+- Optionally import words you choose from a WhatsApp export.
 
 For changes to the shared vocabulary, use newly written examples and include the source of the spelling. Keep private chat exports outside the checkout.
