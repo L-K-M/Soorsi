@@ -9,6 +9,7 @@ import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 
@@ -383,7 +384,20 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         changed(true);
     }
 
+    // An arrow key at the end of the text would move the focus to another view.
+    private static boolean atEdge(InputConnection ic, int direction) {
+        CharSequence selection = ic.getSelectedText(0);
+        if (selection != null && selection.length() != 0) return false;
+        CharSequence before = ic.getTextBeforeCursor(1, 0), after = ic.getTextAfterCursor(1, 0);
+        CharSequence ahead = direction > 0 ? after : before, behind = direction > 0 ? before : after;
+        if (ahead == null || ahead.length() != 0) return false;
+        // Terminals report no text at all but still need the arrow keys.
+        return behind != null && behind.length() != 0 || ic.getExtractedText(new ExtractedTextRequest(), 0) != null;
+    }
+
     @Override public void moveCursor(int direction) {
+        InputConnection ic = getCurrentInputConnection();
+        if (!active || ic == null || atEdge(ic, direction)) return;
         typedWord = "";
         undo = null;
         restoredText = null;
