@@ -42,6 +42,7 @@ final class Keyboard extends LinearLayout {
     private Layer layer;
     private Key shiftKey;
     private boolean upper, locked, predict;
+    private boolean haptic;
     private int action;
     private long lastShift;
 
@@ -49,6 +50,7 @@ final class Keyboard extends LinearLayout {
         super(context);
         this.listener = listener;
         Preferences prefs = new Preferences(context);
+        haptic = prefs.haptic();
         art = new KeyArt(context, prefs.theme());
         setOrientation(VERTICAL);
         setLayoutDirection(LAYOUT_DIRECTION_LTR);
@@ -87,6 +89,8 @@ final class Keyboard extends LinearLayout {
         requestLayout();
         invalidate();
     }
+
+    void setHapticEnabled(boolean enabled) { haptic = enabled; }
 
     void applyTheme(KeyTheme theme) {
         if (theme == art.theme) return;
@@ -347,7 +351,7 @@ final class Keyboard extends LinearLayout {
                     setPressed(true);
                     consumed = false;
                     cursorX = event.getX();
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    if (haptic) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     if (erase) postDelayed(repeat, 380);
                 }
                 case MotionEvent.ACTION_MOVE -> {
@@ -358,8 +362,11 @@ final class Keyboard extends LinearLayout {
                             listener.moveCursor(direction);
                             consumed = true;
                             cursorX += direction * step;
+                            if (haptic) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
                         }
-                    } else if (event.getY() < -dp(18) || event.getY() > getHeight() + dp(18)) {
+                    } else if (event.getY() < -dp(18) || event.getY() > getHeight() + dp(18)
+                            || event.getX() < -dp(18) || event.getX() > getWidth() + dp(18)) {
+                        // Sliding off the key in any direction cancels the press.
                         setPressed(false);
                     }
                 }

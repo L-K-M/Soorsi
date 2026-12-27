@@ -50,6 +50,9 @@ final class Preferences {
     boolean correct() { return data.getBoolean("correct", true); }
     void setCorrect(boolean enabled) { data.edit().putBoolean("correct", enabled).apply(); }
 
+    boolean haptic() { return data.getBoolean("haptic", true); }
+    void setHaptic(boolean enabled) { data.edit().putBoolean("haptic", enabled).apply(); }
+
     static final String LEARNING = "learn_from_typing";
     static final String LEARNED = "learned";
 
