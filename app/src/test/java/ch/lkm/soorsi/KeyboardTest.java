@@ -358,6 +358,7 @@ public class KeyboardTest {
         render(keyboard,360,0,"dark");
         try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
             render(activity.get().findViewById(android.R.id.content),360,750,"de");
+            render(activity.get().findViewById(android.R.id.content),320,1390,"learning-de");
         }
     }
 
@@ -382,6 +383,11 @@ public class KeyboardTest {
             shadowOf(activity.getContentResolver()).registerInputStreamSupplier(uri,
                     () -> new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
             View content = activity.findViewById(android.R.id.content);
+            typeKeys("soorsikafi ".repeat(3));
+            find(content, activity.getString(R.string.learning)).performClick();
+            assertFalse(prefs.learning());
+            shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS);
+            render(content,320,1320,"manual-import");
             find(content, activity.getString(R.string.pick_chat)).performClick();
             Intent picker = shadowOf(activity).getNextStartedActivity();
             assertTrue(picker.getBooleanExtra(Intent.EXTRA_LOCAL_ONLY, false));
@@ -395,21 +401,156 @@ public class KeyboardTest {
             assertFalse(review.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled());
             assertEquals("soorsisch   ·   3", review.getListView().getItemAtPosition(0));
             review.getListView().performItemClick(null, 0, 0);
-            assertTrue(prefs.imported().isEmpty());
+            assertEquals(Map.of("soorsikafi", 3), prefs.learned());
             shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS);
             render(review.getWindow().getDecorView(), 320, 600, "checked");
             review.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
-            assertEquals(Map.of("soorsisch", 3), prefs.imported());
+            assertEquals(Map.of("soorsisch", 3, "soorsikafi", 3), prefs.learned());
             assertFalse(activity.getSharedPreferences("keyboard", 0).getAll().toString().contains("Alex"));
-            find(content, activity.getString(R.string.review_saved, 1)).performClick();
+            find(content, activity.getString(R.string.review_saved, 2)).performClick();
             var manage = (AlertDialog) ShadowDialog.getLatestDialog();
             manage.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
             manage.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
-            assertEquals(1, prefs.imported().size());
+            assertEquals(2, prefs.learned().size());
             var confirm = (AlertDialog) ShadowDialog.getLatestDialog();
             confirm.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             shadowOf(Looper.getMainLooper()).idle();
-            assertTrue(prefs.imported().isEmpty());
+            assertTrue(prefs.learned().isEmpty());
+        }
+    }
+
+    @Test public void learnsNewWordsAcrossFieldsAndSuggestsThemImmediately() {
+        Preferences prefs = new Preferences(ime);
+        typeKeys("Soorsilüt soorsilüt!");
+        assertTrue(prefs.learned().isEmpty());
+        assertFalse(ime.getSharedPreferences("keyboard", 0).getAll().toString().contains("soorsilüt"));
+        ime.onFinishInputView(true);
+        ime.onStartInputView(info, false);
+        typeKeys("soorsilüt ");
+        assertEquals(Map.of("soorsilüt", 3), prefs.learned());
+        typeKeys("soorsil");
+        shadowOf(Looper.getMainLooper()).idle();
+        tap("soorsilüt");
+        assertTrue(editor.getText().toString().endsWith("soorsilüt "));
+        assertEquals(Map.of("soorsilüt", 3), new Preferences(ime).learned());
+    }
+
+    @Test public void learnsRejectedCorrectionsOnlyWhenKept() {
+        Preferences prefs = new Preferences(ime);
+        for (int i = 0; i < 3; i++) typeKeys("vool ");
+        assertEquals("cool cool cool ", editor.getText().toString());
+        assertTrue(prefs.learned().isEmpty());
+        for (int i = 0; i < 3; i++) {
+            typeKeys("vool.");
+            ime.backspace();
+            ime.type(" ");
+        }
+        assertEquals(Map.of("vool", 3), prefs.learned());
+        typeKeys("vool!");
+        assertTrue(editor.getText().toString().endsWith("vool! "));
+        prefs.saveLearned(Map.of());
+        typeKeys("vool!");
+        assertTrue(editor.getText().toString().endsWith("cool! "));
+    }
+
+    @Test public void onlyOwnCompleteWordsAreLearned() {
+        Preferences prefs = new Preferences(ime);
+        prefs.setCorrect(false);
+        prefs.setAutoSpace(false);
+        prefs.change("Soorsiluft", true);
+        for (int i = 0; i < 3; i++) {
+            ime.type("soorsileben"); // bulk insert
+            ime.type(" ");
+            editor.append("soorsisommer"); // external text
+            ime.type(" ");
+            typeKeys("ech esch ich the soorsiluft abc@soorsimail https://soorsilink #soorsitag test1soorsinum ");
+            typeKeys("soorsi");
+            ime.onStartInputView(info, true);
+            typeKeys("garten ");
+            typeKeys("soorsiwind! ");
+        }
+        assertEquals(Map.of("soorsiwind", 3), prefs.learned());
+    }
+
+    @Test public void enterAndEditsCountOnlyCompleteTypedWords() {
+        Preferences prefs = new Preferences(ime);
+        for (int i = 0; i < 3; i++) {
+            editor.setText("");
+            typeKeys("soorsihof");
+            ime.enter();
+            editor.setText("ende");
+            editor.setSelection(0);
+            typeKeys("soorsimitt ");
+            editor.setText("");
+            typeKeys("soorsizeile");
+            editor.setSelection(4, 8);
+            ime.type(" ");
+        }
+        assertEquals(Map.of("soorsihof", 3), prefs.learned());
+    }
+
+    @Test public void learningRespectsRestrictedFieldsAndSearches() {
+        Preferences prefs = new Preferences(ime);
+        for (int type : new int[]{InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_FILTER,
+                InputType.TYPE_CLASS_NUMBER, InputType.TYPE_CLASS_PHONE}) {
+            info.inputType = type;
+            ime.onStartInputView(info, true);
+            typeKeys("soorsitest ".repeat(3));
+        }
+        info.inputType = InputType.TYPE_CLASS_TEXT;
+        for (int option : new int[]{EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING, EditorInfo.IME_ACTION_SEARCH}) {
+            info.imeOptions = option;
+            ime.onStartInputView(info, true);
+            typeKeys("soorsitest ".repeat(3));
+        }
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        ime.onStartInputView(info, true);
+        typeKeys("soorsitest ");
+        assertTrue(prefs.learned().isEmpty());
+    }
+
+    @Test public void learningSwitchAndWordReview() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        ime.getSharedPreferences("keyboard", 0).edit().putStringSet("imported", Set.of("soorsiland 8", "old invalid", "oops -3")).apply();
+        ime.onStartInputView(info, true);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            View content = activity.findViewById(android.R.id.content);
+            View toggle = find(content, activity.getString(R.string.learning));
+            typeKeys("soorsiblick soorsiblick ");
+            toggle.performClick();
+            assertFalse(prefs.learning());
+            typeKeys("soorsiblick ".repeat(3));
+            toggle.performClick();
+            typeKeys("soorsiblick ");
+            assertEquals(Map.of("soorsiland", 8), prefs.learned());
+            typeKeys("soorsiblick soorsiblick ");
+            assertEquals(Map.of("soorsiland", 8, "soorsiblick", 3), prefs.learned());
+            assertFalse(ime.getSharedPreferences("keyboard", 0).contains("imported"));
+            shadowOf(Looper.getMainLooper()).idle();
+            render(content,320,990,"learning");
+            find(content, activity.getString(R.string.review_saved, 2)).performClick();
+            AlertDialog manage = (AlertDialog) ShadowDialog.getLatestDialog();
+            var rows = manage.getListView();
+            assertEquals("soorsiblick", rows.getItemAtPosition(0));
+            rows.performItemClick(null, 0, 0);
+            shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS);
+            render(manage.getWindow().getDecorView(),320,600,"learned-words");
+            manage.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            assertEquals(Map.of("soorsiland", 8), prefs.learned());
+            find(content, activity.getString(R.string.review_saved, 1)).performClick();
+            manage = (AlertDialog) ShadowDialog.getLatestDialog();
+            manage.getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+            manage.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            assertEquals(1, prefs.learned().size());
+            var confirm = (AlertDialog) ShadowDialog.getLatestDialog();
+            confirm.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(prefs.learned().isEmpty());
         }
     }
 

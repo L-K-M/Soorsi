@@ -3,6 +3,7 @@ package ch.lkm.soorsi;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -17,7 +18,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
-import java.util.TreeMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -32,24 +32,31 @@ final class ChatImport {
     private AlertDialog dialog;
     private AlertDialog confirmation;
     private boolean closed;
+    private final SharedPreferences.OnSharedPreferenceChangeListener changed = (data, key) -> {
+        if (Preferences.LEARNED.equals(key)) updateCount();
+    };
 
     ChatImport(Activity activity, Preferences prefs, LinearLayout body) {
         this.activity = activity;
         this.prefs = prefs;
-        pick = new MaterialButton(activity);
+        pick = new MaterialButton(activity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
         pick.setText(R.string.pick_chat);
         pick.setMinHeight(dp(56));
         pick.setOnClickListener(v -> pickFile());
-        body.addView(pick);
         manage = new MaterialButton(activity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
         manage.setMinHeight(dp(56));
-        manage.setOnClickListener(v -> review(prefs.imported(), true));
+        manage.setOnClickListener(v -> review(prefs.learned(), true));
         body.addView(manage);
         status = new TextView(activity);
         status.setTextColor(activity.getColor(R.color.muted));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        body.addView(status);
+        prefs.listen(changed);
         updateCount();
+    }
+
+    void addPicker(LinearLayout body) {
+        body.addView(pick);
+        body.addView(status);
     }
 
     private int dp(int value) {
@@ -57,10 +64,10 @@ final class ChatImport {
     }
 
     private void updateCount() {
-        int size = prefs.imported().size();
+        int size = prefs.learned().size();
         manage.setVisibility(size == 0 ? View.GONE : View.VISIBLE);
         manage.setText(activity.getString(R.string.review_saved, size));
-        status.setVisibility(View.GONE);
+        if (pick.isEnabled()) status.setVisibility(View.GONE);
     }
 
     private void pickFile() {
@@ -130,7 +137,7 @@ final class ChatImport {
     private void review(Map<String, Integer> available, boolean editing) {
         String[] keys = available.keySet().toArray(new String[0]);
         String[] labels = new String[keys.length];
-        for (int i = 0; i < keys.length; i++) labels[i] = keys[i] + "   ·   " + available.get(keys[i]);
+        for (int i = 0; i < keys.length; i++) labels[i] = editing ? keys[i] : keys[i] + "   ·   " + available.get(keys[i]);
         LinearLayout heading = new LinearLayout(activity);
         heading.setOrientation(LinearLayout.VERTICAL);
         heading.setPadding(dp(24), dp(20), dp(24), dp(8));
@@ -164,9 +171,10 @@ final class ChatImport {
             updateButtons(list, editing);
         });
         list.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            Map<String, Integer> save = editing ? new TreeMap<>() : prefs.imported();
+            Map<String, Integer> save = prefs.learned();
             for (int i = 0; i < keys.length; i++) {
-                if (rows.isItemChecked(i)) save.merge(keys[i], available.get(keys[i]), Math::max);
+                if (editing && !rows.isItemChecked(i)) save.remove(keys[i]);
+                if (!editing && rows.isItemChecked(i)) save.merge(keys[i], available.get(keys[i]), Math::max);
             }
             if (editing && save.isEmpty()) {
                 confirmation = new MaterialAlertDialogBuilder(activity).setTitle(R.string.forget_all)
@@ -178,7 +186,7 @@ final class ChatImport {
     }
 
     private void store(AlertDialog list, Map<String, Integer> save) {
-        prefs.saveImported(save);
+        prefs.saveLearned(save);
         list.dismiss();
         updateCount();
     }
@@ -197,6 +205,7 @@ final class ChatImport {
 
     void close() {
         closed = true;
+        prefs.stopListening(changed);
         worker.shutdownNow();
         if (confirmation != null) confirmation.dismiss();
         if (dialog != null) dialog.dismiss();

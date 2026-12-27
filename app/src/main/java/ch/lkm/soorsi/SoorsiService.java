@@ -13,6 +13,7 @@ import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 
 import java.io.IOException;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -23,15 +24,21 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private Keyboard board;
     private Prediction model;
     private Preferences prefs;
+    private final WordLearner learner = new WordLearner();
+    private String typedWord = "";
+    private boolean learningAllowed;
     private final SharedPreferences.OnSharedPreferenceChangeListener preferencesChanged = (data, key) -> {
         if (board == null) return;
+        if (Preferences.LEARNING.equals(key)) {
+            typedWord = "";
+            learner.clear();
+        }
+        if (Preferences.LEARNED.equals(key) || "words".equals(key) || "preferred".equals(key)) {
+            if (Preferences.LEARNED.equals(key) && data.getStringSet(key, java.util.Collections.emptySet()).isEmpty()) learner.clear();
+            reloadVocabulary();
+        }
         if ("theme".equals(key)) board.applyTheme(prefs.theme());
         if (Preferences.HEIGHT.equals(key)) board.applyHeight(prefs.heightPercent());
-        // Vocabulary edits from the settings screen reach the running keyboard too.
-        if (predict && (Preferences.WORDS.equals(key) || Preferences.PREFERRED.equals(key) || Preferences.IMPORTED.equals(key))) {
-            personal = prefs.vocabulary();
-            requestPredictions();
-        }
     };
     private Vocabulary personal = Vocabulary.EMPTY;
     private boolean active, predict;
@@ -39,7 +46,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private String offeredFor, restoredText;
     private AutoSpace automaticSpace;
     private Undo undo;
-    private record Undo(String before, String inserted, String original) {}
+    private record Undo(String before, String inserted, String original, boolean typed) {}
+
+    private void reloadVocabulary() {
+        if (!active || !predict) return;
+        personal = prefs.vocabulary();
+        requestPredictions();
+    }
 
     @Override public void onCreate() {
         super.onCreate();
@@ -84,6 +97,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         super.onStartInputView(info, restarting);
         if (board == null) return;
         active = true;
+        typedWord = "";
         undo = null;
         restoredText = null;
         automaticSpace = null;
@@ -97,6 +111,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_CAP_WORDS) : 0;
         action = (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
                 ? EditorInfo.IME_ACTION_NONE : info.imeOptions & EditorInfo.IME_MASK_ACTION;
+        learningAllowed = predict && (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_FILTER
+                && (info.imeOptions & EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_SEARCH;
         board.start(numbers, predict, action, shouldCapitalize());
         requestPredictions();
     }
@@ -113,6 +129,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     private void reset() {
         active = false;
+        learningAllowed = false;
+        typedWord = "";
         undo = null;
         restoredText = null;
         automaticSpace = null;
@@ -124,6 +142,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     @Override public void onDestroy() {
         reset();
+        learner.clear();
         prefs.stopListening(preferencesChanged);
         loader.shutdownNow();
         super.onDestroy();
@@ -132,6 +151,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     @Override public void onUpdateSelection(int oldStart, int oldEnd, int start, int end, int from, int to) {
         super.onUpdateSelection(oldStart, oldEnd, start, end, from, to);
         if (active && start != end) {
+            typedWord = "";
             undo = null;
             restoredText = null;
             automaticSpace = null;
@@ -229,14 +249,39 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         String inserted = Prediction.lower(pending.suffix()) + text;
         if (!replace(ic, expected, original, inserted)) return false;
         String after = tail(expected.substring(0, expected.length() - original.length()) + inserted);
-        if (!text.isEmpty()) undo = new Undo(after, inserted, original);
+        if (!text.isEmpty()) undo = new Undo(after, inserted, original, false);
         return true;
+    }
+
+    private boolean learning() {
+        return learningAllowed && prefs.learning();
+    }
+
+    // Editor context can verify a word, but only Soorsi key taps supply its letters.
+    private boolean canRemember(String current) {
+        if (!learning() || model == null || !WordLearner.eligible(typedWord)
+                || current == null || !current.endsWith(typedWord)) return false;
+        int start = current.length() - typedWord.length();
+        if (start > 0 && !Character.isWhitespace(current.charAt(start - 1))) return false;
+        String key = Prediction.lower(typedWord);
+        if (model.knows(key)) return false;
+        Integer count = personal.learned().get(key);
+        return count == null ? !personal.protectedSpelling(key) : count < 512;
+    }
+
+    private void remember() {
+        String key = Prediction.lower(typedWord);
+        boolean learned = personal.learned().containsKey(key);
+        if (!learned && !learner.record(typedWord)) return;
+        Map<String, Integer> saved = prefs.learned();
+        saved.merge(key, learned ? 1 : WordLearner.USES, Integer::sum);
+        prefs.saveLearned(saved);
     }
 
     private boolean finishWord(InputConnection ic, String text, boolean mark) {
         boolean correct = model != null && prefs.correct();
         boolean space = mark && prefs.autoSpace();
-        if (!correct && !space) return false;
+        if (!correct && !space && typedWord.isEmpty()) return false;
         String current = before(ic);
         if (current == null || current.isEmpty()) return false;
         Prediction.Context context = correct ? Prediction.Context.parse(current) : null;
@@ -245,19 +290,25 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         String fix = context != null && !current.equals(restoredText)
                 && (start == 0 || Character.isWhitespace(current.charAt(start - 1)))
                 ? model.correction(context, personal) : null;
-        space = space && AutoSpace.shouldAdd(current, text);
+        boolean prose = !mark || AutoSpace.shouldAdd(current, text);
+        space = space && prose;
         if (fix != null) {
             String inserted = replaceAtBoundary(ic, current, token, fix + text, space);
             if (inserted == null) return false;
             String after = tail(current.substring(0, start) + inserted);
-            undo = new Undo(after, inserted, token);
+            undo = new Undo(after, inserted, token, token.equals(typedWord));
             if (mark && inserted.endsWith(" ")) automaticSpace = new AutoSpace(after);
             return true;
         }
-        if (!space) return false;
+        boolean learn = prose && canRemember(current);
+        if (!space && !learn) return false;
         CharSequence next = safeFollowing(ic);
-        if (next == null || next.length() != 0 || !ic.commitText(text + " ", 1)) return false;
-        automaticSpace = new AutoSpace(tail(current + text + " "));
+        if (next == null) return false;
+        space = space && next.length() == 0;
+        String boundary = space ? text + " " : text;
+        if (!ic.commitText(boundary, 1)) return false;
+        if (space) automaticSpace = new AutoSpace(tail(current + boundary));
+        if (learn) remember();
         return true;
     }
 
@@ -272,10 +323,12 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         boolean handled = pending != null && followSpace(ic, pending, text);
         if (!handled && predict && (space || mark)) handled = finishWord(ic, text, mark);
         restoredText = null;
-        if (!handled) {
-            boolean committed = ic.commitText(text, 1);
-            if (committed && pending != null) automaticSpace = pending.extend(text);
-        }
+        boolean committed = !handled && ic.commitText(text, 1);
+        if (committed && pending != null) automaticSpace = pending.extend(text);
+        if (committed && learning() && text.length() == 1 && Character.isLetter(text.charAt(0))
+                && typedWord.length() < WordLearner.MAX_LENGTH) {
+            typedWord += text;
+        } else typedWord = "";
         changed(space || (automaticSpace != null && automaticSpace.fresh())
                 || (capsMode & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0);
     }
@@ -285,6 +338,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (!active || ic == null || !board.wantsSuggestions() || offeredFor == null || word.isEmpty()) return;
         undo = null;
         restoredText = null;
+        typedWord = "";
         Prediction.Context context = Prediction.Context.parse(offeredFor);
         String original = offeredFor;
         if (replace(ic, original, context.prefix(), word + " ")) {
@@ -303,6 +357,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 : automaticSpace != null && automaticSpace.fresh() && replace(ic, automaticSpace.before(), " ", "");
         // The next space or mark must let the user keep the spelling they just restored.
         restoredText = restored && last != null ? before(ic) : null;
+        if (restored) typedWord = last != null && last.typed && learning() ? last.original : "";
+        else if (!typedWord.isEmpty()) typedWord = typedWord.substring(0, typedWord.length() - 1);
         automaticSpace = null;
         if (!restored) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
         changed(true);
@@ -318,6 +374,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
             else if (automaticSpace.domain()) joinDomain(ic, automaticSpace, "");
         }
         automaticSpace = null;
+        if (!typedWord.isEmpty() && canRemember(before(ic)) && safeFollowing(ic) != null) remember();
+        typedWord = "";
         if (action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED ||
                 !ic.performEditorAction(action)) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
@@ -326,6 +384,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     }
 
     @Override public void moveCursor(int direction) {
+        typedWord = "";
         undo = null;
         restoredText = null;
         automaticSpace = null;

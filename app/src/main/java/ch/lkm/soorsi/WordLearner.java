@@ -1,0 +1,34 @@
+package ch.lkm.soorsi;
+
+import java.util.LinkedHashMap;
+
+/** Only repeated, individually typed words graduate to persistent vocabulary. */
+final class WordLearner {
+    static final int USES = 3;
+    static final int MAX_LENGTH = 32;
+    private static final int MAX_PENDING = 512;
+    private final LinkedHashMap<String, Integer> pending = new LinkedHashMap<>(64, .75f, true);
+
+    static boolean eligible(String word) {
+        if (word.length() < 3 || word.length() > MAX_LENGTH) return false;
+        for (int i = 0; i < word.length(); i++) {
+            char c = word.charAt(i);
+            if (!Character.isLetter(c) || Character.UnicodeScript.of(c) != Character.UnicodeScript.LATIN
+                    || (i > 0 && !Character.isLowerCase(c))) return false;
+        }
+        return true;
+    }
+
+    boolean record(String word) {
+        if (!eligible(word)) return false;
+        String key = Prediction.lower(word);
+        if (pending.merge(key, 1, Integer::sum) >= USES) {
+            pending.remove(key);
+            return true;
+        }
+        if (pending.size() > MAX_PENDING) pending.remove(pending.keySet().iterator().next());
+        return false;
+    }
+
+    void clear() { pending.clear(); }
+}
