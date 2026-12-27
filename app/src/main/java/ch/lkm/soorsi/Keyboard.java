@@ -29,6 +29,7 @@ final class Keyboard extends LinearLayout {
         void choose(String word);
         void switchKeyboard();
         void moveCursor(int direction);
+        void cursorSettled();
         void requestPredictions();
     }
 
@@ -365,9 +366,12 @@ final class Keyboard extends LinearLayout {
                 }
                 case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     boolean click = isPressed() && !consumed && event.getActionMasked() == MotionEvent.ACTION_UP;
+                    boolean dragged = space && consumed;
                     setPressed(false);
                     removeCallbacks(repeat);
                     if (click) performClick();
+                    // Predicted words catch up once the cursor stops, not on every drag step.
+                    if (dragged) listener.cursorSettled();
                 }
             }
             return true;

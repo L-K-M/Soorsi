@@ -154,6 +154,7 @@ public class DigitRowTest {
         @Override public void choose(String word) {}
         @Override public void switchKeyboard() {}
         @Override public void moveCursor(int direction) {}
+        @Override public void cursorSettled() {}
         @Override public void requestPredictions() {}
     }
 }
