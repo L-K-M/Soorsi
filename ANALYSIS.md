@@ -1,5 +1,79 @@
 # Soorsi review backlog
 
+## Mistral-5-nano review
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#5](https://github.com/L-K-M/Soorsi/pull/5): German localization wording fixes — unified
+  Backspace label on "Löschtaste", replaced "Zeilenumbruch" with "Eingabe" for Return,
+  "Zurück" with "Vorheriges" for previous field, "Tastaturdesign" with "Tastaturlayout",
+  "Worthäufigkeiten" with "Wortzählungen", and corrected "40 letters" to "40 characters".
+- [#17](https://github.com/L-K-M/Soorsi/pull/17): IME robustness — recalculate keyboard row
+  heights in `onConfigurationChanged` (rotation/unfold/multi-window), cancel key press on
+  horizontal slide-off (not just vertical), and skip malformed entries in saved word counts
+  instead of crashing on `NumberFormatException`.
+- [#18](https://github.com/L-K-M/Soorsi/pull/18): Setup screen — real bold typeface for the
+  app title (replacing fake bold), removed redundant `updateSetup()` call from
+  `onWindowFocusChanged`, and added a gesture hint below the test field explaining spacebar
+  drag and backspace hold (EN/DE).
+- [#19](https://github.com/L-K-M/Soorsi/pull/19): Haptic controls — added a "Key vibration"
+  toggle switch (EN/DE) backed by a new `Preferences.haptic()` setting, and a light haptic
+  tick per step when dragging the spacebar to move the cursor.
+- [#20](https://github.com/L-K-M/Soorsi/pull/20): Accessibility and performance — announce
+  "Shift on" / "Shift off" / "Caps lock on" via `announceForAccessibility()` on user-initiated
+  shift toggles, and cache the SKULL theme skull bitmap in a static field so it is decoded
+  only once.
+
+Remaining future work from this review:
+
+### Localization
+
+- Non-CLASSIC themes (Memphis, Skull Club, Sunset Drive, Bubblegum) use fixed colors and do
+  not adapt to dark mode. Only Classic follows the system day/night appearance. A MEMPHIS or
+  Bubblegum keyboard in dark mode is glaring. Add night variants for each theme's background
+  and ink colors, selected via `uiMode` configuration.
+- German `languages` label mixes Swiss German ("Soorsidütsch") with standard German
+  ("Deutsch") and English. This is intentional branding but worth confirming with native
+  speakers.
+
+### Performance
+
+- Key cap vector art (`KeyArt.cap()`) is redrawn on every `invalidate()`, including press
+  state changes. Cache each key cap as a Bitmap per theme and pressed state, regenerating
+  only when those change. This is the largest remaining drawing-performance win.
+- `Prediction.suggest()` iterates all seed entries and probes the sorted index on the main
+  thread per keystroke. Likely fast enough on modern hardware but could jank on low-end
+  devices. Consider a background computation with a generation counter.
+- The `Prediction` model (~1.6 MB `words.bin` loaded into memory) is never released.
+  Override `onTrimMemory()` to drop the model under memory pressure and reload lazily.
+
+### Features
+
+- No clipboard access (long-press or dedicated key to paste). Standard keyboard feature.
+- No gesture/swipe typing. Complex to implement well; nice-to-have.
+- No emoji key or panel. The symbol layers have punctuation and math symbols but no emoji.
+- No bulk "clear all" for manually added "My words" — chips can only be removed individually.
+  WhatsApp imports have a forget-all flow; manual words do not.
+- No custom delimiter after suggestion tap — suggestions always insert a trailing space.
+
+### Visual and layout
+
+- Layer switch labels are cryptic: "?123" (ABC→symbols), "=<" (symbols→more), "123"
+  (more→symbols). Content descriptions are proper but the visual labels could be clearer.
+- The space bar displays "Soorsi" as visual branding. Content description is "Space" so
+  accessibility is correct, but some users may find the branding distracting.
+- Minimum keyboard row height is 28dp at 80% on short screens, below the 48dp touch-target
+  guideline. Acceptable tradeoff for a keyboard; users can increase height via the slider.
+
+### Code quality
+
+- `startActivityForResult` / `onActivityResult` are deprecated; the Activity Result API is
+  preferred. Low-priority refactor.
+- The settings screen is built programmatically in Java rather than XML, preventing Android
+  Studio layout preview. A rewrite to XML would be a large refactor.
+- Scoring constants in `Prediction.java` (255, 350, 520, 410, etc.) are undocumented. A
+  comment block explaining the scoring tiers would help future maintainers.
+
 ## Step-5 review changes
 
 These changes are implemented in open pull requests, not merged by this review:
