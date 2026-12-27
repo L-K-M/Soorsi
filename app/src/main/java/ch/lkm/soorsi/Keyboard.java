@@ -1,0 +1,325 @@
+package ch.lkm.soorsi;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.drawable.Drawable;
+import android.os.SystemClock;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.util.TypedValue;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+final class Keyboard extends LinearLayout {
+    interface Listener {
+        void type(String text);
+        void backspace();
+        void enter();
+        void choose(String word);
+        void switchKeyboard();
+        void moveCursor(int direction);
+        void requestPredictions();
+    }
+
+    private enum Layer { ABC, SYMBOLS, MORE, NUMBER }
+    private final Listener listener;
+    private final Key[] suggestions = new Key[3];
+    private final List<Key> letters = new ArrayList<>();
+    private final int rowHeight;
+    private final LinearLayout bar;
+    private Layer layer;
+    private Key shiftKey;
+    private boolean upper, locked, predict;
+    private int action;
+    private long lastShift;
+
+    Keyboard(Context context, Listener listener) {
+        super(context);
+        this.listener = listener;
+        int h = getResources().getConfiguration().screenHeightDp;
+        rowHeight = dp(h < 500 ? 40 : h < 650 ? 50 : 58);
+        setOrientation(VERTICAL);
+        setLayoutDirection(LAYOUT_DIRECTION_LTR);
+        setBackgroundColor(color(R.color.bed));
+        setPadding(dp(2), 0, dp(2), dp(4));
+        bar = row(dp(h < 500 ? 36 : 48));
+        for (int i = 0; i < suggestions.length; ++i) {
+            Key k = key(bar, "", 1, 0, 16);
+            k.setEllipsize(TextUtils.TruncateAt.END);
+            k.setPadding(dp(3), 0, dp(3), 0);
+            k.setOnClickListener(v -> listener.choose(k.getText().toString()));
+            suggestions[i] = k;
+        }
+        clearSuggestions();
+    }
+
+    void start(boolean numbers, boolean predictions, int editorAction, boolean caps) {
+        predict = predictions;
+        action = editorAction;
+        upper = caps;
+        locked = false;
+        lastShift = 0;
+        clearSuggestions();
+        show(numbers ? Layer.NUMBER : Layer.ABC);
+    }
+
+    boolean wantsSuggestions() { return predict && layer == Layer.ABC; }
+    boolean uppercase() { return upper; }
+
+    void clearSuggestions() { suggest(new String[]{"", "", ""}); }
+
+    void suggest(String[] words) {
+        for (int i = 0; i < suggestions.length; i++) {
+            suggestions[i].setText(words[i]);
+            suggestions[i].setVisibility(words[i].isEmpty() ? INVISIBLE : VISIBLE);
+        }
+    }
+
+    private void show(Layer next) {
+        layer = next;
+        letters.clear();
+        shiftKey = null;
+        removeViews(1, getChildCount() - 1);
+        bar.setVisibility(predict ? VISIBLE : GONE);
+        if (!wantsSuggestions()) clearSuggestions();
+        if (layer == Layer.NUMBER) {
+            for (String values : new String[]{"123+*", "456-#", "789,/"}) chars(row(rowHeight), values);
+            LinearLayout bottom = row(rowHeight);
+            chars(bottom, ".0:");
+            erase(bottom, 1);
+            enter(bottom, 1);
+            return;
+        }
+        boolean abc = layer == Layer.ABC;
+        boolean more = layer == Layer.MORE;
+        chars(row(rowHeight), abc ? "qwertzuiopü" : more ? "~`|•√π÷×=∆" : "1234567890");
+        chars(row(rowHeight), abc ? "asdfghjklöä" : more ? "£¥¢°^{}\\©®" : "@#%&-+()!?");
+        LinearLayout third = row(rowHeight);
+        if (abc) {
+            shiftKey = key(third, "", 1.6f, R.color.control, 16);
+            shiftKey.setOnClickListener(v -> shift());
+        } else {
+            key(third, more ? "123" : "=<", 1.6f, R.color.control, 16)
+                    .command(more ? R.string.symbols : R.string.more, () -> show(more ? Layer.SYMBOLS : Layer.MORE));
+        }
+        chars(third, abc ? "yxcvbnm'" : more ? "[]<>«»§" : "*/:;$€\"");
+        erase(third, 1.6f);
+        LinearLayout bottom = row(rowHeight);
+        key(bottom, abc ? "?123" : "ABC", 1.6f, R.color.control, 15)
+                .command(abc ? R.string.symbols : R.string.letters, () -> {
+                    show(abc ? Layer.SYMBOLS : Layer.ABC);
+                    listener.requestPredictions();
+                });
+        Key globe = key(bottom, "", 1.2f, R.color.control, 16);
+        globe.icon(R.drawable.world);
+        globe.command(R.string.choose, listener::switchKeyboard);
+        chars(bottom, abc ? "," : "_");
+        Key space = key(bottom, "Soorsi", 4.4f, R.color.key, 14);
+        space.space = true;
+        space.command(R.string.space, () -> type(" "));
+        chars(bottom, abc ? "." : "'");
+        enter(bottom, 1.8f);
+        updateCase();
+    }
+
+    private void enter(LinearLayout row, float weight) {
+        Key k = key(row, "", weight, R.color.lake, 16);
+        int icon = R.drawable.enter, desc = R.string.enter;
+        switch (action) {
+            case EditorInfo.IME_ACTION_NEXT -> { icon = R.drawable.next; desc = R.string.next; }
+            case EditorInfo.IME_ACTION_PREVIOUS -> { icon = R.drawable.previous; desc = R.string.previous; }
+            case EditorInfo.IME_ACTION_SEARCH -> { icon = R.drawable.search; desc = R.string.search; }
+            case EditorInfo.IME_ACTION_SEND -> { icon = R.drawable.send; desc = R.string.send; }
+            case EditorInfo.IME_ACTION_DONE -> { icon = R.drawable.done; desc = R.string.done; }
+            case EditorInfo.IME_ACTION_GO -> { icon = R.drawable.go; desc = R.string.go; }
+        }
+        k.icon(icon);
+        k.command(desc, listener::enter);
+    }
+
+    private void erase(LinearLayout row, float weight) {
+        Key k = key(row, "", weight, R.color.control, 16);
+        k.icon(R.drawable.erase);
+        k.erase = true;
+        k.command(R.string.backspace, listener::backspace);
+    }
+
+    private void chars(LinearLayout row, String values) {
+        for (char c : values.toCharArray()) {
+            Key k = key(row, String.valueOf(c), 1, R.color.key, 22);
+            if (layer == Layer.ABC && Character.isLetter(c)) letters.add(k);
+            k.setOnClickListener(v -> type(k.getText().toString()));
+        }
+    }
+
+    private void shift() {
+        long now = SystemClock.uptimeMillis();
+        if (lastShift != 0 && now - lastShift < 400) {
+            locked = upper = true;
+            lastShift = 0;
+        } else {
+            upper = !upper;
+            locked = false;
+            lastShift = now;
+        }
+        updateCase();
+        listener.requestPredictions();
+    }
+
+    void autoShift(boolean enabled) {
+        lastShift = 0;
+        if (!locked && upper != enabled) {
+            upper = enabled;
+            updateCase();
+        }
+    }
+
+    private void updateCase() {
+        if (shiftKey == null) return;
+        shiftKey.face = upper ? R.color.lake : R.color.control;
+        shiftKey.icon(locked ? R.drawable.caps : R.drawable.shift);
+        shiftKey.setContentDescription(getContext().getString(locked ? R.string.caps : R.string.shift));
+        for (Key key : letters) key.setText(upper ? key.value.toUpperCase(Locale.ROOT) : key.value);
+    }
+
+    private void type(String text) {
+        if (layer == Layer.ABC) autoShift(false);
+        if (text.equals(" ") && layer != Layer.NUMBER && layer != Layer.ABC) show(Layer.ABC);
+        listener.type(text);
+    }
+
+    private LinearLayout row(int height) {
+        LinearLayout row = new LinearLayout(getContext());
+        addView(row, new LayoutParams(-1, height));
+        return row;
+    }
+
+    private Key key(LinearLayout row, String value, float weight, int face, int size) {
+        Key k = new Key(value, face, size);
+        row.addView(k, new LayoutParams(0, -1, weight));
+        return k;
+    }
+
+    private int color(int id) { return getContext().getColor(id); }
+    private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density * n); }
+
+    // Draw the gap inside the hit area so that touches between keycaps still type.
+    // InputMethodService supplies a platform IME theme without AppCompat attributes.
+    @android.annotation.SuppressLint("AppCompatCustomView")
+    private final class Key extends TextView {
+        final String value;
+        int face;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private Drawable icon;
+        private boolean space, erase, consumed;
+        private float cursorX;
+        private final Runnable repeat = new Runnable() {
+            @Override public void run() {
+                if (!isPressed() || !isAttachedToWindow()) return;
+                consumed = true;
+                listener.backspace();
+                postDelayed(this, 64);
+            }
+        };
+
+        Key(String value, int face, int size) {
+            super(Keyboard.this.getContext());
+            this.value = value;
+            this.face = face;
+            setText(value);
+            setTextSize(size);
+            if (face != 0) {
+                int max = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size,
+                        getResources().getDisplayMetrics());
+                setAutoSizeTextTypeUniformWithConfiguration(dp(11), Math.max(dp(12), max),
+                        1, TypedValue.COMPLEX_UNIT_PX);
+                setPadding(dp(2), 0, dp(2), 0);
+            }
+            setTextColor(color(R.color.ink));
+            setMaxLines(1);
+            setGravity(Gravity.CENTER);
+            setIncludeFontPadding(false);
+            setFocusable(true);
+            setClickable(true);
+        }
+
+        @Override public CharSequence getAccessibilityClassName() { return Button.class.getName(); }
+
+        void command(int desc, Runnable callback) {
+            setContentDescription(getContext().getString(desc));
+            setOnClickListener(v -> callback.run());
+        }
+
+        void icon(int id) {
+            icon = getContext().getDrawable(id).mutate();
+            icon.setTint(color(face == R.color.lake ? R.color.on_lake : R.color.ink));
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            if (face != 0 || isPressed() || isFocused()) {
+                int id = isPressed() || isFocused() ? R.color.pressed : face;
+                if (face == R.color.lake && id != face) id = R.color.lake;
+                paint.setColor(color(id));
+                int radius = dp(8);
+                int inset = dp(isPressed() || isFocused() ? 0 : 2);
+                canvas.drawRoundRect(inset, inset + dp(1), getWidth() - inset, getHeight() - inset - dp(1),
+                        radius, radius, paint);
+            }
+            if (icon == null) super.onDraw(canvas);
+            else {
+                int x = getWidth()/2, y = getHeight()/2, r = Math.min(dp(12), x - dp(2));
+                icon.setBounds(x-r, y-r, x+r, y+r);
+                icon.draw(canvas);
+            }
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN -> {
+                    setPressed(true);
+                    consumed = false;
+                    cursorX = event.getX();
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    if (erase) postDelayed(repeat, 380);
+                }
+                case MotionEvent.ACTION_MOVE -> {
+                    if (space) {
+                        int step = dp(14);
+                        while (Math.abs(event.getX() - cursorX) >= step) {
+                            int direction = event.getX() > cursorX ? 1 : -1;
+                            listener.moveCursor(direction);
+                            consumed = true;
+                            cursorX += direction * step;
+                        }
+                    } else if (event.getY() < -dp(18) || event.getY() > getHeight() + dp(18)) {
+                        setPressed(false);
+                    }
+                }
+                case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    boolean click = isPressed() && !consumed && event.getActionMasked() == MotionEvent.ACTION_UP;
+                    setPressed(false);
+                    removeCallbacks(repeat);
+                    if (click) performClick();
+                }
+            }
+            return true;
+        }
+
+        @Override public boolean performClick() { return super.performClick(); }
+
+        @Override protected void onDetachedFromWindow() {
+            removeCallbacks(repeat);
+            super.onDetachedFromWindow();
+        }
+    }
+}

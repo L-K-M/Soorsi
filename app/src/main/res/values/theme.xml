@@ -1,0 +1,22 @@
+<resources>
+    <style name="Theme.Soorsi" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/lake</item>
+        <item name="colorOnPrimary">@color/on_lake</item>
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="colorSurface">@color/paper</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="android:windowLightStatusBar">?attr/isLightTheme</item>
+        <item name="android:windowLightNavigationBar">?attr/isLightTheme</item>
+        <item name="android:navigationBarColor">@color/bed</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+    <color name="lake">#006A72</color>
+    <color name="on_lake">#FFFFFF</color>
+    <color name="paper">#FAFCFD</color>
+    <color name="ink">#14292F</color>
+    <color name="muted">#425960</color>
+    <color name="bed">#DFE8EB</color>
+    <color name="key">#FFFFFF</color>
+    <color name="control">#BFCFD5</color>
+    <color name="pressed">#92DCD9</color>
+</resources>

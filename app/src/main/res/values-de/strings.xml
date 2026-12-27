@@ -1,0 +1,29 @@
+<resources>
+    <string name="enable">Tastatureinstellungen öffnen</string>
+    <string name="enable_hint">Aktiviere Soorsi in den Tastatureinstellungen von Android. Komm dann zurück, um Soorsi auszuwählen.</string>
+    <string name="choose">Tastatur wählen</string>
+    <string name="choose_hint">Wähle Soorsi, um in allen drei Sprachen zu schreiben.</string>
+    <string name="try_here">Hier ausprobieren</string>
+    <string name="privacy">Soorsi funktioniert offline und speichert nur Wörter, die du selbst hinzufügst.</string>
+    <string name="autocorrect">Tippfehler korrigieren</string>
+    <string name="undo">Die Löschtaste macht die Korrektur rückgängig.</string>
+    <string name="vocabulary">Meine Wörter</string>
+    <string name="word_hint">Neues Wort</string>
+    <string name="invalid_word">Gib ein Wort mit bis zu 40 Buchstaben ein.</string>
+    <string name="remove">%1$s entfernen</string>
+    <string name="add">Hinzufügen</string>
+    <string name="shift">Umschalttaste</string>
+    <string name="caps">Feststelltaste</string>
+    <string name="backspace">Löschen</string>
+    <string name="space">Leerschlag</string>
+    <string name="enter">Zeilenumbruch</string>
+    <string name="next">Weiter</string>
+    <string name="done">Fertig</string>
+    <string name="send">Senden</string>
+    <string name="go">Los</string>
+    <string name="search">Suchen</string>
+    <string name="previous">Zurück</string>
+    <string name="symbols">Zahlen und Zeichen</string>
+    <string name="more">Weitere Zeichen</string>
+    <string name="letters">Buchstaben</string>
+</resources>

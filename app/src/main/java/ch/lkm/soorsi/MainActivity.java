@@ -1,0 +1,192 @@
+package ch.lkm.soorsi;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
+import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
+
+public final class MainActivity extends Activity {
+    private Preferences prefs;
+    private TextView instructions;
+    private MaterialButton setup;
+    private ChipGroup vocabulary;
+    private TextInputEditText spelling;
+    private InputMethodManager imm;
+
+    private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density * n); }
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        prefs = new Preferences(this);
+        imm = getSystemService(InputMethodManager.class);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setClipToPadding(false);
+        scroll.setBackgroundColor(getColor(R.color.paper));
+        ViewCompat.setOnApplyWindowInsetsListener(scroll, (v, insets) -> {
+            var safe = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
+            int gutter = Math.max(dp(22), (v.getWidth() - dp(520)) / 2);
+            v.setPadding(safe.left + gutter, safe.top + dp(22), safe.right + gutter, safe.bottom + dp(32));
+            return insets;
+        });
+        scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+            if (r - l != or - ol) ViewCompat.requestApplyInsets(v);
+        });
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(body);
+        TextView title = label(body, 0, 38, 0);
+        title.setText(getApplicationInfo().loadLabel(getPackageManager()));
+        title.setLetterSpacing(-0.04f);
+        title.getPaint().setFakeBoldText(true);
+        TextView slogan = label(body, R.string.slogan, 22, 0);
+        slogan.setTextColor(getColor(R.color.lake));
+        label(body, R.string.languages, 15, 8);
+
+        instructions = label(body, R.string.enable_hint, 16, 24);
+        setup = new MaterialButton(this);
+        setup.setMinHeight(dp(56));
+        body.addView(setup);
+        TextInputEditText sample = field(body, R.string.try_here, 16);
+        sample.setId(R.id.sample);
+        sample.setMinLines(2);
+        sample.setMaxLines(5);
+        sample.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE |
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        ((TextInputLayout) sample.getTag()).setPlaceholderText(getString(R.string.example));
+
+        MaterialSwitch autocorrect = new MaterialSwitch(this);
+        autocorrect.setMinHeight(dp(56));
+        autocorrect.setText(R.string.autocorrect);
+        autocorrect.setTextSize(16);
+        autocorrect.setChecked(prefs.correct());
+        autocorrect.setOnCheckedChangeListener((v,on) -> prefs.setCorrect(on));
+        body.addView(autocorrect);
+        label(body, R.string.undo, 14, 0);
+
+        label(body, R.string.vocabulary, 20, 24);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        spelling = field(row, R.string.word_hint, 0);
+        spelling.setId(R.id.spelling);
+        spelling.setSingleLine();
+        spelling.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        spelling.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        ((TextInputLayout) spelling.getTag()).setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        MaterialButton add = new MaterialButton(this);
+        add.setText(R.string.add);
+        add.setMinHeight(dp(56));
+        add.setOnClickListener(v -> addWord());
+        spelling.setOnEditorActionListener((v,action,key) -> {
+            if (action != EditorInfo.IME_ACTION_DONE) return false;
+            addWord();
+            return true;
+        });
+        LinearLayout.LayoutParams buttonSize = new LinearLayout.LayoutParams(-2, -2);
+        buttonSize.setMarginStart(dp(8));
+        row.addView(add, buttonSize);
+        body.addView(row);
+        vocabulary = new ChipGroup(this);
+        body.addView(vocabulary);
+        showWords();
+        label(body, R.string.privacy, 14, 22);
+        setContentView(scroll);
+    }
+
+    private TextView label(LinearLayout parent, int id, int size, int gap) {
+        TextView label = new TextView(this);
+        if (id != 0) label.setText(id);
+        label.setTextSize(size);
+        label.setTextColor(getColor(size < 17 ? R.color.muted : R.color.ink));
+        label.setPadding(0, dp(gap), 0, dp(5));
+        parent.addView(label);
+        return label;
+    }
+
+    private TextInputEditText field(LinearLayout parent, int hint, int gap) {
+        TextInputLayout wrap = new TextInputLayout(this, null,
+                com.google.android.material.R.attr.textInputOutlinedStyle);
+        wrap.setHint(hint);
+        TextInputEditText editor = new TextInputEditText(wrap.getContext());
+        editor.setTag(wrap);
+        editor.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        wrap.addView(editor);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
+        size.topMargin = dp(gap);
+        parent.addView(wrap, size);
+        return editor;
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        updateSetup();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) updateSetup();
+    }
+
+    private void updateSetup() {
+        boolean enabled = false;
+        String selected = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
+        boolean active = false;
+        for (var info : imm.getEnabledInputMethodList()) {
+            if (getPackageName().equals(info.getPackageName())) {
+                enabled = true;
+                active = info.getId().equals(selected);
+            }
+        }
+        instructions.setVisibility(active ? View.GONE : View.VISIBLE);
+        instructions.setText(enabled ? R.string.choose_hint : R.string.enable_hint);
+        setup.setText(enabled ? R.string.choose : R.string.enable);
+        if (enabled) setup.setOnClickListener(v -> imm.showInputMethodPicker());
+        else setup.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
+    }
+
+    private void addWord() {
+        String word = spelling.getText().toString().trim();
+        if (!word.matches("[\\p{L}][\\p{L}'’]{0,39}")) {
+            spelling.setError(getString(R.string.invalid_word));
+            return;
+        }
+        prefs.change(word, true);
+        spelling.setText("");
+        showWords();
+    }
+
+    private void showWords() {
+        vocabulary.removeAllViews();
+        for (String word : prefs.words()) {
+            Chip chip = new Chip(this);
+            chip.setText(word);
+            chip.setCloseIconVisible(true);
+            chip.setCloseIconContentDescription(getString(R.string.remove, word));
+            chip.setOnCloseIconClickListener(v -> {
+                prefs.change(word, false);
+                showWords();
+            });
+            vocabulary.addView(chip);
+        }
+    }
+}

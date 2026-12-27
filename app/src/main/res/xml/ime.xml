@@ -1,0 +1,6 @@
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="ch.lkm.soorsi.MainActivity"
+    android:supportsSwitchingToNextInputMethod="true">
+    <subtype android:label="@string/languages" android:imeSubtypeMode="keyboard"
+        android:languageTag="de-CH" android:imeSubtypeLocale="de_CH" android:isAsciiCapable="true"/>
+</input-method>

@@ -1,0 +1,32 @@
+<resources>
+    <string name="languages" translatable="false">Soorsidütsch · Deutsch · English</string>
+    <string name="slogan" translatable="false">Eifach schriibe.</string>
+    <string name="enable">Open keyboard settings</string>
+    <string name="enable_hint">Turn on Soorsi in Android’s keyboard settings, then come back to choose it.</string>
+    <string name="choose">Choose keyboard</string>
+    <string name="choose_hint">Choose Soorsi to start typing in all three languages.</string>
+    <string name="try_here">Try typing here</string>
+    <string name="example" translatable="false">Ech ha s Update installiert.</string>
+    <string name="privacy">Soorsi works offline. Only words you add yourself are saved.</string>
+    <string name="autocorrect">Fix common typos on space</string>
+    <string name="undo">Backspace undoes a correction.</string>
+    <string name="vocabulary">My words</string>
+    <string name="word_hint">Add a spelling</string>
+    <string name="invalid_word">Enter a single word of up to 40 letters.</string>
+    <string name="remove">Remove %1$s</string>
+    <string name="add">Add</string>
+    <string name="shift">Shift</string>
+    <string name="caps">Caps lock</string>
+    <string name="backspace">Backspace</string>
+    <string name="space">Space</string>
+    <string name="enter">Return</string>
+    <string name="next">Next</string>
+    <string name="done">Done</string>
+    <string name="send">Send</string>
+    <string name="go">Go</string>
+    <string name="search">Search</string>
+    <string name="previous">Previous</string>
+    <string name="symbols">Numbers and symbols</string>
+    <string name="more">More symbols</string>
+    <string name="letters">Letters</string>
+</resources>
