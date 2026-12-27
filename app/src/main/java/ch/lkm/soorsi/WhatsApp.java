@@ -20,8 +20,10 @@ final class WhatsApp {
             + "\\d{1,2}[:.]\\d{2}(?:[:.]\\d{2})?(?:\\s?[AP]\\.?M\\.?)?"
             + "(?:\\]\\s+|\\s+-\\s+)([^:]{1,120}):\\s", Pattern.CASE_INSENSITIVE);
     private static final Pattern SPACE = Pattern.compile("\\s+");
-    private static final Pattern EDGES = Pattern.compile("^[.,!?;:()«»„“”\\\"…]+|[.,!?;:()«»„“”\\\"…]+$");
-    private static final Pattern WORD = Pattern.compile("[a-zäöüàèé]{3,32}");
+    // Punctuation and quotes that never belong to a word, stripped from both ends of a token.
+    private static final String EDGES = ".,!?;:()«»„“”\"…'’‘‚";
+    // Latin letters, including ß and accented forms, plus the apostrophes used inside words.
+    private static final Pattern WORD = Pattern.compile("[\\p{IsLatin}'’]{3,32}");
 
     // Two passes: discover sender labels first. Only count an explicitly chosen sender.
     static Result read(InputStream input, String sender) throws IOException {
@@ -104,12 +106,27 @@ final class WhatsApp {
         Set<String> seen = new HashSet<>();
         for (String part : SPACE.split(body)) {
             if (part.length() > 48) continue;
-            String word = EDGES.matcher(part).replaceAll("").toLowerCase(Locale.ROOT);
-            if (WORD.matcher(word).matches() && seen.add(word)) {
+            String word = word(part);
+            if (word != null && seen.add(word)) {
                 counts.merge(word, 1, Integer::sum);
                 if (counts.size() > MAX_WORDS) throw new IOException("Too many words");
             }
         }
+    }
+
+    /** The word inside one token, folded to lower case, or null when it is no word at all. */
+    private static String word(String part) {
+        int start = 0, end = part.length();
+        while (start < end && EDGES.indexOf(part.charAt(start)) >= 0) start++;
+        while (end > start && EDGES.indexOf(part.charAt(end - 1)) >= 0) end--;
+        if (end - start < 3 || end - start > 32) return null;
+        String word = part.substring(start, end);
+        if (!WORD.matcher(word).matches()) return null;
+        for (int i = 0; i < word.length(); i++) {
+            char letter = word.charAt(i);
+            if (Character.toLowerCase(letter) != letter) return word.toLowerCase(Locale.ROOT);
+        }
+        return word;
     }
 
     private static final class Limited extends FilterInputStream {
