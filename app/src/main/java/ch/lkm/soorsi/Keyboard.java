@@ -226,6 +226,10 @@ final class Keyboard extends LinearLayout {
             lastShift = now;
         }
         updateCase();
+        if (shiftKey != null) {
+            int msg = locked ? R.string.caps_on : upper ? R.string.shift_on : R.string.shift_off;
+            shiftKey.announceForAccessibility(getContext().getString(msg));
+        }
         listener.requestPredictions();
     }
 

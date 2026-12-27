@@ -28,6 +28,8 @@ final class KeyArt {
     private final Context context;
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
+    private static Bitmap cachedSkull;
+
     private final Bitmap skull;
     private final Paint pixels = new Paint();
     private final Rect dst = new Rect();
@@ -44,8 +46,14 @@ final class KeyArt {
             case BUBBLEGUM -> 0xffffbadc;
             case CLASSIC -> context.getColor(R.color.bed);
         };
-        skull = theme == KeyTheme.SKULL
-                ? BitmapFactory.decodeResource(context.getResources(), R.drawable.skull) : null;
+        if (theme == KeyTheme.SKULL) {
+            if (cachedSkull == null) {
+                cachedSkull = BitmapFactory.decodeResource(context.getResources(), R.drawable.skull);
+            }
+            skull = cachedSkull;
+        } else {
+            skull = null;
+        }
         pixels.setFilterBitmap(false);
         sun = new LinearGradient(0, -17, 0, 17, 0xffffe16a, 0xffff337b, Shader.TileMode.CLAMP);
     }

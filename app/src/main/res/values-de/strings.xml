@@ -15,6 +15,9 @@
     <string name="add">Hinzufügen</string>
     <string name="shift">Umschalttaste</string>
     <string name="caps">Feststelltaste</string>
+    <string name="shift_on">Umschaltung ein</string>
+    <string name="shift_off">Umschaltung aus</string>
+    <string name="caps_on">Feststelltaste ein</string>
     <string name="backspace">Löschen</string>
     <string name="space">Leerschlag</string>
     <string name="enter">Zeilenumbruch</string>
