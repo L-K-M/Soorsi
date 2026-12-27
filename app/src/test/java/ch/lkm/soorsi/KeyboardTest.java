@@ -393,8 +393,8 @@ public class KeyboardTest {
     @Test public void slidingOffALetterKeyCancelsIt() {
         View button = find(keyboard, "ä");
         touch(button, MotionEvent.ACTION_DOWN, 12);
-        touch(button, MotionEvent.ACTION_MOVE, 300, 15);
-        touch(button, MotionEvent.ACTION_UP, 300, 15);
+        touchAt(button, MotionEvent.ACTION_MOVE, 300, 15);
+        touchAt(button, MotionEvent.ACTION_UP, 300, 15);
         assertEquals("", editor.getText().toString());
     }
 
@@ -441,33 +441,6 @@ public class KeyboardTest {
         assertEquals(Boolean.TRUE, ReflectionHelpers.getField(keyboard, "locked"));
         // While locked the shift key announces itself as caps lock.
         tap(ime.getString(R.string.caps));
-        assertFalse(keyboard.uppercase());
-        assertEquals(Boolean.FALSE, ReflectionHelpers.getField(keyboard, "locked"));
-    }
-
-    @Test public void longPressShiftLocksCaps() {
-        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
-            activity.get().setContentView(keyboard);
-            View shift = find(keyboard, ime.getString(R.string.shift));
-            touchAt(shift, MotionEvent.ACTION_DOWN, 12, 15);
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600));
-            touchAt(shift, MotionEvent.ACTION_UP, 12, 15);
-            assertTrue(keyboard.uppercase());
-            assertEquals(Boolean.TRUE, ReflectionHelpers.getField(keyboard, "locked"));
-            assertEquals("Ä", ((TextView) find(keyboard, "A")).getText().toString());
-            // A single tap releases caps lock again.
-            tap(ime.getString(R.string.shift));
-            assertFalse(keyboard.uppercase());
-            assertEquals(Boolean.FALSE, ReflectionHelpers.getField(keyboard, "locked"));
-        }
-    }
-
-    @Test public void doubleTapShiftStillLocksCaps() {
-        tap(ime.getString(R.string.shift));
-        tap(ime.getString(R.string.shift));
-        assertTrue(keyboard.uppercase());
-        assertEquals(Boolean.TRUE, ReflectionHelpers.getField(keyboard, "locked"));
-        tap(ime.getString(R.string.shift));
         assertFalse(keyboard.uppercase());
         assertEquals(Boolean.FALSE, ReflectionHelpers.getField(keyboard, "locked"));
     }

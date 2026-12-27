@@ -430,7 +430,8 @@ final class Keyboard extends LinearLayout {
                 return;
             }
             float rowX = event.getX() + getLeft();
-            if (Math.abs(event.getX() - dragFrom)
+            // Once the gesture is sliding, keep hit-testing so the finger can slide back.
+            if (delegate != null || Math.abs(event.getX() - dragFrom)
                     > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
                 LinearLayout row = (LinearLayout) getParent();
                 for (int i = 0; i < row.getChildCount(); i++) {
