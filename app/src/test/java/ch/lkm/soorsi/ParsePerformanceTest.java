@@ -2,7 +2,8 @@ package ch.lkm.soorsi;
 
 import static org.junit.Assert.*;
 
-import java.lang.management.ManagementFactory;
+import java.lang.reflect.Method;
+import org.junit.Assume;
 import org.junit.Test;
 
 /**
@@ -22,13 +23,21 @@ public class ParsePerformanceTest {
 
     private interface Action { void run(); }
 
+    // Unit tests compile against android.jar, which has no java.lang.management, so the HotSpot
+    // allocation counter is reached by reflection. Returns -1 where it is unavailable.
     private static long allocated(Action action) {
-        com.sun.management.ThreadMXBean bean =
-                (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
-        long id = Thread.currentThread().getId();
-        long before = bean.getThreadAllocatedBytes(id);
-        action.run();
-        return bean.getThreadAllocatedBytes(id) - before;
+        try {
+            Object bean = Class.forName("java.lang.management.ManagementFactory")
+                    .getMethod("getThreadMXBean").invoke(null);
+            Method bytes = Class.forName("com.sun.management.ThreadMXBean")
+                    .getMethod("getThreadAllocatedBytes", long.class);
+            long id = Thread.currentThread().getId();
+            long before = (Long) bytes.invoke(bean, id);
+            action.run();
+            return (Long) bytes.invoke(bean, id) - before;
+        } catch (ReflectiveOperationException | RuntimeException unavailable) {
+            return -1;
+        }
     }
 
     @Test public void longContextStillYieldsTheLastTwoWords() {
@@ -58,6 +67,7 @@ public class ParsePerformanceTest {
     }
 
     @Test public void parsingALongWindowAllocatesLittle() {
+        Assume.assumeTrue(allocated(() -> { }) >= 0);
         for (int i = 0; i < 2000; i++) Prediction.Context.parse(CONTEXT);
         long bytes = Long.MAX_VALUE;
         for (int round = 0; round < 5; round++) {
