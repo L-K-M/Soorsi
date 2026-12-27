@@ -67,6 +67,26 @@ public class WhatsAppTest {
         assertThrows(IOException.class, () -> WhatsApp.read(plain("PK"), null));
     }
 
+    @Test public void chatNoticesAreNotLearned() throws Exception {
+        String chat = "14.02.26, 19:35 - Alex: \u200eimage omitted\n".repeat(3)
+                + "14.02.26, 19:35 - Alex: \u200evideo omitted\n".repeat(3)
+                + "14.02.26, 19:35 - Alex: This message was deleted\n".repeat(3)
+                + "14.02.26, 19:35 - Alex: Du hast diese Nachricht gelöscht\n".repeat(3)
+                + "14.02.26, 19:35 - Alex: Missed voice call\n".repeat(3)
+                + "14.02.26, 19:35 - Alex: <Media omitted>\n".repeat(3)
+                + "14.02.26, 19:35 - Alex: eifach mal öppis\n".repeat(3);
+        assertEquals(Map.of("eifach", 3, "mal", 3, "öppis", 3), WhatsApp.read(plain(chat), "Alex").words());
+    }
+
+    @Test public void groupNoticesAreNotSenders() throws Exception {
+        String chat = "14.02.26, 19:35 - Alex added Bob: +41 79 123 45 67\n"
+                + "14.02.26, 19:36 - Alex hat Bob hinzugefügt: +41 79 123 45 67\n"
+                + "14.02.26, 19:36 - Alex Müller: grüezi mitenand\n";
+        String text = chat.repeat(3);
+        assertEquals(Set.of("Alex Müller"), WhatsApp.read(plain(text), null).senders());
+        assertEquals(Map.of("grüezi", 3, "mitenand", 3), WhatsApp.read(plain(text), "Alex Müller").words());
+    }
+
     @Test public void inflatedLimitAppliesToNonTextToo() throws Exception {
         var bytes = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bytes)) {

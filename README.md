@@ -68,7 +68,7 @@ You can also add words manually from an export, even with **Learn as I type** of
 3. Check the words you want to use. Numbers indicate how many of your messages contained each word. Choose **Learn**.
 4. Use **Review learned words** to manage imported words alongside words learned by typing.
 
-The reader supports common Android and iOS UTF-8 WhatsApp timestamp formats. It uses only the first line of each recognized message with the chosen label. Quoted or forwarded content can appear under your label, so review the list. It looks for Latin words of 3–32 letters in at least three separate messages, folds case and offers the 300 most frequent matches. Repeated imports keep the greater count for each chosen word. Counts boost matching completions and existing phrase predictions. They cannot trigger an automatic correction.
+The reader supports common Android and iOS UTF-8 WhatsApp timestamp formats. It uses only the first line of each recognized message with the chosen label. Quoted or forwarded content can appear under your label, so review the list. It looks for Latin words of 3–32 letters in at least three separate messages, folds case and offers the 300 most frequent matches. Media, call and deleted-message notices are ignored. Repeated imports keep the greater count for each chosen word. Counts boost matching completions and existing phrase predictions. They cannot trigger an automatic correction.
 
 Choose a file up to 16 MiB. For ZIP exports, use a single text file and keep both the archive and its unpacked contents under this limit.
 
