@@ -155,8 +155,10 @@ Open pull requests from this review, not merged by it:
   three, and a spacebar drag without a caps query per 14 dp step. A counting `InputConnection`
   test: a correcting punctuation keystroke went from 5 queries to 3, a plain space from 2 to 1.
 - [#26](https://github.com/L-K-M/Soorsi/pull/26): the word index stays one character blob instead
-  of 240 744 strings. 10.65 → 5.44 MB allocated, 9.96 → 4.07 MB retained, load 7.8 → 3.1 ms, at
-  about 140 bytes more per keystroke because a winning spelling is decoded on demand.
+  of 240 744 strings. 10.65 → 6.98 MB allocated, 9.96 → 4.07 MB retained, load 7.8 → 3.4 ms, at
+  about 140 bytes more per keystroke because a winning spelling is decoded on demand. Of the
+  remaining allocation one 1.6 MB buffer copy is transient, forced by `minSdk 27` having no
+  `readAllBytes`.
 
 Remaining work, each with the measurement that justifies it:
 
