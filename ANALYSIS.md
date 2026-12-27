@@ -32,6 +32,10 @@ from starting during the initial review window; no device installation or real u
 
 ## Settings, import and privacy
 
+- `ChatImport` holds the URI, sender and review selection only in memory. Rotation or process
+  recreation loses an in-progress import. Save only non-sensitive UI state (stage and selected
+  word keys), reacquire the content URI safely, and never persist sender names or message bodies.
+  Add lifecycle and privacy tests before changing this flow.
 - My words and spelling preferences are removed immediately by a chip's close icon with no Undo.
   Add a short Undo that restores the exact word or pair. Keep the existing explicit confirmation
   for forgetting all imported words, and do not retain message context.
