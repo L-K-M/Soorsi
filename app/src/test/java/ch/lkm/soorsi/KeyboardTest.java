@@ -417,6 +417,33 @@ public class KeyboardTest {
         assertEquals(3, countKey(sent, KeyEvent.KEYCODE_DPAD_RIGHT));
     }
 
+    @Test public void longPressShiftLocksCaps() {
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            View shift = find(keyboard, ime.getString(R.string.shift));
+            touchAt(shift, MotionEvent.ACTION_DOWN, 12, 15);
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600));
+            touchAt(shift, MotionEvent.ACTION_UP, 12, 15);
+            assertTrue(keyboard.uppercase());
+            assertEquals(Boolean.TRUE, ReflectionHelpers.getField(keyboard, "locked"));
+            assertEquals("Ä", ((TextView) find(keyboard, "A")).getText().toString());
+            // A single tap releases caps lock again.
+            tap(ime.getString(R.string.shift));
+            assertFalse(keyboard.uppercase());
+            assertEquals(Boolean.FALSE, ReflectionHelpers.getField(keyboard, "locked"));
+        }
+    }
+
+    @Test public void doubleTapShiftStillLocksCaps() {
+        tap(ime.getString(R.string.shift));
+        tap(ime.getString(R.string.shift));
+        assertTrue(keyboard.uppercase());
+        assertEquals(Boolean.TRUE, ReflectionHelpers.getField(keyboard, "locked"));
+        tap(ime.getString(R.string.shift));
+        assertFalse(keyboard.uppercase());
+        assertEquals(Boolean.FALSE, ReflectionHelpers.getField(keyboard, "locked"));
+    }
+
     @Test public void phonePreviewAndSetup() throws Exception {
         keyboard.suggest(new String[]{"Soorsi","Lozärn","Sursee"});
         for (KeyTheme theme : KeyTheme.values()) {
