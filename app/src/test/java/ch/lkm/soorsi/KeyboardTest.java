@@ -289,15 +289,15 @@ public class KeyboardTest {
     }
 
     @Test public void suggestionsWaitForAUsableCursorBoundary() {
-        ime.type("Soorsisch");
+        ime.type("Soo");
         shadowOf(Looper.getMainLooper()).idle();
         assertFalse(suggestionText().isEmpty());
-        editor.setSelection(3);
-        ime.onUpdateSelection(9, 9, 3, 3, -1, -1);
+        editor.setSelection(1);
+        ime.onUpdateSelection(2, 2, 1, 1, -1, -1);
         shadowOf(Looper.getMainLooper()).idle();
         assertTrue(suggestionText().isEmpty());
-        editor.setSelection(9);
-        ime.onUpdateSelection(3, 3, 9, 9, 3, 9);
+        editor.setSelection(2);
+        ime.onUpdateSelection(1, 1, 2, 2, 1, 2);
         shadowOf(Looper.getMainLooper()).idle();
         assertFalse(suggestionText().isEmpty());
     }
