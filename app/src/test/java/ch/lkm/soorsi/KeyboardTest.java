@@ -408,6 +408,36 @@ public class KeyboardTest {
         }
     }
 
+    @Test public void manualImportOffersWordsWithTypingLearningOff() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            var prefs = new Preferences(activity);
+            Uri uri = Uri.parse("content://test.provider/learning-off.txt");
+            String text = "14.03.26, 17:15 - Alex: soorsihafen\n".repeat(3);
+            shadowOf(activity.getContentResolver()).registerInputStreamSupplier(uri,
+                    () -> new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+            View content = activity.findViewById(android.R.id.content);
+            find(content, activity.getString(R.string.learning)).performClick();
+            assertFalse(prefs.learning());
+            typeKeys("soorsiwiese ".repeat(3));
+            assertTrue("typing must not learn while the switch is off", prefs.learned().isEmpty());
+            activity.onActivityResult(ChatImport.PICK, Activity.RESULT_OK, new Intent().setData(uri));
+            afterRead(activity).getListView().performItemClick(null, 0, 0);
+            AlertDialog review = afterRead(activity);
+            review.getListView().performItemClick(null, 0, 0);
+            review.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            assertEquals(Map.of("soorsihafen", 3), prefs.learned());
+            assertFalse("a manual import does not switch learning on", prefs.learning());
+        }
+        editor.setText("");
+        ime.onStartInputView(info, true);
+        typeKeys("soorsih");
+        shadowOf(Looper.getMainLooper()).idle();
+        tap("soorsihafen");
+        assertEquals("soorsihafen ", editor.getText().toString());
+        assertEquals(Map.of("soorsihafen", 3), new Preferences(ime).learned());
+    }
+
     @Test public void learnsNewWordsAcrossFieldsAndSuggestsThemImmediately() {
         Preferences prefs = new Preferences(ime);
         typeKeys("Soorsilüt soorsilüt!");
