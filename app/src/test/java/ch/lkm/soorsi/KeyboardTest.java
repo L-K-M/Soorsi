@@ -219,6 +219,22 @@ public class KeyboardTest {
         assertEquals(prefix + "vool. Hoi... ", editor.getText().toString());
     }
 
+    @Test public void punctuationUpdatesCaseWhenAutomaticSpacingIsDisabled() {
+        Preferences prefs = new Preferences(ime);
+        prefs.setAutoSpace(false);
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        ime.onStartInputView(info, true);
+        tap("H"); tap("e"); tap("y"); tap(".");
+        assertTrue(keyboard.uppercase());
+        tap("W"); tap("i"); tap("e"); ime.type("!");
+        assertTrue(keyboard.uppercase());
+        assertEquals("Hey.Wie!", editor.getText().toString());
+        tap("3"); tap("."); tap("1"); tap("4");
+        assertFalse(keyboard.uppercase());
+        tap("x");
+        assertEquals("Hey.Wie!3.14x", editor.getText().toString());
+    }
+
     @Test public void sensitiveFields() {
         int text = InputType.TYPE_CLASS_TEXT;
         for (int variation : new int[]{InputType.TYPE_TEXT_VARIATION_PASSWORD,

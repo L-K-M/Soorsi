@@ -271,8 +271,9 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
             boolean committed = ic.commitText(text, 1);
             if (committed && pending != null) automaticSpace = pending.extend(text);
         }
-        changed(space || (automaticSpace != null && automaticSpace.fresh())
-                || (capsMode & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0);
+        changed(space || mark || (automaticSpace != null && automaticSpace.fresh())
+                || (capsMode & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0
+                || (board.uppercase() && capsMode != 0));
     }
 
     @Override public void choose(String word) {
