@@ -105,6 +105,11 @@ public class KeyboardTest {
         for (char key : keys.toCharArray()) ime.type(String.valueOf(key));
     }
 
+    private void deliverBackspaceKey() {
+        editor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
+        editor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL));
+    }
+
     @Test public void dictionaryCorrectionAndColdStart() {
         Prediction loaded = ReflectionHelpers.getField(ime, "model");
         ReflectionHelpers.setField(ime, "model", null);
@@ -311,6 +316,7 @@ public class KeyboardTest {
         assertEquals("cool! ", editor.getText().toString());
         ime.onStartInputView(info, true);
         ime.backspace();
+        deliverBackspaceKey();
         assertEquals("cool!", editor.getText().toString());
     }
 
