@@ -10,6 +10,8 @@ These changes are implemented in open pull requests, not merged by this review:
 - [#8](https://github.com/L-K-M/Soorsi/pull/8): Backspace can retry a partially typed recognized domain ending without deleting the original automatic space.
 - [#7](https://github.com/L-K-M/Soorsi/pull/7): regression coverage for editor actions, rejected actions, no-enter-action fallback, numeric/phone/date opt-outs and restart cleanup.
 - [#9](https://github.com/L-K-M/Soorsi/pull/9): malformed local word counts no longer crash vocabulary loading or hide valid entries.
+- [#14](https://github.com/L-K-M/Soorsi/pull/14): `tail()` no longer splits UTF-16 surrogate pairs (emoji) at the 96-character context boundary, preventing incorrect word-boundary detection during prediction and correction.
+- [#15](https://github.com/L-K-M/Soorsi/pull/15): double-tapping the spacebar within 400ms on the ABC layer inserts ". " (period + space), with correct auto-capitalization and compatibility with automatic spacing and typo correction.
 
 Validation is tracked in the pull requests. The shared Gradle queue prevented a clean local baseline
 from starting during the initial review window; no device installation or real user data was used.
@@ -45,6 +47,14 @@ from starting during the initial review window; no device installation or real u
 
 ## Prediction, spelling and typing comfort
 
+- The keyboard has no emoji input method — no emoji key, panel, or long-press variants. Users must
+  switch to another keyboard to type emoji, breaking flow in multilingual conversations. Any emoji
+  solution must remain offline and avoid network permissions.
+- `AutoSpace.shouldAdd` adds a transient space after a bare digit token before `.`, `,` or `:`
+  (e.g. typing `12:` produces `12: ` until the next digit triggers `joinsNumber` to remove it).
+  The final result is correct, but the intermediate state is visible if the user stops mid-number.
+  A fix could skip the space when the token is all digits and the mark is a numeric separator,
+  but must preserve sentence-ending periods after numbers (e.g. "I have 3. Next").
 - Measure cold and warm prediction latency and allocations on a low-end Android target before
   changing the ranking engine. Current loading is off the main thread and corrections probe the
   sorted index; retain that bounded design unless measurements justify more work.
