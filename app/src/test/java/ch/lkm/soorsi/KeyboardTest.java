@@ -219,6 +219,50 @@ public class KeyboardTest {
         assertEquals(prefix + "vool. Hoi... ", editor.getText().toString());
     }
 
+    private void moveTo(int position) {
+        int old = editor.getSelectionStart();
+        editor.setSelection(position);
+        ime.onUpdateSelection(old, old, position, position, -1, -1);
+    }
+
+    @Test public void shiftFollowsTheCursorButKeepsATapOnShift() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        ime.onStartInputView(info, true);
+        ime.type("Hoi zäme. ");
+        ime.onUpdateSelection(0, 0, 10, 10, -1, -1);
+        assertTrue(keyboard.uppercase());
+        moveTo(6);
+        assertFalse(keyboard.uppercase());
+        moveTo(0);
+        assertTrue(keyboard.uppercase());
+        tap(ime.getString(R.string.shift));
+        moveTo(10);
+        assertFalse(keyboard.uppercase());
+        tap("a");
+        moveTo(0);
+        assertTrue(keyboard.uppercase());
+        tap(ime.getString(R.string.shift)); tap(ime.getString(R.string.shift));
+        moveTo(6);
+        assertTrue(keyboard.uppercase());
+        assertEquals("Hoi zäme. a", editor.getText().toString());
+    }
+
+    @Test public void nameFieldsGetTheCapitalsTheyAskFor() {
+        int words = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS;
+        info.inputType = words | InputType.TYPE_TEXT_VARIATION_PERSON_NAME;
+        ime.onStartInputView(info, false);
+        assertFalse(keyboard.wantsSuggestions());
+        assertTrue(keyboard.uppercase());
+        tap("A"); tap("Soorsi");
+        assertTrue(keyboard.uppercase());
+        for (int variation : new int[]{InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_URI,
+                InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS}) {
+            info.inputType = words | variation;
+            ime.onStartInputView(info, false);
+            assertFalse(keyboard.uppercase());
+        }
+    }
+
     @Test public void sensitiveFields() {
         int text = InputType.TYPE_CLASS_TEXT;
         for (int variation : new int[]{InputType.TYPE_TEXT_VARIATION_PASSWORD,
