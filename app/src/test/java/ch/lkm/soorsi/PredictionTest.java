@@ -108,6 +108,21 @@ public class PredictionTest {
         assertEquals("blüemli", sample.correction(Prediction.Context.parse("blpemli"), Vocabulary.EMPTY));
     }
 
+    @Test public void typoSuggestionsKeepPhraseCaseAndAutomaticEditsKeepTypedCase() {
+        Map.of("guten mprgen", "Morgen", "bis mprgen", "morgen",
+                "ich habe das updatr", "Update", "for the updatr", "update",
+                "ech ha s updatr", "Update", "uf lozärb", "Lozärn",
+                "das ist ein trst", "Test")
+                .forEach((before, expected) -> {
+                    contains(before, expected);
+                    assertEquals(before, Prediction.lower(expected), fix(before));
+                });
+        assertEquals("Morgen", fix("bis Mprgen"));
+        assertNull(fix("guten mPrgen"));
+        assertNull(fix("guten MPRGEN"));
+        assertNull(fix("guten morgen"));
+    }
+
     @Test public void layoutAndContextDriveCorrections() {
         assertEquals("world", fix("wprld"));
         assertEquals("Guten", fix("Giten"));

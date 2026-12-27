@@ -200,7 +200,11 @@ final class Prediction {
                 int ceiling = top.points[0] >= 110 ? top.points[0] - 1 : 175;
                 for (int e = 0; e < 2 && !edits.result[e].isEmpty(); e++) {
                     int score = e == 0 && confident(edits, prefix.length()) ? 175 : 80 + edits.points[e] / 2;
-                    top.offer(edits.result[e], Math.min(ceiling, score));
+                    // A tapped suggestion can use phrase casing. Automatic edits keep typed case.
+                    String key = edits.result[e];
+                    String display = follower(triples, key);
+                    if (display == null) display = follower(pairs, key);
+                    top.offer(display == null ? key : display, Math.min(ceiling, score));
                 }
             }
         }
@@ -287,10 +291,13 @@ final class Prediction {
     }
 
     private boolean follows(String context, String key) {
-        Map<String, Integer> options = following.get(context);
+        return follower(following.get(context), key) != null;
+    }
+
+    private static String follower(Map<String, Integer> options, String key) {
         if (options != null) {
-            for (String word : options.keySet()) if (lower(word).equals(key)) return true;
+            for (String word : options.keySet()) if (lower(word).equals(key)) return word;
         }
-        return false;
+        return null;
     }
 }
