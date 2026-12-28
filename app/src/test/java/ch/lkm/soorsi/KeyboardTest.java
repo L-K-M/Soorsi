@@ -478,11 +478,20 @@ public class KeyboardTest {
 
     @Test public void onlyJoinCompletedDomainEndingsAfterAnAutomaticSpace() {
         typeKeys("Hoi.Chunsch hüt?gib soorsi.Ch example.com/docs");
-        assertEquals("Hoi. Chunsch hüt? gib soorsi.ch example.com/docs", editor.getText().toString());
+        assertEquals("Hoi. Chunsch hüt? gib soorsi.Ch example.com/docs", editor.getText().toString());
         typeKeys(" Hoi. Ch de.de Soorsi.ch ");
         assertTrue(editor.getText().toString().endsWith("Hoi. Ch de. de Soorsi.ch "));
         ime.backspace();
         assertTrue(editor.getText().toString().endsWith("Soorsi. ch"));
+    }
+
+    @Test public void domainJoinPreservesTypedCasing() {
+        typeKeys("Example.Ch ");
+        assertEquals("Example.Ch ", editor.getText().toString());
+        typeKeys("Test.COM ");
+        assertTrue(editor.getText().toString().endsWith("Test.COM "));
+        typeKeys("MiXeD.OrG ");
+        assertTrue(editor.getText().toString().endsWith("MiXeD.OrG "));
     }
 
     @Test public void backspaceCanRetryAPartialDomainEnding() {
@@ -504,7 +513,7 @@ public class KeyboardTest {
         assertEquals("soorsi. Ch", connection.getTextBeforeCursor(96, 0).toString());
         assertEquals("", connection.getTextAfterCursor(1, 0).toString());
         ime.type(" ");
-        assertEquals("soorsi.ch ", editor.getText().toString());
+        assertEquals("soorsi.Ch ", editor.getText().toString());
     }
 
     @Test public void backspaceDoesNotRestoreDomainStateAfterCursorMoves() {
