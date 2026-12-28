@@ -502,7 +502,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private boolean followSpace(InputConnection ic, AutoSpace pending, String text) {
         if (!pending.fresh()) {
             if (text.equals("@")) return joinEmail(ic, pending);
-            boolean closing = text.length() == 1 && ",.!;:)".indexOf(text.charAt(0)) >= 0;
+            boolean closing = text.length() == 1 && ",.!;)".indexOf(text.charAt(0)) >= 0;
             if (!pending.domain() || !(text.equals(" ") || text.equals("/") || text.equals("?") || closing)) return false;
             return joinDomain(ic, pending, text);
         }
@@ -537,7 +537,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         String expected = tail(pending.before() + pending.suffix());
         String original = " " + pending.suffix();
         String inserted = Prediction.lower(pending.suffix()) + text;
-        boolean spaced = text.length() == 1 && ",.!;:".indexOf(text.charAt(0)) >= 0 && prefs.autoSpace();
+        boolean spaced = text.length() == 1 && ",.!;".indexOf(text.charAt(0)) >= 0 && prefs.autoSpace();
         String committed = replaceAtBoundary(ic, expected, original, inserted, spaced);
         if (committed == null) return false;
         String after = tail(expected.substring(0, expected.length() - original.length()) + committed);

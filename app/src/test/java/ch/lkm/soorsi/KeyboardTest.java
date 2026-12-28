@@ -452,7 +452,6 @@ public class KeyboardTest {
                 {"soorsi.Ch.", "soorsi.ch. "},
                 {"soorsi.Ch!", "soorsi.ch! "},
                 {"soorsi.Ch;", "soorsi.ch; "},
-                {"soorsi.Ch:", "soorsi.ch: "},
                 {"soorsi.Ch)", "soorsi.ch)"},
         };
         for (String[] test : cases) {
@@ -462,6 +461,11 @@ public class KeyboardTest {
             typeKeys(test[0]);
             assertEquals(test[0], test[1], editor.getText().toString());
         }
+    }
+
+    @Test public void domainColonStaysOpenForPorts() {
+        typeKeys("soorsi.Ch:");
+        assertEquals("soorsi. Ch: ", editor.getText().toString());
     }
 
     @Test public void domainPunctuationRespectsAutomaticSpacing() {
