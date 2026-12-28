@@ -60,6 +60,10 @@ final class Keyboard extends LinearLayout {
     private boolean upper, locked, predict, chosenShift;
     private boolean haptic;
     private boolean split;
+    // Cache the last applied split geometry so onMeasure can skip redundant
+    // splitRow and setVisibility calls when neither the gap nor the layer changed.
+    private int lastSplitGap = -1;
+    private Layer lastSplitLayer;
     private int action;
     private String comma = ",";
     private long lastShift, lastSpace;
@@ -151,11 +155,15 @@ final class Keyboard extends LinearLayout {
         split = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && width >= dp(SPLIT_WIDTH_DP);
         if (split) widthSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
         int gap = split ? Math.max(dp(48), width - left - right - 2 * dp(HALF_WIDTH_DP)) : 0;
-        if (secondSpace != null) secondSpace.setVisibility(split ? VISIBLE : GONE);
-        for (int i = 1; i < getChildCount(); i++) {
-            LinearLayout row = (LinearLayout) getChildAt(i);
-            int cut = layer == Layer.NUMBER ? 3 : i == 5 ? 4 : 5;
-            splitRow(row, cut, gap);
+        if (gap != lastSplitGap || layer != lastSplitLayer) {
+            lastSplitGap = gap;
+            lastSplitLayer = layer;
+            if (secondSpace != null) secondSpace.setVisibility(split ? VISIBLE : GONE);
+            for (int i = 1; i < getChildCount(); i++) {
+                LinearLayout row = (LinearLayout) getChildAt(i);
+                int cut = layer == Layer.NUMBER ? 3 : i == 5 ? 4 : 5;
+                splitRow(row, cut, gap);
+            }
         }
         super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
     }
@@ -294,6 +302,8 @@ final class Keyboard extends LinearLayout {
     private void show(Layer next) {
         layer = next;
         lastSpace = 0;
+        lastSplitGap = -1;
+        lastSplitLayer = null;
         letters.clear();
         shiftKey = null;
         secondSpace = null;
