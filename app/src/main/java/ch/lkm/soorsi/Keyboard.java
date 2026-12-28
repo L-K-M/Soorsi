@@ -689,8 +689,12 @@ final class Keyboard extends LinearLayout {
 
         @Override protected void onDraw(Canvas canvas) {
             int index = face == Face.DIGIT ? (value.charAt(0) - '0' + 9) % 10 : 0;
+            // The space bar keeps its stickers only while the label leaves room beside them.
+            boolean room = !space || KeyArt.roomForStickers(getWidth(),
+                    Math.round(getPaint().measureText(getText().toString())),
+                    getResources().getDisplayMetrics().density);
             art.cap(canvas, getWidth(), getHeight(), face, index, isPressed() || isFocused(),
-                    bar.getVisibility() == VISIBLE);
+                    bar.getVisibility() == VISIBLE, room);
             if (icon == null) super.onDraw(canvas);
             else {
                 int x = getWidth()/2, y = getHeight()/2;

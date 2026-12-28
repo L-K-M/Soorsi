@@ -77,7 +77,14 @@ final class KeyArt {
     }
 
     // All vector drawing coordinates below are dp. The skull is snapped separately in physical pixels.
-    void cap(Canvas c, int width, int height, Face face, int index, boolean down, boolean hasBanner) {
+    // Each end of the space bar needs room for its sticker beside the label. Below that the
+    // decorations would crowd the word, so the cap stays plain.
+    static boolean roomForStickers(int width, int label, float density) {
+        return width - label >= 68 * density;
+    }
+
+    void cap(Canvas c, int width, int height, Face face, int index, boolean down, boolean hasBanner,
+             boolean decorated) {
         if (face == Face.WORD && !down) return;
         c.save();
         c.scale(density, density);
@@ -103,7 +110,7 @@ final class KeyArt {
                 box(c, 2, 3+y, w-1, h-1, 6, INK);
                 box(c, 1, 2+y, w-2, h-3+y, 6, INK);
                 box(c, 2.6f, 3.6f+y, w-3.6f, h-4.6f+y, 4.4f, down ? 0xffffafcc : fill);
-                if (face == Face.SPACE) {
+                if (face == Face.SPACE && decorated) {
                     zigzag(c, 9, h/2, INK);
                     checker(c, w-28, h/2-6, 4, 5, 3, INK);
                 }
@@ -122,7 +129,7 @@ final class KeyArt {
                 box(c, 1.5f, t, w-1.5f, h-(down ? 2 : 5), 4,
                         down && face != Face.ACTION && face != Face.SPACE ? 0xff822178 : fill);
                 box(c, 4, t, w-4, t+1.6f, 0, 0x44ffffff);
-                if (face == Face.SPACE && hasBanner) {
+                if (face == Face.SPACE && hasBanner && decorated) {
                     checker(c, 6, h/2-7, 4, 4, 3, VOID);
                     checker(c, w-22, h/2-7, 4, 4, 3, VOID);
                 }
@@ -138,7 +145,7 @@ final class KeyArt {
                 box(c, 2, 2, w-2, h-2, 6, down ? ICE : face == Face.DIGIT ? 0xff327ba0 : 0xff9851cc);
                 box(c, 3, 3, w-3, h-(down ? 3 : 5), 5,
                         down && face != Face.ACTION && face != Face.SPACE ? 0xff56267d : fill);
-                if (face == Face.SPACE) {
+                if (face == Face.SPACE && decorated) {
                     for (int i = 0; i < 3; i++) {
                         slash(c, 9+i*6, h/2+7, NIGHT);
                         slash(c, w-28+i*6, h/2+7, NIGHT);
@@ -157,7 +164,7 @@ final class KeyArt {
                 box(c, 1.5f, 2+y, w-1.5f, h-1, r, 0xffc45793);
                 box(c, 1.5f, 2+y, w-1.5f, h-4+y, r, down && face != Face.ACTION ? 0xffffe37e : fill);
                 box(c, w*.32f, 4+y, w*.68f, 6.5f+y, 2, 0x9affffff);
-                if (face == Face.SPACE) {
+                if (face == Face.SPACE && decorated) {
                     heart(c, 17, h/2-1, 8);
                     heart(c, w-17, h/2-1, 8);
                 }
@@ -174,7 +181,7 @@ final class KeyArt {
             }
         }
         c.restore();
-        if (!hasBanner && face == Face.SPACE && skull != null) {
+        if (!hasBanner && decorated && face == Face.SPACE && skull != null) {
             skullPair(c, width, height, 22, 6);
         }
     }
