@@ -20,15 +20,19 @@ import android.graphics.Canvas;
 import android.os.Looper;
 import android.text.InputType;
 import android.view.View;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputConnectionWrapper;
 import android.widget.EditText;
 import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 import org.junit.After;
@@ -326,6 +330,42 @@ public class KeyboardTest {
         MotionEvent event = MotionEvent.obtain(10, 10, action, x, 15, 0);
         v.dispatchTouchEvent(event);
         event.recycle();
+    }
+
+    @Test public void enterWritesALineBreakOrRunsTheFieldsAction() {
+        List<String> sent = new ArrayList<>();
+        ReflectionHelpers.setField(ime, "mStartedInputConnection",
+                new InputConnectionWrapper(ime.getCurrentInputConnection(), false) {
+            @Override public boolean sendKeyEvent(KeyEvent event) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) sent.add("key " + event.getKeyCode());
+                return true;
+            }
+            @Override public boolean performEditorAction(int action) { return sent.add("action " + action); }
+        });
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        info.imeOptions = EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_ENTER_ACTION;
+        ime.onStartInputView(info, false);
+        typeKeys("Hoi.");
+        ime.enter();
+        assertEquals("Hoi.\n", editor.getText().toString());
+        assertEquals(List.of(), sent);
+        assertTrue(keyboard.uppercase());
+
+        info.imeOptions = EditorInfo.IME_ACTION_SEND;
+        ime.onStartInputView(info, false);
+        ime.enter();
+        info.actionLabel = "Teile";
+        info.actionId = 77;
+        ime.onStartInputView(info, false);
+        ime.enter();
+        info.actionLabel = null;
+        info.inputType = InputType.TYPE_CLASS_TEXT;
+        info.imeOptions = EditorInfo.IME_ACTION_UNSPECIFIED;
+        ime.onStartInputView(info, false);
+        ime.enter();
+        assertEquals(List.of("action " + EditorInfo.IME_ACTION_SEND, "action 77", "key " + KeyEvent.KEYCODE_ENTER), sent);
+        assertEquals("Hoi.\n", editor.getText().toString());
     }
 
     @Test public void touchAndCancel() {
