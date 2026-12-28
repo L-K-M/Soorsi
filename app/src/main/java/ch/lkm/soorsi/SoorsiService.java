@@ -421,7 +421,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         String inserted = space ? word + " " : word;
         if (next != null && !continuesWord(next) && swap(ic, original, context.prefix(), inserted)) {
             String after = original.substring(0, original.length() - context.prefix().length()) + inserted;
-            if (space) automaticSpace = new AutoSpace(tail(after));
+            automaticSpace = space ? new AutoSpace(tail(after)) : null;
             changed(true);
         } else requestPredictions();
     }
