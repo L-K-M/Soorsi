@@ -356,6 +356,12 @@ public class KeyboardTest {
     public void darkPreview() throws Exception {
         keyboard.suggest(new String[]{"Ech","Guten","Hello"});
         render(keyboard,360,0,"dark");
+        keyboard.applyTheme(KeyTheme.CLASSIC);
+        render(keyboard,360,0,"classic-dark");
+        KeyArt art = ReflectionHelpers.getField(keyboard, "art");
+        assertEquals(KeyTheme.CLASSIC, art.theme);
+        assertEquals(ime.getColor(R.color.bed), art.background);
+        assertEquals(ime.getColor(R.color.ink), art.ink(KeyArt.Face.LETTER));
         try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
             render(activity.get().findViewById(android.R.id.content),360,750,"de");
             render(activity.get().findViewById(android.R.id.content),320,1390,"learning-de");
