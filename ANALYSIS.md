@@ -930,6 +930,14 @@ Remaining ideas from this review, not implemented:
   label, TalkBack announcement, invoked action and final focus together; Robolectric
   cannot establish the host app's focus behavior.
 
+## Glm-5-3-flash-import review: chat import media budget
+
+- [#70](https://github.com/L-K-M/Soorsi/pull/70) gives skipped media entries their own
+  decompression budget. Before, an archive whose photos or videos together decompressed past
+  16 MiB threw "Export too large" before `_chat.txt` was reached, even when the chat text was
+  tiny. Media now drains through a separate budget carried across entries, so the text scan
+  keeps its full limit. Tests: `mediaBesideTheChatStillImports`, `mediaBeyondItsBudgetFailsTheImport`.
+
 ## Release boundary
 
 Leave versioning, signing, publishing and release automation to the separate release work. Soorsi
