@@ -45,7 +45,7 @@ Soorsi considers word frequency and the previous one or two words. An automatic 
 
 Open Soorsi and tap **Try typing here** to show the keyboard. Drag **Keyboard height** to resize it while you type. The slider saves your choice automatically, from 80% to 130% in 5% steps. **Reset** restores 100%.
 
-The same setting applies to letters, symbols and the number pad in every theme. On short screens, Soorsi limits the maximum height to leave room for the text field.
+The keyboard stays the same height when you switch fields. The number pad and fields without suggestions use the extra space for taller keys. On short screens, Soorsi limits the maximum height to leave room for the text field.
 
 ## Keyboard themes
 

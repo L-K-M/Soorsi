@@ -46,7 +46,7 @@ final class Keyboard extends LinearLayout {
     private final Listener listener;
     private final Key[] suggestions = new Key[3];
     private final List<Key> letters = new ArrayList<>();
-    private int rowHeight, digitHeight;
+    private int rowHeight, digitHeight, suggestionHeight;
     private KeyArt art;
     private final LinearLayout bar;
     private Layer layer;
@@ -101,13 +101,24 @@ final class Keyboard extends LinearLayout {
         if (h > 0) scale = Math.min(scale, (h * .70f - 6) / (4 * letters + digits + suggestions));
         rowHeight = dp(Math.max(28, letters * scale));
         digitHeight = dp(Math.max(26, digits * scale));
-        bar.getLayoutParams().height = dp(Math.max(36, suggestions * scale));
+        suggestionHeight = dp(Math.max(36, suggestions * scale));
+        ((LayoutParams) bar.getLayoutParams()).weight = suggestionHeight;
         for (int i = 1; i < getChildCount(); i++) {
-            getChildAt(i).getLayoutParams().height =
+            ((LayoutParams) getChildAt(i).getLayoutParams()).weight =
                     i == 1 && layer != Layer.NUMBER ? digitHeight : rowHeight;
         }
         requestLayout();
         invalidate();
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        // A host can keep the previous IME bounds while switching editors. Request the
+        // same height even without suggestions or on the number pad. Weighted rows
+        // share the actual space, so a shorter window never pushes Enter off screen.
+        int preferred = suggestionHeight + digitHeight + 4 * rowHeight
+                + getPaddingTop() + getPaddingBottom();
+        int height = resolveSize(preferred, heightSpec);
+        super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
     }
 
     void setHapticEnabled(boolean enabled) {
@@ -356,9 +367,9 @@ final class Keyboard extends LinearLayout {
         listener.type(text, nearby);
     }
 
-    private LinearLayout row(int height) {
+    private LinearLayout row(int weight) {
         LinearLayout row = new LinearLayout(getContext());
-        addView(row, new LayoutParams(-1, height));
+        addView(row, new LayoutParams(-1, 0, weight));
         return row;
     }
 

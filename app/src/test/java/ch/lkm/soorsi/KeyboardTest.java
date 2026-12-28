@@ -2065,6 +2065,69 @@ public class KeyboardTest {
         }
     }
 
+    // Mate XT with a 2048 x 2232 display area at 80% keyboard height.
+    @Test @Config(qualifiers="w712dp-h739dp-460dpi")
+    public void changingEditorsKeepsTheUnfoldedKeyboardAtOneHeight() {
+        keyboard.applyHeight(80);
+        layOut(keyboard, 2048);
+        int height = keyboard.getHeight();
+        assertEquals(733, height);
+        int address = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI;
+        int comment = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        for (int type : new int[]{InputType.TYPE_CLASS_NUMBER, address, comment}) {
+            info.inputType = type;
+            ime.onStartInputView(info, false);
+            layOut(keyboard, 2048);
+            assertEquals(height, keyboard.getHeight());
+            assertEquals(type == comment ? View.VISIBLE : View.GONE, keyboard.getChildAt(0).getVisibility());
+            assertBottomRowFits();
+        }
+        ime.type("Yes");
+        ime.onStartInputView(info, true);
+        layOut(keyboard, 2048);
+        assertEquals(height, keyboard.getHeight());
+        assertEquals("Yes", editor.getText().toString());
+        assertBottomRowFits();
+    }
+
+    @Test @Config(qualifiers="w712dp-h739dp-460dpi")
+    public void shorterWindowKeepsSpaceAndEnterReachableAndRecovers() throws Exception {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        ime.onStartInputView(info, false);
+        keyboard.applyHeight(80);
+        keyboard.suggest(new String[]{"Yesterday", "Yes", "Yeshiva"});
+        layOut(keyboard, 2048);
+        int full = keyboard.getHeight();
+        // During a switch the host can still be using the height without suggestions.
+        int shortHeight = full - keyboard.getChildAt(0).getHeight();
+        render(keyboard, 2048, shortHeight, "unfolded-short-window");
+        assertBottomRowFits();
+        keyboard.measure(makeMeasureSpec(2048, EXACTLY), makeMeasureSpec(shortHeight, AT_MOST));
+        keyboard.layout(0, 0, 2048, keyboard.getMeasuredHeight());
+        assertTrue(keyboard.getHeight() <= shortHeight);
+        assertBottomRowFits();
+        for (String label : new String[]{"Soorsi", ime.getString(R.string.enter)}) {
+            View key = find(keyboard, label);
+            float x = key.getLeft() + key.getWidth() / 2f;
+            float y = ((View) key.getParent()).getTop() + key.getHeight() / 2f;
+            touchAt(keyboard, MotionEvent.ACTION_DOWN, x, y);
+            touchAt(keyboard, MotionEvent.ACTION_UP, x, y);
+        }
+        assertEquals(" \n", editor.getText().toString());
+        render(keyboard, 2048, 0, "unfolded-restored");
+        assertEquals(full, keyboard.getHeight());
+        assertBottomRowFits();
+    }
+
+    private void assertBottomRowFits() {
+        View bottom = keyboard.getChildAt(keyboard.getChildCount() - 1);
+        assertTrue(bottom.getHeight() > 0);
+        assertEquals(keyboard.getHeight() - keyboard.getPaddingBottom(), bottom.getBottom());
+    }
+
     @Test @Config(qualifiers="w720dp-h360dp-land-xhdpi")
     public void compactHeightAndSkullScale() throws Exception {
         keyboard.applyTheme(KeyTheme.SKULL);
