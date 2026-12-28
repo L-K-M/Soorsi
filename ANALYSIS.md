@@ -583,10 +583,6 @@ Remaining importer ideas, all still on `main`:
   messages would answer it. Keep provider names out of the text: the existing catch-all is deliberate.
 - **The sender picker shows no sizes.** One label per row, with no hint which of six participants holds the
   messages. A count per label, from what the discovery pass already sees, would make the choice one glance.
-- **The saved-words editor hides the counts.** `ChatImport.review` appends `· N` only while importing
-  (`editing ? keys[i] : keys[i] + "   ·   " + …`), so **Review saved words** is a flat list with no hint
-  which entry rests on one import and which on nine uses. Show the count in both modes, or sort by it, so
-  the writer can prune the weak ones.
 
 Numbers and behaviours worth keeping:
 
@@ -664,8 +660,6 @@ Remaining ideas from this review:
   typed letters, as for corrections. Check first that it doesn't annoy people who just want to delete the space.
 - **Restarts in browsers.** Android reports a move between two web fields as a restart. With #37, symbols or Caps Lock can carry over between similar fields. Check on a phone
   whether Chrome sets anything in `EditorInfo` that tells them apart.
-- **Spelling preference dialog.** Rotating or unfolding closes it and loses both words. Keep them in
-  `onSaveInstanceState`, or use a dialog fragment.
 - **Unfolded width.** At 780 dp letter keys are about 70 dp wide and the thumbs have to stretch. Prototype
   a split layout with the same key order, and compare it with the current one at 600, 780 and 900 dp.
 - **Before the first unlock.** The service isn't `directBootAware`, so Soorsi can't be used for a password
@@ -1218,6 +1212,74 @@ Remaining findings from this review, not yet implemented:
   slots without duplicates or changing defaults.
 - A reversible way to keep a spelling after undo could save repeated visits to My words.
   Prototype an explicit save action after undo only, with no automatic learning.
+
+## Mistral 5 Flash learning review
+
+Focus: learning from everyday typing, undo, preferred spelling pairs, local persistence and
+clearing learned words. Baseline: 226 tests green, lintDebug clean.
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#68](https://github.com/L-K-M/Soorsi/pull/68): `remember()` read `personal.learned()` to
+  decide whether a word was already learned, but that snapshot is only refreshed
+  asynchronously when the preference listener fires. On a device, typing a learned word
+  again within the same session could see a stale snapshot, conclude the word was new,
+  call `learner.record()` (which returns false for an already graduated word), and return
+  early without incrementing the count. The fix reads fresh from `prefs.learned()`.
+  A white-box test sets the personal snapshot to EMPTY via reflection to simulate the
+  real-device timing, since Robolectric fires the listener synchronously.
+- [#76](https://github.com/L-K-M/Soorsi/pull/76): two settings UX fixes. (1) The
+  saved-words review (`ChatImport.review` in editing mode) hid word counts; counts are
+  now always visible in both the label and the accessibility description. (2) The
+  spelling preference dialog lost both input fields on rotation; `onSaveInstanceState`
+  now captures the dialog state and `onCreate` restores it. Two existing tests updated,
+  one new rotation test added.
+- [#79](https://github.com/L-K-M/Soorsi/pull/79): when a word boundary (space or
+  punctuation) triggers learning, `learner.record()` increments the pending count. If
+  the user then presses Backspace to remove that boundary, the count was never
+  decremented — typing a word, Space, Backspace, repeated three times, would graduate
+  a word the user rejected every time. `backspace()` now checks whether the deleted
+  character is a word boundary and whether the preceding word has a pending count,
+  calling `learner.unrecord()` to reverse it. `WordLearner` gains `unrecord()` and
+  `hasPending()` with unit tests.
+
+Verified: each branch ran `testDebugUnitTest lintDebug` green through the shared wrapper
+(226–230 tests). The #68 and #79 regression tests were confirmed to fail without the fix.
+Not verified on a device; only synthetic words used.
+
+Remaining findings from this review, not yet implemented:
+
+- **No bulk "clear all" for manually added "My words".** Chips can only be removed
+  individually. WhatsApp imports have a forget-all flow; manual words do not. (Also
+  noted in earlier reviews; still open.)
+- **No undo for chip removal in My words / spelling pairs.** Tapping a chip's close icon
+  immediately removes the word or pair with no confirmation and no undo. (Also noted in
+  earlier reviews; still open.)
+- **No export/import of personal vocabulary.** Users cannot back up or transfer learned
+  words, manual words, or spelling preferences to a new device. (Also noted in earlier
+  reviews; still open.)
+- **`WordLearner.eligible` rejects camelCase words.** `iPhone`, `eBay`, `MacBook` can
+  never be learned by typing; only manual My words accepts them. The check
+  `(i > 0 && !Character.isLowerCase(c))` rejects any uppercase letter after the first.
+- **Learned words review shows lowercase keys, not typed case.** A user who always types
+  `Soorsisch` sees `soorsisch` in the review list. The store uses the lowercase key;
+  the display form is not preserved.
+- **`canRemember()` still reads the stale `personal` snapshot for the 512-count cap.**
+  The #68 fix corrects `remember()` but `canRemember()` still uses `personal.learned().get(key)`
+  for the `count < 512` check. On a device this could allow the count to exceed 512 by
+  one before the snapshot refreshes. Low impact; needs a fresh read or a synchronous
+  snapshot update after `saveLearned()`.
+- **`saveLearned()` rewrites the entire learned set on every word completion.** With
+  1000 learned words, each completion re-parses and rewrites the full StringSet to
+  SharedPreferences. Measure on a low-end device before optimizing.
+- **`Vocabulary.protectedSpelling()` is O(n) over all words and preferred values.**
+  Called from `corrections()` and `nonLetterCorrection()` on every word boundary. With
+  large vocabularies, the `Prediction.lower()` calls allocate significantly.
+- **No search/filter in the learned-word review.** 300 words in one dialog with no way
+  to find a specific word. (Also noted in earlier reviews; still open.)
+- **Empty context always returns Ech, Ich, I — preferences not applied.** A spelling
+  preference like `isch → esch` does not affect the empty-context starters. (Also noted
+  in earlier reviews; still open.)
 
 ## Release boundary
 
