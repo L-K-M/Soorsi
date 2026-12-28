@@ -32,6 +32,8 @@ import com.google.android.material.slider.Slider;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
+import ch.lkm.soorsi.Preferences.Size;
+
 public final class MainActivity extends Activity {
     private ThemePicker themes;
     private ChatImport imports;
@@ -82,7 +84,14 @@ public final class MainActivity extends Activity {
         body.addView(setup);
         heading(body, R.string.keyboard_theme, 16, 12);
         themes = new ThemePicker(this, prefs, body);
-        heightControl(body);
+        sizeControl(body, Size.HEIGHT, R.string.keyboard_height, R.id.height_slider,
+                R.id.reset_height, R.string.reset_height);
+        sizeControl(body, Size.LEFT, R.string.left_spacing, R.id.left_spacing_slider,
+                R.id.reset_left_spacing, R.string.reset_left_spacing);
+        sizeControl(body, Size.RIGHT, R.string.right_spacing, R.id.right_spacing_slider,
+                R.id.reset_right_spacing, R.string.reset_right_spacing);
+        sizeControl(body, Size.BOTTOM, R.string.bottom_spacing, R.id.bottom_spacing_slider,
+                R.id.reset_bottom_spacing, R.string.reset_bottom_spacing);
         TextInputEditText sample = field(body, R.string.try_here, 16);
         sample.setId(R.id.sample);
         sample.setMinLines(2);
@@ -159,20 +168,22 @@ public final class MainActivity extends Activity {
         return control;
     }
 
-    private void heightControl(LinearLayout body) {
-        // The percentage sits in the heading so that it wraps between words. A separate label,
-        // the percentage and "Reset" or "Zurücksetzen" on one line broke words at 1.3x on 320 dp.
-        TextView height = heading(body, R.string.keyboard_height, 16, 8);
+    private void sizeControl(LinearLayout body, Size setting, int title, int sliderId,
+                             int resetId, int resetLabel) {
+        // Keep the value in the heading so the label can wrap at large font sizes.
+        TextView heading = heading(body, title, 16, 8);
+        int format = setting == Size.HEIGHT ? R.string.height_percent : R.string.spacing_dp;
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         Slider slider = new Slider(this);
-        slider.setId(R.id.height_slider);
-        slider.setContentDescription(getString(R.string.keyboard_height));
-        slider.setValueFrom(Preferences.MIN_HEIGHT);
-        slider.setValueTo(Preferences.MAX_HEIGHT);
-        slider.setStepSize(5);
+        slider.setId(sliderId);
+        slider.setContentDescription(getString(title));
+        slider.setValueFrom(setting.min);
+        slider.setValueTo(setting.max);
+        slider.setStepSize(setting.step);
+        slider.setTickVisible(setting == Size.HEIGHT);
         slider.setLabelBehavior(LabelFormatter.LABEL_GONE);
-        slider.setLabelFormatter(value -> getString(R.string.height_percent, (int) value));
+        slider.setLabelFormatter(value -> getString(format, (int) value));
         slider.setTrackActiveTintList(ColorStateList.valueOf(getColor(R.color.lake)));
         slider.setTrackInactiveTintList(ColorStateList.valueOf(getColor(R.color.slider_track)));
         LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(0, -2, 1);
@@ -181,29 +192,28 @@ public final class MainActivity extends Activity {
         // An icon keeps its 48 dp where a text button would squeeze the track.
         MaterialButton reset = new MaterialButton(this, null,
                 com.google.android.material.R.attr.materialIconButtonStyle);
-        reset.setId(R.id.reset_height);
+        reset.setId(resetId);
         reset.setIconResource(R.drawable.reset);
-        reset.setContentDescription(getString(R.string.reset_height));
-        reset.setTooltipText(getString(R.string.reset_height));
-        reset.setOnClickListener(v -> slider.setValue(Preferences.DEFAULT_HEIGHT));
+        reset.setContentDescription(getString(resetLabel));
+        reset.setTooltipText(getString(resetLabel));
+        reset.setOnClickListener(v -> slider.setValue(setting.defaultValue));
         row.addView(reset, new LinearLayout.LayoutParams(-2, -2));
         body.addView(row);
 
-        int initial = prefs.heightPercent();
+        int initial = prefs.size(setting);
         slider.setValue(initial);
-        show(height, initial);
-        reset.setEnabled(initial != Preferences.DEFAULT_HEIGHT);
+        showSize(heading, title, getString(format, initial));
+        reset.setEnabled(initial != setting.defaultValue);
         slider.addOnChangeListener((view, value, fromUser) -> {
             int chosen = (int) value;
-            show(height, chosen);
-            reset.setEnabled(chosen != Preferences.DEFAULT_HEIGHT);
-            prefs.setHeightPercent(chosen);
+            showSize(heading, title, getString(format, chosen));
+            reset.setEnabled(chosen != setting.defaultValue);
+            prefs.setSize(setting, chosen);
         });
     }
 
-    private void show(TextView heading, int percent) {
-        String value = getString(R.string.height_percent, percent);
-        SpannableString text = new SpannableString(getString(R.string.keyboard_height) + "  " + value);
+    private void showSize(TextView heading, int title, String value) {
+        SpannableString text = new SpannableString(getString(title) + "  " + value);
         text.setSpan(new ForegroundColorSpan(getColor(R.color.lake)), text.length() - value.length(),
                 text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         heading.setText(text);

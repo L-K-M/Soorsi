@@ -41,9 +41,15 @@ Automatic correction can replace two letters in a word of four or more letters w
 
 Soorsi considers word frequency and the previous one or two words. An automatic change needs a strong match and a clear lead over the next candidate. For example, `trst` could mean `test` or `trat`. A tap on **r** very close to **e**, or the preceding words `das ist ein`, can give `test` enough support to win.
 
-## Keyboard height
+## Keyboard height and spacing
 
-Open Soorsi and tap **Try typing here** to show the keyboard. Drag **Keyboard height** to resize it while you type. The slider saves your choice automatically, from 80% to 130% in 5% steps. **Reset** restores 100%.
+Open Soorsi and tap **Try typing here** to see the keyboard while you adjust it. Each slider saves your choice automatically. The reset arrow beside it restores just that setting.
+
+- **Keyboard height** changes the key height from 80% to 130% in 5% steps. The default is 100%.
+- **Left spacing** and **Right spacing** move the keys and suggestions away from the edges. Each side starts at 2 dp.
+- **Bottom spacing** lifts the keyboard above the bottom edge. It starts at 4 dp.
+
+Each spacing slider runs from 0 to 64 dp in steps of 1 dp. Android uses dp (density-independent pixels) to keep distances similar across displays. In a narrow or short window, Soorsi can temporarily reduce the gaps to keep the keys usable. Your saved spacing returns when there’s room.
 
 The keyboard stays the same height when you switch fields. The number pad and fields without suggestions use the extra space for taller keys. On short screens, Soorsi limits the maximum height to leave room for the text field.
 
@@ -94,4 +100,4 @@ Soorsi ranks completions from all three vocabularies. It checks the preceding on
 
 The keyboard runs on the device and requests no internet permission. It reads up to 96 characters before the cursor for context in supported text fields. It checks the selection and following character before replacing text. Nearby letter choices are kept in memory only for the current word. Tap positions are never saved. Soorsi skips predictions, automatic spacing and corrections in password, number, URL, email address and other restricted fields, including those marked for no suggestions or no personalized learning. It relies on apps to identify those fields.
 
-Learning also skips fields marked for search or filtering. Soorsi saves your theme, keyboard height, typing settings, manual spellings, preference pairs and learned words with counts in private app storage. It stores no messages, timestamps, app names or typing history. Optional import reads only the export you choose. Soorsi saves no sender names or copy of the file.
+Learning also skips fields marked for search or filtering. Soorsi saves your theme, keyboard height and spacing, typing settings, manual spellings, preference pairs and learned words with counts in private app storage. It stores no messages, timestamps, app names or typing history. Optional import reads only the export you choose. Soorsi saves no sender names or copy of the file.

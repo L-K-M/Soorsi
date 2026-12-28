@@ -76,5 +76,12 @@
     <string name="current_theme">Keyboard theme, %1$s</string>
     <string name="keyboard_height">Keyboard height</string>
     <string name="height_percent">%1$d%%</string>
-    <string name="reset_height">Reset</string>
+    <string name="reset_height">Reset keyboard height</string>
+    <string name="left_spacing">Left spacing</string>
+    <string name="right_spacing">Right spacing</string>
+    <string name="bottom_spacing">Bottom spacing</string>
+    <string name="spacing_dp" translatable="false">%1$d\u00a0dp</string>
+    <string name="reset_left_spacing">Reset left spacing</string>
+    <string name="reset_right_spacing">Reset right spacing</string>
+    <string name="reset_bottom_spacing">Reset bottom spacing</string>
 </resources>

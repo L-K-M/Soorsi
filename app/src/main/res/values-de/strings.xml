@@ -73,5 +73,11 @@
     <string name="current_theme">Tastaturdesign, %1$s</string>
     <string name="keyboard_height">Tastaturhöhe</string>
     <string name="height_percent">%1$d%%</string>
-    <string name="reset_height">Zurücksetzen</string>
+    <string name="reset_height">Tastaturhöhe zurücksetzen</string>
+    <string name="left_spacing">Abstand links</string>
+    <string name="right_spacing">Abstand rechts</string>
+    <string name="bottom_spacing">Abstand unten</string>
+    <string name="reset_left_spacing">Linken Abstand zurücksetzen</string>
+    <string name="reset_right_spacing">Rechten Abstand zurücksetzen</string>
+    <string name="reset_bottom_spacing">Unteren Abstand zurücksetzen</string>
 </resources>

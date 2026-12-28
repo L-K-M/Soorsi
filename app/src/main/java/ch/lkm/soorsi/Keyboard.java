@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 
 import ch.lkm.soorsi.KeyArt.Face;
+import ch.lkm.soorsi.Preferences.Size;
 
 final class Keyboard extends LinearLayout {
     interface Listener {
@@ -43,10 +44,12 @@ final class Keyboard extends LinearLayout {
     }
 
     private enum Layer { ABC, SYMBOLS, MORE, NUMBER }
+    private static final int MIN_ROW_DP = 28, MIN_DIGIT_DP = 26, MIN_SUGGESTION_DP = 36;
     private final Listener listener;
     private final Key[] suggestions = new Key[3];
     private final List<Key> letters = new ArrayList<>();
-    private int rowHeight, digitHeight, suggestionHeight;
+    private int rowHeight, digitHeight, suggestionHeight, maxHeight;
+    private int leftSpacing, rightSpacing, bottomSpacing;
     private KeyArt art;
     private final LinearLayout bar;
     private Layer layer;
@@ -69,7 +72,7 @@ final class Keyboard extends LinearLayout {
         setLayoutDirection(LAYOUT_DIRECTION_LTR);
         setBackgroundColor(art.background);
         setWillNotDraw(false);
-        setPadding(dp(2), 0, dp(2), dp(4));
+        applySpacing(prefs);
         bar = row(0);
         applyHeight(prefs.heightPercent());
         styleBar();
@@ -90,18 +93,28 @@ final class Keyboard extends LinearLayout {
         clearSuggestions();
     }
 
+    void applySpacing(Preferences prefs) {
+        leftSpacing = dp(prefs.size(Size.LEFT));
+        rightSpacing = dp(prefs.size(Size.RIGHT));
+        bottomSpacing = dp(prefs.size(Size.BOTTOM));
+        requestLayout();
+        invalidate();
+    }
+
     // Resize the existing rows so changing height preserves shift, layer and predictions.
     void applyHeight(int percent) {
         int h = getResources().getConfiguration().screenHeightDp;
         int letters = h < 400 ? 35 : h < 500 ? 40 : h < 650 ? 48 : 54;
         int digits = h < 400 ? 32 : h < 500 ? 36 : 48;
         int suggestions = h < 500 ? 38 : 50;
-        float scale = Math.max(Preferences.MIN_HEIGHT, Math.min(percent, Preferences.MAX_HEIGHT)) / 100f;
+        float scale = Size.HEIGHT.clamp(percent) / 100f;
         // Keep space for the editor in landscape and short split-screen windows.
-        if (h > 0) scale = Math.min(scale, (h * .70f - 6) / (4 * letters + digits + suggestions));
-        rowHeight = dp(Math.max(28, letters * scale));
-        digitHeight = dp(Math.max(26, digits * scale));
-        suggestionHeight = dp(Math.max(36, suggestions * scale));
+        float limit = h * .70f;
+        maxHeight = h > 0 ? dp(limit) : Integer.MAX_VALUE;
+        if (h > 0) scale = Math.min(scale, (limit - 6) / (4 * letters + digits + suggestions));
+        rowHeight = dp(Math.max(MIN_ROW_DP, letters * scale));
+        digitHeight = dp(Math.max(MIN_DIGIT_DP, digits * scale));
+        suggestionHeight = dp(Math.max(MIN_SUGGESTION_DP, suggestions * scale));
         ((LayoutParams) bar.getLayoutParams()).weight = suggestionHeight;
         for (int i = 1; i < getChildCount(); i++) {
             ((LayoutParams) getChildAt(i).getLayoutParams()).weight =
@@ -115,9 +128,23 @@ final class Keyboard extends LinearLayout {
         // A host can keep the previous IME bounds while switching editors. Request the
         // same height even without suggestions or on the number pad. Weighted rows
         // share the actual space, so a shorter window never pushes Enter off screen.
-        int preferred = suggestionHeight + digitHeight + 4 * rowHeight
-                + getPaddingTop() + getPaddingBottom();
-        int height = resolveSize(preferred, heightSpec);
+        int rows = suggestionHeight + digitHeight + 4 * rowHeight;
+        int height = resolveSize(Math.min(rows + bottomSpacing, maxHeight), heightSpec);
+
+        // Limit the gaps only for this measurement. Keep 24 dp per letter where
+        // possible and preserve the requested left/right balance when folding.
+        int left = leftSpacing, right = rightSpacing;
+        if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
+            int room = Math.max(0, MeasureSpec.getSize(widthSpec) - dp(SwissKeys.TOP.length() * 24));
+            if (left + right > room) {
+                left = Math.round((float) room * left / (left + right));
+                right = room - left;
+            }
+        }
+        // Give up bottom spacing before shrinking below the minimum row heights.
+        int minRows = 4 * dp(MIN_ROW_DP) + dp(MIN_DIGIT_DP) + dp(MIN_SUGGESTION_DP);
+        int bottom = Math.min(bottomSpacing, Math.max(0, height - minRows));
+        setPadding(left, 0, right, bottom);
         super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
     }
 
@@ -146,7 +173,12 @@ final class Keyboard extends LinearLayout {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (bar.getVisibility() == VISIBLE) art.banner(canvas, getWidth(), bar.getHeight(), false);
+        if (bar.getVisibility() == VISIBLE) {
+            canvas.save();
+            canvas.translate(bar.getLeft(), bar.getTop());
+            art.banner(canvas, bar.getWidth(), bar.getHeight(), false);
+            canvas.restore();
+        }
     }
 
     // Email and web addresses swap the comma with the symbol they need most.
@@ -465,7 +497,13 @@ final class Keyboard extends LinearLayout {
         @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             if (value.length() == 1 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
                 int room = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
-                fit(Math.min(max, Math.round(room / .95f)));
+                int upper = Math.min(max, Math.round(room / .95f));
+                // Leave room for descenders above the keycap shadow on compressed rows.
+                int height = MeasureSpec.getSize(heightMeasureSpec);
+                if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && height < dp(36)) {
+                    upper = Math.min(upper, Math.round(height * .6f));
+                }
+                fit(upper);
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
@@ -525,7 +563,8 @@ final class Keyboard extends LinearLayout {
                     bar.getVisibility() == VISIBLE);
             if (icon == null) super.onDraw(canvas);
             else {
-                int x = getWidth()/2, y = getHeight()/2, r = Math.min(dp(12), x - dp(2));
+                int x = getWidth()/2, y = getHeight()/2;
+                int r = Math.max(0, Math.min(dp(12), Math.min(x - dp(2), y - dp(6))));
                 icon.setBounds(x-r, y-r, x+r, y+r);
                 icon.draw(canvas);
             }

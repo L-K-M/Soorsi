@@ -147,6 +147,24 @@ public class LargeFontTest {
         assertGlyphsFit();
     }
 
+    @Test public void wideSpacingKeepsNarrowKeysLegible() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        prefs.setSize(Preferences.Size.LEFT, 64);
+        prefs.setSize(Preferences.Size.RIGHT, 64);
+        open(2.0f);
+        tap(ime.getString(R.string.shift));
+        keyboard.suggest(new String[]{"Eifach", "Schnäggezögli", "Lozärn"});
+        render(320, "spacing-2.0-320");
+        assertEquals(28, keyboard.getPaddingLeft());
+        assertEquals(28, keyboard.getPaddingRight());
+        assertGlyphsFit();
+        assertTrue(fits(key("?123")));
+        assertTrue(fits(key("Soorsi")));
+        render(712, "spacing-2.0-712");
+        assertEquals(64, keyboard.getPaddingLeft());
+        assertEquals(64, keyboard.getPaddingRight());
+    }
+
     @Test public void suggestionsStayReadableAndEllipsizeInTheMiddle() throws Exception {
         open(2.0f);
         keyboard.suggest(new String[]{"Eifach", "Schnäggezögli", "Lozärn"});

@@ -22,6 +22,8 @@ import java.util.NavigableMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import ch.lkm.soorsi.Preferences.Size;
+
 public final class SoorsiService extends InputMethodService implements Keyboard.Listener {
     private final ExecutorService loader = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -44,7 +46,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
             reloadVocabulary();
         }
         if ("theme".equals(key)) board.applyTheme(prefs.theme());
-        if (Preferences.HEIGHT.equals(key)) board.applyHeight(prefs.heightPercent());
+        if (Size.HEIGHT.key.equals(key)) board.applyHeight(prefs.heightPercent());
+        if (Size.LEFT.key.equals(key) || Size.RIGHT.key.equals(key) || Size.BOTTOM.key.equals(key)) {
+            board.applySpacing(prefs);
+        }
         if ("haptic".equals(key)) board.setHapticEnabled(prefs.haptic());
     };
     private Vocabulary personal = Vocabulary.EMPTY;

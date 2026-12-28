@@ -35,13 +35,37 @@ final class Preferences {
         data.unregisterOnSharedPreferenceChangeListener(listener);
     }
 
-    static final String HEIGHT = "height_percent";
-    static final int MIN_HEIGHT = 80, DEFAULT_HEIGHT = 100, MAX_HEIGHT = 130;
+    enum Size {
+        HEIGHT("height_percent", 80, 100, 130, 5),
+        LEFT("left_spacing_dp", 0, 2, 64, 1),
+        RIGHT("right_spacing_dp", 0, 2, 64, 1),
+        BOTTOM("bottom_spacing_dp", 0, 4, 64, 1);
 
-    int heightPercent() { return data.getInt(HEIGHT, DEFAULT_HEIGHT); }
+        final String key;
+        final int min, defaultValue, max, step;
 
-    void setHeightPercent(int percent) {
-        data.edit().putInt(HEIGHT, percent).apply();
+        Size(String key, int min, int defaultValue, int max, int step) {
+            this.key = key;
+            this.min = min;
+            this.defaultValue = defaultValue;
+            this.max = max;
+            this.step = step;
+        }
+
+        int clamp(int value) {
+            int bounded = Math.max(min, Math.min(value, max));
+            return bounded - (bounded - min) % step;
+        }
+    }
+
+    int size(Size setting) {
+        return setting.clamp(data.getInt(setting.key, setting.defaultValue));
+    }
+
+    int heightPercent() { return size(Size.HEIGHT); }
+
+    void setSize(Size setting, int value) {
+        data.edit().putInt(setting.key, setting.clamp(value)).apply();
     }
 
     boolean autoSpace() { return data.getBoolean("auto_space", true); }

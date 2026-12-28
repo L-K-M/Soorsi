@@ -54,6 +54,8 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.util.ReflectionHelpers;
 
+import ch.lkm.soorsi.Preferences.Size;
+
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=31, qualifiers="w360dp-h800dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -2126,6 +2128,132 @@ public class KeyboardTest {
         View bottom = keyboard.getChildAt(keyboard.getChildCount() - 1);
         assertTrue(bottom.getHeight() > 0);
         assertEquals(keyboard.getHeight() - keyboard.getPaddingBottom(), bottom.getBottom());
+    }
+
+    private void assertSpacing(int left, int right, int bottom) {
+        for (int i = 0; i < keyboard.getChildCount(); ++i) {
+            View row = keyboard.getChildAt(i);
+            if (row.getVisibility() == View.GONE) continue;
+            assertEquals(left, row.getLeft());
+            assertEquals(right, keyboard.getWidth() - row.getRight());
+        }
+        assertEquals(bottom, keyboard.getPaddingBottom());
+        assertBottomRowFits();
+    }
+
+    @Test public void spacingSlidersUpdateLiveAndResetIndependently() throws Exception {
+        try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity main = activity.get();
+            Slider left = main.findViewById(R.id.left_spacing_slider);
+            Slider right = main.findViewById(R.id.right_spacing_slider);
+            Slider bottom = main.findViewById(R.id.bottom_spacing_slider);
+            layOut(keyboard, 360);
+            assertSpacing(2, 2, 4);
+            int keyHeight = keyboard.getChildAt(2).getHeight();
+            tap(ime.getString(R.string.shift));
+            shadowOf(Looper.getMainLooper()).idle();
+            keyboard.suggest(new String[]{"Ech", "Soorsi", "Lozärn"});
+            left.setValue(32);
+            right.setValue(8);
+            bottom.setValue(24);
+            shadowOf(Looper.getMainLooper()).idle();
+            render(keyboard, 360, 0, "spacing");
+            render(main.findViewById(android.R.id.content), 360, 800, "spacing-settings");
+            assertSpacing(32, 8, 24);
+            assertEquals(keyHeight, keyboard.getChildAt(2).getHeight());
+            assertTrue(keyboard.uppercase());
+            assertNotNull(find(keyboard, "Lozärn"));
+            // Dispatch through the keyboard, including the new offset of the row.
+            for (String name : new String[]{"Q", "ü", ime.getString(R.string.space)}) {
+                View key = find(keyboard, name);
+                fingers(MotionEvent.ACTION_DOWN, key);
+                fingers(MotionEvent.ACTION_UP, key);
+            }
+            assertEquals("Qü ", editor.getText().toString());
+
+            tap("?123");
+            main.findViewById(R.id.reset_right_spacing).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            layOut(keyboard, 360);
+            assertSpacing(32, 2, 24);
+            assertNotNull(find(keyboard, "ABC"));
+            assertFalse(main.findViewById(R.id.reset_right_spacing).isEnabled());
+            assertTrue(main.findViewById(R.id.reset_left_spacing).isEnabled());
+
+            keyboard = (Keyboard) ime.onCreateInputView();
+            info.inputType = InputType.TYPE_CLASS_NUMBER;
+            ime.onStartInputView(info, false);
+            layOut(keyboard, 360);
+            assertSpacing(32, 2, 24);
+            main.findViewById(R.id.reset_bottom_spacing).performClick();
+            main.findViewById(R.id.reset_left_spacing).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            layOut(keyboard, 360);
+            assertSpacing(2, 2, 4);
+        }
+    }
+
+    @Test public void limitedWindowsReduceSpacingOnlyUntilThereIsRoomAgain() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        prefs.setSize(Size.LEFT, 48);
+        prefs.setSize(Size.RIGHT, 16);
+        prefs.setSize(Size.BOTTOM, 64);
+        shadowOf(Looper.getMainLooper()).idle();
+        keyboard.applyTheme(KeyTheme.SKULL);
+        keyboard.suggest(new String[]{"Ech", "Soorsi", "Lozärn"});
+        render(keyboard, 320, 190, "spacing-limited");
+        assertSpacing(42, 14, 16);
+        assertTrue(find(keyboard, "q").getWidth() >= 24);
+        assertTrue(find(keyboard, ime.getString(R.string.space)).getHeight() >= 28);
+        layOut(keyboard, 712);
+        assertSpacing(48, 16, 64);
+        assertEquals(314 + 64, keyboard.getHeight());
+    }
+
+    @Test @Config(qualifiers="w712dp-h739dp-460dpi")
+    public void webFieldWithSpacingKeepsBottomKeysReachableInShortWindow() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        prefs.setSize(Size.HEIGHT, 80);
+        prefs.setSize(Size.LEFT, 32);
+        prefs.setSize(Size.RIGHT, 8);
+        prefs.setSize(Size.BOTTOM, 64);
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        ime.onStartInputView(info, false);
+        shadowOf(Looper.getMainLooper()).idle();
+        render(keyboard, 2048, 618, "spacing-short-window");
+        assertBottomRowFits();
+        assertTrue(keyboard.getPaddingBottom() < 184);
+        TextView g = (TextView) letter("g");
+        float compactTextSize = g.getTextSize();
+        for (int action : new int[]{R.string.space, R.string.enter}) {
+            View key = find(keyboard, ime.getString(action));
+            fingers(MotionEvent.ACTION_DOWN, key);
+            fingers(MotionEvent.ACTION_UP, key);
+        }
+        assertEquals(" \n", editor.getText().toString());
+        layOut(keyboard, 2048);
+        assertSpacing(92, 23, 184);
+        assertEquals(721 + 184, keyboard.getHeight());
+        assertTrue(g.getTextSize() > compactTextSize);
+    }
+
+    @Test @Config(qualifiers="w720dp-h360dp-land-xhdpi")
+    public void spacingScalesWithDensityAndLeavesRoomForTheEditor() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        prefs.setSize(Size.LEFT, 0);
+        prefs.setSize(Size.RIGHT, 32);
+        prefs.setSize(Size.BOTTOM, 64);
+        prefs.setSize(Size.HEIGHT, 130);
+        shadowOf(Looper.getMainLooper()).idle();
+        render(keyboard, 1440, 0, "spacing-land");
+        assertSpacing(0, 64, 128);
+        assertEquals(504, keyboard.getHeight());
+        prefs.setSize(Size.BOTTOM, 0);
+        shadowOf(Looper.getMainLooper()).idle();
+        layOut(keyboard, 1440);
+        assertSpacing(0, 64, 0);
     }
 
     @Test @Config(qualifiers="w720dp-h360dp-land-xhdpi")

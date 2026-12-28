@@ -67,8 +67,9 @@ public class SettingsAccessibilityTest {
     @Test public void sectionTitlesAreHeadingsAndHelpersAreNot() {
         try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
             View content = activity.get().findViewById(android.R.id.content);
-            for (int id : new int[]{R.string.keyboard_theme, R.string.keyboard_height, R.string.typing,
-                    R.string.vocabulary, R.string.chat_title}) {
+            for (int id : new int[]{R.string.keyboard_theme, R.string.keyboard_height, R.string.left_spacing,
+                    R.string.right_spacing, R.string.bottom_spacing, R.string.typing, R.string.vocabulary,
+                    R.string.chat_title}) {
                 String title = activity.get().getString(id);
                 View heading = text(content, title);
                 assertNotNull(title, heading);
@@ -125,7 +126,7 @@ public class SettingsAccessibilityTest {
             assertEquals(spoken(main, R.string.keyboard_height, 100), thumb.getContentDescription().toString());
             assertEquals(100f, thumb.getRangeInfo().getCurrent(), 0f);
             View reset = main.findViewById(R.id.reset_height);
-            assertEquals("Reset", reset.getContentDescription().toString());
+            assertEquals("Reset keyboard height", reset.getContentDescription().toString());
             assertFalse(reset.isEnabled());
             slider.setValue(80);
             shadowOf(Looper.getMainLooper()).idle();
@@ -147,7 +148,22 @@ public class SettingsAccessibilityTest {
         try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity main = activity.get();
             View content = main.findViewById(android.R.id.content);
+            main.<Slider>findViewById(R.id.left_spacing_slider).setValue(18);
+            main.<Slider>findViewById(R.id.right_spacing_slider).setValue(0);
+            main.<Slider>findViewById(R.id.bottom_spacing_slider).setValue(64);
             render(content, 320, "settings-2.0-de-320");
+            for (String label : new String[]{"Abstand links", "Abstand rechts", "Abstand unten"}) {
+                assertBreaksOnlyBetweenWords((TextView) text(content, label));
+            }
+            Slider bottom = main.findViewById(R.id.bottom_spacing_slider);
+            assertTrue(bottom.getWidth() >= 120);
+            assertTrue(bottom.getHeight() >= 48);
+            String thumb = bottom.getAccessibilityNodeProvider().createAccessibilityNodeInfo(0)
+                    .getContentDescription().toString();
+            assertTrue(thumb, thumb.startsWith("Abstand unten,"));
+            assertTrue(thumb, thumb.endsWith("64\u00a0dp"));
+            assertEquals("Unteren Abstand zurücksetzen",
+                    main.findViewById(R.id.reset_bottom_spacing).getContentDescription().toString());
             assertBreaksOnlyBetweenWords((TextView) find(content, main.getString(R.string.enable_hint)));
             assertTrue("Leave room to enter a word", main.findViewById(R.id.spelling).getWidth() >= 200);
             TextView heading = (TextView) text(content, main.getString(R.string.keyboard_height));
