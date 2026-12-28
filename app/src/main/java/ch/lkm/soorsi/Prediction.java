@@ -20,8 +20,9 @@ final class Prediction {
 
     private static final class Seed {
         final String spelling;
+        final String folded;
         int count, languages;
-        Seed(String word) { spelling = word; }
+        Seed(String word) { spelling = word; folded = fold(word); }
     }
 
     Prediction(InputStream index, InputStream de, InputStream en, InputStream lu) throws IOException {
@@ -43,10 +44,10 @@ final class Prediction {
                     seed.languages |= language;
                     seed.count++;
                     if (!prev.isEmpty()) {
-                        following.computeIfAbsent(prev, k -> new LinkedHashMap<>()).merge(word, 1, Integer::sum);
+                        following.computeIfAbsent(fold(prev), k -> new LinkedHashMap<>()).merge(word, 1, Integer::sum);
                     }
                     if (!older.isEmpty()) {
-                        following.computeIfAbsent(older + " " + prev, k -> new LinkedHashMap<>())
+                        following.computeIfAbsent(fold(older + " " + prev), k -> new LinkedHashMap<>())
                                 .merge(word, 1, Integer::sum);
                     }
                     older = prev;
@@ -58,6 +59,13 @@ final class Prediction {
 
     static String lower(String s) {
         return s.replace('’', '\'').toLowerCase(Locale.ROOT);
+    }
+
+    // Canonical umlaut-insensitive key: ä/ö/ü fold to a/o/u and the digraph spellings
+    // ae/oe/ue collapse too, so Lozarn, gruezi and spoeter match Lozärn, grüezi and spöter.
+    static String fold(String s) {
+        return lower(s).replace("ä", "a").replace("ö", "o").replace("ü", "u")
+                .replace("ae", "a").replace("oe", "o").replace("ue", "u");
     }
 
     record Context(String older, String previous, String prefix, boolean split) {
@@ -187,8 +195,8 @@ final class Prediction {
         if (prefix.length() > 40) return top.result;
         int last = language(text.previous);
         int prior = language(text.older);
-        Map<String, Integer> pairs = following.getOrDefault(text.previous, Collections.emptyMap());
-        Map<String, Integer> triples = following.getOrDefault(text.older + " " + text.previous, Collections.emptyMap());
+        Map<String, Integer> pairs = followers(text.previous);
+        Map<String, Integer> triples = followers(text.older + " " + text.previous);
 
         if (prefix.isEmpty() && text.previous.isEmpty()) {
             return STARTERS.clone();
@@ -232,10 +240,12 @@ final class Prediction {
                         : index >= 0 ? dictionary.word(index) : key;
                 top.offer(display, 198 + personal.weight(key) + (key.equals(prefix) ? 50 : 0));
             }
+            String foldedPrefix = fold(prefix);
             for (Map.Entry<String, Seed> entry : seeds.entrySet()) {
                 String key = entry.getKey();
                 Seed s = entry.getValue();
-                if (!key.startsWith(prefix)) {
+                boolean exact = key.startsWith(prefix);
+                if (!exact && !s.folded.startsWith(foldedPrefix)) {
                     if (nearby != null) {
                         int score = 140 + Math.min(24, s.count * 2) + ((last & s.languages) != 0 ? 28 : 0);
                         offerNearby(nearby, alternatives, key, s.spelling, score);
@@ -250,9 +260,14 @@ final class Prediction {
                     score = Math.max(score, dialect ? 264 : 218);
                 }
                 if (key.equals(prefix)) score += 55;
+                // An umlaut-less spelling matches folded, but ranks below the exact one.
+                if (!exact) score -= 12;
                 top.offer(s.spelling, score);
             }
             addDictionary(top, prefix, last, 0);
+            // Umlaut-less typing of a dictionary word (schön, grüssen): probe umlaut variants
+            // only while the exact prefix has no strong match, so the scan stays bounded.
+            if (prefix.length() >= 3 && top.points[0] < 130) addUmlautVariants(top, prefix, last);
             // Keep a strong literal completion first while the user is still typing.
             int ceiling = top.points[0] >= 110 ? top.points[0] - 1 : Integer.MAX_VALUE;
             if (nearby != null) {
@@ -299,19 +314,21 @@ final class Prediction {
         }
         // Probe dictionary keys rather than scanning the whole dictionary.
         String alphabet = SwissKeys.TOP + SwissKeys.HOME + SwissKeys.BOTTOM;
+        Map<String, Integer> pairs = followers(text.previous);
+        Map<String, Integer> triples = followers(text.older + " " + text.previous);
         for (int i = 0; i <= key.length(); i++) {
             String left = key.substring(0, i), right = key.substring(i);
             String rest = right.isEmpty() ? "" : right.substring(1);
-            if (!right.isEmpty() && key.length() > 2) candidate(choices, text, left + rest, -24);
+            if (!right.isEmpty() && key.length() > 2) candidate(choices, left + rest, -24, pairs, triples);
             if (right.length() >= 2 && right.charAt(0) != right.charAt(1)) {
-                candidate(choices, text, left + right.charAt(1) + right.charAt(0) + right.substring(2), 20);
+                candidate(choices, left + right.charAt(1) + right.charAt(0) + right.substring(2), 20, pairs, triples);
             }
             for (int j = 0; j < alphabet.length(); j++) {
                 char c = alphabet.charAt(j);
-                candidate(choices, text, left + c + right, -12);
+                candidate(choices, left + c + right, -12, pairs, triples);
                 if (right.isEmpty() || right.charAt(0) == c) continue;
                 int bonus = SwissKeys.adjacent(right.charAt(0), c) ? 12 : -18;
-                candidate(choices, text, left + c + rest, bonus);
+                candidate(choices, left + c + rest, bonus, pairs, triples);
             }
         }
         if (choices.points[2] == 0 && key.length() >= 5) {
@@ -406,6 +423,25 @@ final class Prediction {
         }
     }
 
+    private void addUmlautVariants(Top top, String prefix, int last) {
+        char[] letters = prefix.toCharArray();
+        int probes = 0;
+        for (int i = 0; i < letters.length && probes < 16; i++) {
+            char c = letters[i];
+            if (c != 'a' && c != 'o' && c != 'u') continue;
+            char umlaut = c == 'a' ? 'ä' : c == 'o' ? 'ö' : 'ü';
+            if (i + 1 < letters.length && letters[i + 1] == 'e') {
+                // ae/oe/ue can stand for one umlaut: "spoeter" -> "spöter".
+                addDictionary(top, prefix.substring(0, i) + umlaut + prefix.substring(i + 2), last, 12);
+            } else {
+                letters[i] = umlaut;
+                addDictionary(top, new String(letters), last, 10);
+                letters[i] = c;
+            }
+            probes++;
+        }
+    }
+
     private void addDictionary(Top top, String prefix, int last, int cost) {
         int exact = dictionary.find(prefix);
         int i = exact < 0 ? -exact - 1 : exact;
@@ -446,8 +482,10 @@ final class Prediction {
                     || hit == '\'' && CONTRACTIONS.contains(b)) return null;
         }
         Top edits = new Top();
+        Map<String, Integer> pairs = followers(context.previous());
+        Map<String, Integer> triples = followers(context.older() + " " + context.previous());
         for (SwissKeys.Neighbour neighbour : neighbours) {
-            candidate(edits, context, a + neighbour.letter() + b, -neighbour.penalty());
+            candidate(edits, a + neighbour.letter() + b, -neighbour.penalty(), pairs, triples);
         }
         if (!confident(edits, typed.length())) return null;
         String best = edits.result[0];
@@ -493,27 +531,29 @@ final class Prediction {
         for (char c : letters) if (SwissKeys.neighbours(c) == null) return null;
 
         Top edits = new Top();
-        addTapEdits(edits, text, key, alternatives);
+        Map<String, Integer> pairs = followers(text.previous);
+        Map<String, Integer> triples = followers(text.older + " " + text.previous);
+        addTapEdits(edits, key, text.split, alternatives, pairs, triples);
         for (int i = 0; i < length; i++) {
             char original = letters[i];
             int penalty = spellingPenalty(key, i);
             for (var neighbour : SwissKeys.neighbours(original)) {
                 if (text.split && !SwissKeys.sameHalf(original, neighbour.letter())) continue;
                 letters[i] = neighbour.letter();
-                candidate(edits, text, new String(letters), -neighbour.penalty() - penalty);
+                candidate(edits, new String(letters), -neighbour.penalty() - penalty, pairs, triples);
             }
             letters[i] = original;
             if (i > 0 && original != letters[i - 1]) {
                 letters[i] = letters[i - 1];
                 letters[i - 1] = original;
-                candidate(edits, text, new String(letters), 16);
+                candidate(edits, new String(letters), 16, pairs, triples);
                 letters[i - 1] = letters[i];
                 letters[i] = original;
             }
             if (length >= 5 && i > 0 && letters[i - 1] == original) {
                 // A double letter is often a deliberate dialect spelling. Triples are stronger evidence.
                 boolean triple = i >= 2 && letters[i - 2] == original;
-                candidate(edits, text, key.substring(0, i) + key.substring(i + 1), triple ? -8 : -70);
+                candidate(edits, key.substring(0, i) + key.substring(i + 1), triple ? -8 : -70, pairs, triples);
             }
         }
         return edits;
@@ -527,7 +567,8 @@ final class Prediction {
         return (repeated ? 18 : 0) + ("äöü".indexOf(c) >= 0 ? 48 : 0);
     }
 
-    private void addTapEdits(Top edits, Context text, String key, Map<String, Integer> alternatives) {
+    private void addTapEdits(Top edits, String key, boolean split, Map<String, Integer> alternatives,
+                             Map<String, Integer> pairs, Map<String, Integer> triples) {
         // A tap costs 10 at a shared edge and nearly 50 at the edge of our search radius.
         // Two substitutions in four letters need two close hits. Each extra matching
         // letter allows ten more points of distance, capped at eight letters.
@@ -539,7 +580,7 @@ final class Prediction {
             for (int i = 0; i < key.length(); i++) {
                 if (key.charAt(i) == word.charAt(i)) continue;
                 if (++changes > 2 || !SwissKeys.adjacent(key.charAt(i), word.charAt(i))
-                        || text.split && !SwissKeys.sameHalf(key.charAt(i), word.charAt(i))) continue options;
+                        || split && !SwissKeys.sameHalf(key.charAt(i), word.charAt(i))) continue options;
                 penalty += spellingPenalty(key, i);
             }
             int distance = option.getValue();
@@ -550,15 +591,22 @@ final class Prediction {
             }
             // Compare competing spellings by average tap distance, so a candidate
             // explaining just one close hit doesn't automatically beat one explaining both.
-            candidate(edits, text, word, -penalty, 50 - distance / changes);
+            candidate(edits, word, -penalty, 50 - distance / changes, pairs, triples);
         }
     }
 
-    private void candidate(Top edits, Context text, String key, int proximity) {
-        candidate(edits, text, key, proximity, 0);
+    // Phrase followers are keyed folded, so an umlaut-less context word still finds them.
+    private Map<String, Integer> followers(String context) {
+        return following.getOrDefault(fold(context), Collections.emptyMap());
     }
 
-    private void candidate(Top edits, Context text, String key, int proximity, int tieBreak) {
+    private void candidate(Top edits, String key, int proximity,
+                           Map<String, Integer> pairs, Map<String, Integer> triples) {
+        candidate(edits, key, proximity, 0, pairs, triples);
+    }
+
+    private void candidate(Top edits, String key, int proximity, int tieBreak,
+                           Map<String, Integer> pairs, Map<String, Integer> triples) {
         Seed seed = seeds.get(key);
         int index = dictionary.find(key);
         if (index < 0 && seed == null) return;
@@ -568,17 +616,13 @@ final class Prediction {
         int score = Math.min(155, Math.max(de, en));
         if (seed != null) score = Math.max(score, 100 + Math.min(35, seed.count * 6));
         if (de > 0 && en > 0) score += 5;
-        if (follows(text.older + " " + text.previous, key)) score += 40;
-        else if (follows(text.previous, key)) score += 20;
+        if (follower(triples, key) != null) score += 40;
+        else if (follower(pairs, key) != null) score += 20;
         score += proximity;
         // Let tap position break ties between plausible words. Fade the bonus to
         // zero at the confidence threshold so a weak match can't win on touch alone.
         if (tieBreak > 0) score += Math.min(tieBreak, 2 * Math.max(0, score - minimum(key.length())));
         edits.offer(key, score);
-    }
-
-    private boolean follows(String context, String key) {
-        return follower(following.get(context), key) != null;
     }
 
     private static String follower(Map<String, Integer> options, String key) {
