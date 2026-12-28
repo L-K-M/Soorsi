@@ -305,6 +305,32 @@ public class PredictionTest {
         assertTrue(engine.knows("lozärn"));
     }
 
+    @Test public void oneMissingOrExtraLetterCorrectsOnlyWhenConfident() {
+        assertEquals("Rechnung", fix("Rechung"));
+        assertEquals("rechnung", fix("rechung"));
+        assertEquals("Rechnung", fix("Rechnug"));
+        assertEquals("installiert", fix("instaliert"));
+        assertEquals("funktioniert", fix("funcktioniert"));
+        assertEquals("Funktioniert", fix("Funtioniert"));
+        assertEquals("update", fix("updte"));
+        assertEquals("update", fix("the updte"));
+        assertEquals("chunsch", fix("chunsh"));
+        // Existing slip corrections are unchanged.
+        assertEquals("help", fix("helo"));
+        assertEquals("hello", fix("helllo"));
+        assertEquals("The", fix("Teh"));
+        assertEquals("update", fix("updaet"));
+        assertEquals("world", fix("wprld"));
+        // Emphasis and dialect spellings stay alone: one edit away, but below the floor.
+        for (String token : List.of("mercii", "soorsii", "Soorsii", "zobee", "hoii", "güet", "wvag",
+                "verspoetig", "mercy", "margrit")) {
+            assertNull(token, fix(token));
+        }
+        // A saved spelling is protected from the deep probes as well.
+        assertNull(fix("Rechung", new Vocabulary(Set.of(), Map.of(), Map.of("rechung", 4))));
+        assertNull(fix("Rechung", new Vocabulary(Set.of("Rechung"), Map.of(), Map.of())));
+    }
+
     @Test public void preferencesAndImports() {
         var profile = new Vocabulary(Set.of(), Map.of("isch", "esch"), Map.of("soorsisch", 40, "soorsislang", 4, "teh", 4));
         assertEquals("esch", engine.suggest(Prediction.Context.parse("isch"), false, profile)[0]);
