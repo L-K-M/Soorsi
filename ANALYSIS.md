@@ -883,7 +883,9 @@ Remaining ideas from this review, after removing duplicates already covered abov
 - **Missing/extra single-letter corrections.** The current model handles neighbour slips,
   transpositions and one half of a repeated pair. Add only high-confidence one-letter insertion or
   deletion corrections (`helo`/`helllo` → `hello`) with strong frequency/context thresholds so
-  dialect spellings are not flattened.
+  dialect spellings are not flattened. Settled by
+  [#80](https://github.com/L-K-M/Soorsi/pull/80): gated insertion/deletion probes at word end,
+  doubled letters excluded; see the Mistral-large-4 section below.
 - **Hyphenated vocabulary.** The pinned English source contains forms such as `full-time`,
   `e-mail` and `t-shirts`, and mixed-language chats use them, but the word-boundary model is
   letters/apostrophes only. Decide whether hyphens join words, split them into independent parts,
@@ -1280,6 +1282,59 @@ Remaining findings from this review, not yet implemented:
 - **Empty context always returns Ech, Ich, I — preferences not applied.** A spelling
   preference like `isch → esch` does not affect the empty-context starters. (Also noted
   in earlier reviews; still open.)
+
+## Mistral-large-4 review: Sursee vocabulary, mixed-language ranking, dialect variants
+
+Focus: `soorsi.txt` coverage, mixed-language predictions, dialect variant spellings and word
+ranking, probed with realistic synthetic examples through the pure-Java engine (javac 21
+against the checked-in assets; harness not committed). Baseline: `745c895`, 226 tests green.
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#74](https://github.com/L-K-M/Soorsi/pull/74): umlaut-less spellings now complete to umlaut
+  words. `Lozarn`, `gruezi`, `nuele`, `spoeter`, `oppis` produced no suggestion for `Lozärn`,
+  `grüezi`, `nüele`, `spöter`, `öppis`, and phrase context broke the same way (`gruezi ` did not
+  offer `mitenand`) because the phrase map was keyed by the raw spelling. A canonical `fold()`
+  (ä/ö/ü → a/o/u, ae/oe/ue collapsing too) now drives suggestions only: cached folded seed keys,
+  folded phrase-map keys and lookups, and bounded dictionary probing with umlaut variants of the
+  prefix while exact results are weak. Exact spellings still rank first; `knows()` and
+  corrections stay exact, so `Lozarn` is never auto-corrected or treated as known. Test:
+  `PredictionTest.umlautLessSpellingsCompleteToUmlautWords`.
+- [#80](https://github.com/L-K-M/Soorsi/pull/80): one missing or extra letter now auto-corrects
+  at word end when the neighbour-slip search is not confident (`Rechung` → `Rechnung`,
+  `instaliert` → `installiert`, `updte` → `update`, `funcktioniert` → `funktioniert`,
+  `chunsh` → `chunsch`). Doubled letters are excluded from the deletion probe so deliberate
+  spellings like `chunnsch` stay (pinned by the existing `keepSpellings` test); `mercii`,
+  `soorsii`, `zobee`, `güet` stay below the confidence floor. This settles the
+  "Missing/extra single-letter corrections" item in the Swe-2-1 section above. Test:
+  `PredictionTest.oneMissingOrExtraLetterCorrectsOnlyWhenConfident`.
+
+Verified working, no change needed: mid-message code switches (`chunsch hüt zobe au mit, do you `
+→ English; `ech ha s Update installiert, can you ` → `send`; `merci, I have a ` → English;
+`Can you send me the Rech` → `Rechnung`; `I am in So` and `see you in So` → `Soorsi`; `z So` /
+`uf ` / `vo ` / `de Zug vo ` → `Soorsi`, `Lozärn`), language-of-sentence next words
+(`ich habe das ` → `ist`, not `goht`), variant offers after German (`das isc` → `isch`,
+`das es` → `esch`), key-adjacency umlaut corrections (`oppis` → `öppis`, `spoter` → `spöter`,
+`gommer` → `gömmer`), and replacements (`r|Lozarn` already offered `Lozärn` via alphabet
+probing, `r|gruezi` offered `grüezi`).
+
+Measured (JVM, warm, synthetic keystrokes): `suggest()` 8–64 µs per keystroke, shallow
+`correction()` 4–9 µs; the #80 deep pass adds roughly 20–50 µs once per word end only, so the
+per-keystroke path is unchanged. #74 keeps the per-keystroke path allocation-neutral (folded
+seed keys are computed once at load).
+
+Remaining, still open:
+
+- **Dialect numerals and particles are missing** and need a cited source per DIALECT.md before
+  they enter `soorsi.txt`: `zwöi`, `drü`, `füüf`, `föif`, `nüün`, `sächs`, `ölf` are unknown
+  (`föif` even suggests the wrong `Fiirabig`) and `ufe` is unknown; `zäh` is known. (Extends the
+  dialect-numerals note in the Mistral 5 Nano section above.)
+- **Ranking open questions**, unchanged and also listed above: the confirmed-spelling floor of
+  218 applies for any prefix of two or more letters even in clear English (`The ec` →
+  `ech, economic, EC`); `ich weiss ` still gives `es, ned, no`; after `hüt ` the confirmed
+  boost lets the count-1 `ned` outrank the count-3 `am` (`esch, ned, zobe`).
+- `Lozern` (mixed e/u spelling) matches neither `Lozärn` nor `Luzern` under the fold; treated as
+  a deliberate spelling and left alone.
 
 ## Release boundary
 
