@@ -1119,6 +1119,50 @@ public class KeyboardTest {
         assertEquals("Flürrixhüüsli", firstSuggestion());
     }
 
+    // A suggestion tap that shortens the word leaves the expected context shorter than
+    // the editor's 96-unit window. The automatic space it added must still be recognized.
+    @Test public void aShorterSuggestionKeepsJoiningPunctuationAndSpaces() {
+        new Preferences(ime).prefer("issima", "esch");
+        StringBuilder longText = new StringBuilder();
+        while (longText.length() < 120) longText.append("text ");
+        editor.setText(longText.toString());
+        moveTo(editor.getText().length());
+        for (char c : "issima".toCharArray()) {
+            ime.type(String.valueOf(c));
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        View esch = find(keyboard, "esch");
+        assertNotNull("preference suggestion missing", esch);
+        esch.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(editor.getText().toString().endsWith("esch "));
+        ime.type(".");
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(editor.getText().toString().endsWith("esch. "));
+        ime.type("!");
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(editor.getText().toString().endsWith("esch.! "));
+    }
+
+    @Test public void aSpaceTapAfterAShorterSuggestionDoesNotDoubleTheSpace() {
+        new Preferences(ime).prefer("issima", "esch");
+        StringBuilder longText = new StringBuilder();
+        while (longText.length() < 120) longText.append("text ");
+        editor.setText(longText.toString());
+        moveTo(editor.getText().length());
+        for (char c : "issima".toCharArray()) {
+            ime.type(String.valueOf(c));
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        find(keyboard, "esch").performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        ime.type(" ");
+        shadowOf(Looper.getMainLooper()).idle();
+        String text = editor.getText().toString();
+        assertTrue(text, text.endsWith("esch "));
+        assertFalse(text, text.endsWith("esch  "));
+    }
+
     @Test public void replacementChecksBothSidesAndSelectionAgainOnTap() {
         editor.setText("A vool here");
         moveTo(4);
