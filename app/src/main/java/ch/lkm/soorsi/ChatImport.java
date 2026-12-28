@@ -156,8 +156,9 @@ final class ChatImport {
         ArrayAdapter<String> words = new ArrayAdapter<>(activity, R.layout.import_word, labels) {
             @Override public View getView(int position, View reused, ViewGroup parent) {
                 View row = super.getView(position, reused, parent);
+                int count = editing ? 0 : available.get(keys[position]);
                 row.setContentDescription(editing ? keys[position]
-                        : activity.getString(R.string.word_count, keys[position], available.get(keys[position])));
+                        : activity.getResources().getQuantityString(R.plurals.word_count, count, keys[position], count));
                 return row;
             }
         };

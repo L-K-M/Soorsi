@@ -56,7 +56,10 @@
     <string name="no_picker">No file picker is available on this device.</string>
     <string name="no_words">No word was found in three separate messages from this sender.</string>
     <string name="review_title">Choose words to learn</string>
-    <string name="word_count">%1$s, %2$d messages</string>
+    <plurals name="word_count">
+        <item quantity="one">%1$s, %2$d message</item>
+        <item quantity="other">%1$s, %2$d messages</item>
+    </plurals>
     <string name="review_help">Each count shows how many of your messages used that word. Only checked words and their counts are saved.</string>
     <string name="learn_count">Learn (%1$d)</string>
     <string name="keyboard_theme">Keyboard theme</string>
