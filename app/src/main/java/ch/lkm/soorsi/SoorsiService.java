@@ -465,12 +465,23 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         return swap(ic, expected, original, replacement) ? replacement : null;
     }
 
+    // Both ends of an edit are verified against the editor before anything is
+    // replaced. The expected context never runs longer than the 96-unit window,
+    // but a replacement that shortened the text leaves it shorter: what was cut
+    // from its start is text that was already there, so compare by suffix then.
+    private static boolean sameContext(InputConnection ic, String expected) {
+        String window = before(ic);
+        return window != null && window.length() >= expected.length()
+                && (window.length() == expected.length() ? expected.equals(window)
+                : window.endsWith(expected));
+    }
+
     private static boolean swap(InputConnection ic, String expected, String original, String replacement) {
         return swap(ic, expected, original, "", replacement);
     }
 
     private static boolean swap(InputConnection ic, String expected, String original, String right, String replacement) {
-        if (!expected.endsWith(original) || !expected.equals(before(ic))) return false;
+        if (!expected.endsWith(original) || !sameContext(ic, expected)) return false;
         ic.beginBatchEdit();
         try {
             boolean delete = !original.isEmpty() || !right.isEmpty();
@@ -506,7 +517,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
             return joinDomain(ic, pending, text);
         }
         String expected = pending.before();
-        if (text.equals(" ")) return safeFollowing(ic) != null && expected.equals(before(ic));
+        if (text.equals(" ")) return safeFollowing(ic) != null && sameContext(ic, expected);
         if (text.length() != 1) return false;
         boolean number = pending.joinsNumber(text);
         if (!number && !AutoSpace.punctuation(text) && !")]}»”\"".contains(text)) return false;
