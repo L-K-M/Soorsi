@@ -14,15 +14,27 @@ Soorsi is an offline Android keyboard for typing Swiss German, Swiss Standard Ge
 
 Type `Ech ha grad s Up` in **Try typing here** and tap **Update**. Soorsi ranks suggestions using your taps, the previous one or two words, word frequency and your saved spellings. After a space, it suggests the next word.
 
-Tap inside an earlier word to see replacements. On wide screens the [keyboard splits for thumb typing](docs/guide.md#keyboard-height-and-spacing), with a spacebar on each side. Tap the faint keys with the other thumb or drag in the middle to move the cursor. Hold first to select text.
+You can leave out umlauts. Type `gruezi` and tap **grüezi**. To change an earlier word, tap inside it and pick a replacement.
+
+## Typing with two thumbs
+
+On a wide screen, such as an unfolded phone or a tablet, the keys split into two halves so your thumbs can reach them. The spacebar runs across both.
+
+![Split keyboard with faint copies of the opposite keys, a cursor trackpad in the middle and one wide spacebar](docs/split.png)
+
+- **Reach across.** Each half continues with a few faint keys from the other side. Type **G** with your right thumb or **H** with your left.
+- **Move the cursor.** Drag in the gap. In text with several lines, you can also drag up and down.
+- **Select text.** Hold in the gap until the cursor icon changes, then drag. Drag back to select less.
+
+Fold the phone and the keys come back together. You can also adjust the keyboard’s height and the space on its left, right and bottom edges. See [the split keyboard](docs/guide.md#split-keyboard) in the typing guide for details.
 
 ## How autocorrection works
 
 If you type `wvag` with **v** close to **h** and **g** close to **t**, Soorsi can suggest **what**. Press Space or type punctuation and it makes the correction if **what** is the clear winner.
 
-Only neighbouring keys can substitute for each other. In words of four letters or more, Soorsi can correct two near misses. Shorter words need closer taps. It also checks for swapped letters and repeated taps, and leaves known words alone.
+Only neighbouring keys can substitute for each other. In words of four letters or more, Soorsi can correct two near misses. Shorter words need closer taps. It also checks for swapped letters, repeated taps and a single missing or extra letter, and leaves known words alone.
 
-Press **Backspace** immediately to undo. Turn off **Fix common typos** to keep suggestions without automatic changes.
+Press **Backspace** immediately to undo. This also works when you tapped a suggestion that replaced your spelling. Turn off **Fix common typos** to keep suggestions without automatic changes.
 
 ## Your vocabulary
 

@@ -12,12 +12,14 @@ Run the commands below from the repository root. Use JDK 17 or 21, Android SDK 3
 
 The APK is in `app/build/outputs/apk/debug/`. Robolectric tests exercise the input service and generate layout previews in `app/build/previews/`. When testing a new Android version or device, also check typing in a system text editor, a messaging app and a browser. Check selections, the enter key, switching keyboards, and rotating or unfolding the device.
 
-The README screenshots come from the app’s sample field and the real keyboard
-rendered together by Robolectric. To refresh them, run the tests above, check
+The completion and autocorrection screenshots come from the app’s sample field and
+the real keyboard rendered together by Robolectric. The split keyboard is one of
+the theme previews. To refresh them, run the tests above, check
 the suggestions and copy the previews into place.
 
 ```sh
 cp app/build/previews/{completion,autocorrection}.png docs/
+cp app/build/previews/pad-MEMPHIS.png docs/split.png
 ```
 
 ## Latency

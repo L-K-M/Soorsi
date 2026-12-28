@@ -53,6 +53,10 @@ final class Keyboard extends LinearLayout {
     private static final int CURSOR_STEP_DP = 14;
     static final int SPLIT_WIDTH_DP = 600;
     private static final int HALF_WIDTH_DP = 264;
+    // Both the text layers and the number pad split four rows. On the text layers the
+    // spacebar crosses the gap in a fifth row underneath.
+    private static final int SPLIT_ROWS = 4;
+    private static final float SPACE_WEIGHT = 4.4f, SPACE_RIGHT_WEIGHT = 3.4f;
     private static final int MIN_ROW_DP = 28, MIN_DIGIT_DP = 26, MIN_SUGGESTION_DP = 36;
     private final Listener listener;
     private final Paint focusRing = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -64,14 +68,14 @@ final class Keyboard extends LinearLayout {
     private final LinearLayout bar;
     private final SplitPad pad;
     private Layer layer;
-    private Key shiftKey, enterKey, firstSpace, secondSpace, held;
+    private Key shiftKey, enterKey, held;
     // Latest point of the held finger, in case another key commits it before ACTION_UP.
     private float heldX, heldY;
     private boolean upper, locked, predict, chosenShift;
     private boolean haptic;
     private boolean split;
     // Cache the last applied split geometry so onMeasure can skip redundant
-    // splitRow and setVisibility calls when neither the gap nor the layer changed.
+    // splitRow calls when neither the gap nor the layer changed.
     private int lastSplitGap = -1;
     private Layer lastSplitLayer;
     private int action;
@@ -178,52 +182,57 @@ final class Keyboard extends LinearLayout {
             lastSplitLayer = layer;
             pad.finish(false);
             pad.setVisibility(split && layer != null ? VISIBLE : GONE);
-            if (secondSpace != null) secondSpace.setVisibility(split ? VISIBLE : GONE);
-            updateSpacebarLabels();
-            for (int i = 1; i < rowCount(); i++) {
-                LinearLayout row = (LinearLayout) getChildAt(i);
-                splitRow(row, splitIndex(i), gap);
-            }
+            for (int i = 1; i < rowCount(); i++) splitRow((LinearLayout) getChildAt(i), gap);
         }
         super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
     }
 
     int rowCount() { return getChildCount() - 1; }
 
-    private int splitIndex(int row) { return layer == Layer.NUMBER ? 3 : row == 5 ? 4 : 5; }
+    // The first key to the right of the gap.
+    private int splitIndex() { return layer == Layer.NUMBER ? 3 : 5; }
 
     @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
         if (pad.getVisibility() != VISIBLE) return;
         // Rounding weighted keys can shift an edge by a pixel between rows.
-        // Only cover the gap shared by all rows, never a real key or the bar.
-        int l = 0, r = getWidth();
-        for (int i = 1; i < rowCount(); i++) {
+        // Only cover the gap shared by the split rows, never a real key or the bar.
+        int l = 0, r = getWidth(), cut = splitIndex();
+        for (int i = 1; i <= SPLIT_ROWS; i++) {
             LinearLayout row = (LinearLayout) getChildAt(i);
-            int cut = splitIndex(i);
             l = Math.max(l, row.getLeft() + row.getChildAt(cut - 1).getRight());
             r = Math.min(r, row.getLeft() + row.getChildAt(cut).getLeft());
         }
-        int t = getChildAt(1).getTop(), b = getChildAt(rowCount() - 1).getBottom();
+        int t = getChildAt(1).getTop(), b = getChildAt(SPLIT_ROWS).getBottom();
         pad.measure(MeasureSpec.makeMeasureSpec(r - l, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(b - t, MeasureSpec.EXACTLY));
         pad.layout(l, t, r, b);
     }
 
     // Keep one set of keys when a fold or window resize crosses the threshold.
-    // Each half gets equal width even on rows with an odd number of keys.
-    private void splitRow(LinearLayout row, int cut, int gap) {
+    // Each half gets equal width even on rows with an odd number of keys. The spacebar
+    // takes a share of both halves and the gap between them, so the keys on either
+    // side of it stay under the thumbs.
+    private void splitRow(LinearLayout row, int gap) {
+        int cut = splitIndex();
         float left = 0, right = 0;
         for (int i = 0; i < row.getChildCount(); i++) {
             Key key = (Key) row.getChildAt(i);
-            if (i < cut) left += key.weight;
+            if (key.space) {
+                cut = i;
+                left += SPACE_WEIGHT;
+                right += SPACE_RIGHT_WEIGHT;
+            } else if (i < cut) left += key.weight;
             else right += key.weight;
         }
         for (int i = 0; i < row.getChildCount(); i++) {
             Key key = (Key) row.getChildAt(i);
             LayoutParams params = (LayoutParams) key.getLayoutParams();
-            params.leftMargin = i == cut ? gap : 0;
-            params.weight = gap == 0 ? key.weight : key.weight / (i < cut ? left : right);
+            params.leftMargin = i == cut && !key.space ? gap : 0;
+            params.width = key.space ? gap : 0;
+            params.weight = gap == 0 ? key.weight
+                    : key.space ? SPACE_WEIGHT / left + SPACE_RIGHT_WEIGHT / right
+                    : key.weight / (i < cut ? left : right);
         }
     }
 
@@ -402,8 +411,6 @@ final class Keyboard extends LinearLayout {
         letters.clear();
         shiftKey = null;
         enterKey = null;
-        firstSpace = null;
-        secondSpace = null;
         removeViews(1, rowCount() - 1);
         bar.setVisibility(predict ? VISIBLE : GONE);
         if (!wantsSuggestions()) clearSuggestions();
@@ -454,16 +461,14 @@ final class Keyboard extends LinearLayout {
         // stop, so a clause mark never needs a trip back to the letters. The underscore
         // moves to the second page.
         chars(bottom, more ? "_" : comma);
-        firstSpace = spacebar(bottom, 4.4f);
-        secondSpace = spacebar(bottom, 3.4f);
-        secondSpace.setVisibility(GONE);
+        spacebar(bottom);
         chars(bottom, ".");
         enter(bottom, 1.8f);
         updateCase();
     }
 
-    private Key spacebar(LinearLayout bottom, float weight) {
-        Key space = key(bottom, "Soorsi", weight, Face.SPACE, 15);
+    private void spacebar(LinearLayout bottom) {
+        Key space = key(bottom, "Soorsi", SPACE_WEIGHT, Face.SPACE, 15);
         space.space = true;
         space.command(R.string.space, () -> {
             if (layer == Layer.ABC && predict) {
@@ -479,19 +484,6 @@ final class Keyboard extends LinearLayout {
         });
         space.action(R.id.cursor_left, R.string.cursor_left, () -> stepCursor(-1));
         space.action(R.id.cursor_right, R.string.cursor_right, () -> stepCursor(1));
-        return space;
-    }
-
-    // In split mode the two spacebars need distinct TalkBack labels so users can tell
-    // them apart. In single spacebar mode the first keeps the plain "Space" label.
-    private void updateSpacebarLabels() {
-        if (firstSpace == null) return;
-        firstSpace.setContentDescription(getContext().getString(
-                split ? R.string.space_left : R.string.space));
-        if (secondSpace != null) {
-            secondSpace.setContentDescription(getContext().getString(
-                    split ? R.string.space_right : R.string.space));
-        }
     }
 
     private void stepCursor(int direction) {
@@ -623,16 +615,16 @@ final class Keyboard extends LinearLayout {
         }
 
         // The faint key beside H is G, sized like H. Reserve an inert centre even
-        // at the minimum gap. Never mirror a control, Space or an editor action.
+        // at the minimum gap. Never mirror a control or an editor action.
         private int strip(Key near) {
             return Math.min(Math.min(near.getWidth(), dp(48)), (getWidth() - dp(12)) / 2);
         }
 
         private Key target(float x, float y) {
-            for (int i = 1; i < rowCount(); i++) {
+            int cut = splitIndex();
+            for (int i = 1; i <= SPLIT_ROWS; i++) {
                 LinearLayout row = (LinearLayout) getChildAt(i);
                 if (y + getTop() < row.getTop() || y + getTop() >= row.getBottom()) continue;
-                int cut = splitIndex(i);
                 Key a = (Key) row.getChildAt(cut - 1), b = (Key) row.getChildAt(cut);
                 if (!a.typesCharacter() || !b.typesCharacter()) return null;
                 if (x < strip(a)) return b;
@@ -643,18 +635,19 @@ final class Keyboard extends LinearLayout {
         }
 
         @Override protected void onDraw(Canvas canvas) {
-            int w = getWidth();
-            for (int i = 1; i < rowCount(); i++) {
+            int w = getWidth(), cut = splitIndex();
+            // A narrow gap has no room for the arrows beside the copies. They only type
+            // before a drag starts, so they make way for the cursor once it does.
+            boolean narrow = w < dp(152), echoes = !narrow || !moving && !selecting;
+            for (int i = 1; echoes && i <= SPLIT_ROWS; i++) {
                 LinearLayout row = (LinearLayout) getChildAt(i);
-                int cut = splitIndex(i);
                 Key a = (Key) row.getChildAt(cut - 1), b = (Key) row.getChildAt(cut);
                 if (!a.typesCharacter() || !b.typesCharacter()) continue;
                 int y = row.getTop() - getTop();
                 art.echo(canvas, 0, y, strip(a), row.getHeight(), b.getText(), pending == b);
                 art.echo(canvas, w - strip(b), y, strip(b), row.getHeight(), a.getText(), pending == a);
             }
-            View bottom = getChildAt(rowCount() - 1);
-            art.trackpad(canvas, w, getHeight(), bottom.getHeight(), moving, selecting, lines);
+            art.trackpad(canvas, w, getHeight(), !narrow, !narrow || !echoes, moving, selecting, lines);
             if (isFocused()) {
                 focusRing.setColor(art.ink(Face.WORD));
                 canvas.drawRoundRect(dp(1), dp(1), w - dp(1), getHeight() - dp(1),
@@ -786,7 +779,7 @@ final class Keyboard extends LinearLayout {
         Face face;
         private Drawable icon;
         private boolean space, erase, shift, consumed, armed, dragging, touchClick;
-        private int repeatDelay;
+        private int repeatDelay, pointer = -1;
         private float cursorX, dragFrom;
         private List<SwissKeys.Neighbour> nearby = Collections.emptyList();
         // The key that received the gesture keeps the stream and forwards it here while
@@ -952,17 +945,42 @@ final class Keyboard extends LinearLayout {
             invalidate();
         }
 
+        // Both thumbs can reach the spacebar on a wide screen. The newer one finishes the
+        // older press and takes over, just as it would on a key of its own. Returns -1 for
+        // an event that belongs only to the older thumb.
+        private int spaceAction(MotionEvent event) {
+            int action = event.getActionMasked(), id = event.getPointerId(event.getActionIndex());
+            switch (action) {
+                case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                    pointer = id;
+                    return MotionEvent.ACTION_DOWN;
+                }
+                case MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                    if (id != pointer) return -1;
+                    pointer = -1;
+                    return Build.VERSION.SDK_INT >= 33 && (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0
+                            ? MotionEvent.ACTION_CANCEL : MotionEvent.ACTION_UP;
+                }
+                case MotionEvent.ACTION_CANCEL -> pointer = -1;
+                default -> {
+                    if (event.findPointerIndex(pointer) < 0) return -1;
+                }
+            }
+            return action;
+        }
+
         @Override public boolean onTouchEvent(MotionEvent event) {
-            switch (event.getActionMasked()) {
+            int action = space ? spaceAction(event) : event.getActionMasked();
+            switch (action) {
                 case MotionEvent.ACTION_DOWN -> {
                     pad.finish(true);
                     delegate = null;
-                    if (held != null && held != this) held.rollOver();
+                    if (held != null && (held != this || space)) held.rollOver();
                     held = this;
                     setPressed(true);
                     consumed = false;
                     dragging = false;
-                    cursorX = dragFrom = event.getX();
+                    cursorX = dragFrom = event.getX(event.getActionIndex());
                     if (wantsSuggestions()) {
                         heldX = event.getX();
                         heldY = event.getY();
@@ -979,16 +997,17 @@ final class Keyboard extends LinearLayout {
                 case MotionEvent.ACTION_MOVE -> {
                     if (held != this) return true;
                     if (space) {
+                        float x = event.getX(event.findPointerIndex(pointer));
                         // A drag past the touch slop moves the cursor; a shorter wiggle still
                         // counts as a tap and commits a space on release.
-                        if (!dragging && Math.abs(event.getX() - dragFrom)
+                        if (!dragging && Math.abs(x - dragFrom)
                                 > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
                             // Consume the tap only once a full cursor step has been sent.
                             dragging = true;
                         }
                         int step = dp(CURSOR_STEP_DP);
-                        while (dragging && Math.abs(event.getX() - cursorX) >= step) {
-                            int direction = event.getX() > cursorX ? 1 : -1;
+                        while (dragging && Math.abs(x - cursorX) >= step) {
+                            int direction = x > cursorX ? 1 : -1;
                             listener.moveCursor(direction);
                             if (haptic) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                             consumed = true;
@@ -1010,7 +1029,7 @@ final class Keyboard extends LinearLayout {
                     Key owner = delegate != null ? delegate : this;
                     delegate = null;
                     boolean click = owner.isPressed() && !owner.consumed
-                            && event.getActionMasked() == MotionEvent.ACTION_UP;
+                            && action == MotionEvent.ACTION_UP;
                     owner.setPressed(false);
                     owner.removeCallbacks(owner.repeat);
                     owner.removeCallbacks(owner.capsLock);

@@ -72,6 +72,7 @@ Changes implemented in open pull requests, not merged by this review:
   "Right space", "Linke Leertaste" / "Rechte Leertaste" in German) instead of both reading
   "Space". Labels update in `onMeasure()` when the split state changes; cursor actions are
   retained on each. Robolectric tests cover English and German at split and phone widths.
+  Superseded in 0.12.1, where a single spacebar crosses the split.
 - [#61](https://github.com/L-K-M/Soorsi/pull/61): Focus ring vs pressed face — `Key.onDraw()`
   no longer passes `isPressed() || isFocused()` as the pressed-state flag, so a D-pad- or
   TalkBack-focused key no longer renders with the pressed face. A distinct focus ring (rounded
@@ -996,7 +997,7 @@ Remaining ideas from this review, not implemented:
 ### Fold/unfold transitions
 
 - **No visual transition when crossing the 600 dp threshold.** Folding snaps the layout
-  instantly — the second spacebar pops in/out and all key widths jump. A short
+  instantly and all key widths jump. A short
   cross-fade or width animation (respecting reduced motion) would make the transition
   feel intentional. Low priority; the instant snap is functional.
 - **Held-key state across fold/unfold is now tested** (PR #62). The behavior is correct;
@@ -1031,9 +1032,8 @@ Remaining ideas from this review, not implemented:
   prevents cross-half projections. Net effect: projections near the inner edges of
   each half may be slightly off, but the same-half guard prevents egregious errors.
   Low severity.
-- **Second spacebar label redundancy.** Both spacebars say "Soorsi" in split mode.
-  Consider a space icon or blank label on the right spacebar. Content description is
-  "Space" for both, so accessibility is unaffected. Cosmetic.
+- **Second spacebar label redundancy.** Resolved in 0.12.1. One spacebar crosses the
+  gap, so the label appears once.
 
 ### Test coverage gaps (remaining)
 

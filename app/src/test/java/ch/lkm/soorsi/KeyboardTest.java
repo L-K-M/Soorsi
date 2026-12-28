@@ -2215,29 +2215,37 @@ public class KeyboardTest {
         }
     }
 
-    @Test public void splitFollowsActualWidthAndBothSpacebarsWork() throws Exception {
+    @Test public void splitFollowsActualWidthAndSpacebarCrossesTheGap() throws Exception {
         layOut(keyboard, 599);
         ViewGroup bottom = (ViewGroup) keyboard.getChildAt(5);
-        View left = bottom.getChildAt(3), right = bottom.getChildAt(4);
-        assertEquals(View.GONE, right.getVisibility());
+        assertEquals(6, bottom.getChildCount());
+        View space = find(keyboard, ime.getString(R.string.space));
         tap(ime.getString(R.string.shift));
-        layOut(keyboard, 600);
-        assertTrue(keyboard.uppercase());
-        assertEquals(View.VISIBLE, right.getVisibility());
-        assertTrue(right.getLeft() - left.getRight() >= 48);
-        for (int i = 1; i <= 5; i++) {
-            ViewGroup row = (ViewGroup) keyboard.getChildAt(i);
-            int cut = i == 5 ? 4 : 5;
-            assertEquals(left.getRight(), row.getChildAt(cut - 1).getRight(), 2);
-            assertEquals(right.getLeft(), row.getChildAt(cut).getLeft(), 2);
+        for (int width : new int[]{600, 780, 1400}) {
+            layOut(keyboard, width);
+            assertTrue(keyboard.uppercase());
+            View g = letter("G"), h = letter("H");
+            assertTrue(h.getLeft() - g.getRight() >= 48);
+            for (int i = 1; i <= 4; i++) {
+                ViewGroup row = (ViewGroup) keyboard.getChildAt(i);
+                assertEquals(g.getRight(), row.getChildAt(4).getRight(), 2);
+                assertEquals(h.getLeft(), row.getChildAt(5).getLeft(), 2);
+            }
+            // One bar reaches from the comma to the full stop. The keys around it keep
+            // the places they had beside two separate bars.
+            assertEquals(find(keyboard, ",").getRight(), space.getLeft());
+            assertEquals(find(keyboard, ".").getLeft(), space.getRight());
+            float half = g.getRight();
+            assertEquals(half * 3.8f / 8.2f, space.getLeft(), 2);
+            assertEquals(h.getLeft() + half * 3.4f / 6.2f, space.getRight(), 2);
+            assertEquals(((View) h.getParent()).getWidth(), bottom.getChildAt(5).getRight(), 2);
         }
-        touchAt(keyboard, MotionEvent.ACTION_DOWN, 300, bottom.getTop() + 15);
-        touchAt(keyboard, MotionEvent.ACTION_UP, 300, bottom.getTop() + 15);
-        assertEquals("", editor.getText().toString());
-        for (View key : new View[]{letter("A"), left, letter("P"), right}) {
-            fingers(MotionEvent.ACTION_DOWN, key);
-            fingers(MotionEvent.ACTION_UP, key);
-        }
+        fingers(MotionEvent.ACTION_DOWN, letter("A"));
+        fingers(MotionEvent.ACTION_UP, letter("A"));
+        tapSpace(.5f);
+        fingers(MotionEvent.ACTION_DOWN, letter("p"));
+        fingers(MotionEvent.ACTION_UP, letter("p"));
+        tapSpace(.04f);
         assertEquals("A p ", editor.getText().toString());
         tap("?123");
         render(keyboard, 780, 0, "split-symbols");
@@ -2253,6 +2261,103 @@ public class KeyboardTest {
         render(keyboard, 780, 0, "split-number");
         tap("7"); tap("0");
         assertEquals("A p 70", editor.getText().toString());
+    }
+
+    private void tapSpace(float at) {
+        View space = find(keyboard, ime.getString(R.string.space));
+        float x = space.getLeft() + space.getWidth() * at, y = rowCentre(space);
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, x, y);
+        touchAt(keyboard, MotionEvent.ACTION_UP, x, y);
+    }
+
+    @Test public void bothThumbsCanUseTheWideSpacebar() {
+        layOut(keyboard, 780);
+        View space = find(keyboard, ime.getString(R.string.space));
+        float y = rowCentre(space), left = space.getLeft() + 30, right = space.getRight() - 30;
+        // The second thumb lands before the first lifts. That is two taps, and after a
+        // word it is the same full stop as tapping one thumb twice.
+        tap("a");
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, left, y);
+        twoThumbs(MotionEvent.ACTION_POINTER_DOWN, left, right, y);
+        assertEquals("a ", editor.getText().toString());
+        thumbs(MotionEvent.ACTION_POINTER_UP, 0, y, new int[]{0, 1}, left, right);
+        thumbs(MotionEvent.ACTION_MOVE, 0, y, new int[]{1}, right);
+        thumbs(MotionEvent.ACTION_UP, 0, y, new int[]{1}, right);
+        assertEquals("a. ", editor.getText().toString());
+
+        // Lifting the older thumb last types nothing more and never drags the cursor.
+        List<Integer> keys = recordKeys(ime.getCurrentInputConnection());
+        editor.setText("");
+        holdFor(600);
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, left, y);
+        twoThumbs(MotionEvent.ACTION_POINTER_DOWN, left, right, y);
+        holdFor(600);
+        twoThumbs(MotionEvent.ACTION_POINTER_UP, left, right, y);
+        touchAt(keyboard, MotionEvent.ACTION_MOVE, left, y);
+        touchAt(keyboard, MotionEvent.ACTION_UP, left, y);
+        assertEquals("  ", editor.getText().toString());
+        assertTrue(keys.isEmpty());
+        assertFalse(space.isPressed());
+        assertFalse((boolean) ReflectionHelpers.getField(ime, "movingCursor"));
+    }
+
+    @Test public void wideSpacebarSurvivesLayerChangesCancelsAndRestarts() {
+        tap("?123");
+        layOut(keyboard, 780);
+        View space = find(keyboard, ime.getString(R.string.space));
+        float y = rowCentre(space), left = space.getLeft() + 30, right = space.getRight() - 30;
+        int[] both = {0, 1};
+        // A space on the symbol page returns to the letters while the other thumb is down.
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, left, y);
+        twoThumbs(MotionEvent.ACTION_POINTER_DOWN, left, right, y);
+        twoThumbs(MotionEvent.ACTION_POINTER_UP, left, right, y);
+        layOut(keyboard, 780);
+        touchAt(keyboard, MotionEvent.ACTION_MOVE, left + 60, y);
+        touchAt(keyboard, MotionEvent.ACTION_UP, left + 60, y);
+        assertEquals(" ", editor.getText().toString());
+        assertNotNull(letter("g"));
+
+        // A cancelled or restarted gesture leaves nothing behind for the next tap.
+        editor.setText("");
+        holdFor(600);
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, left, y);
+        touchAt(keyboard, MotionEvent.ACTION_CANCEL, left, y);
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, left, y);
+        ime.onStartInputView(info, false);
+        thumbs(MotionEvent.ACTION_POINTER_DOWN, 1, y, both, left, right);
+        assertEquals("", editor.getText().toString());
+        thumbs(MotionEvent.ACTION_POINTER_UP, 0, y, both, left, right);
+        thumbs(MotionEvent.ACTION_UP, 0, y, new int[]{1}, right);
+        assertEquals(" ", editor.getText().toString());
+        // The next finger reuses id 0.
+        holdFor(600);
+        tapSpace(.5f);
+        assertEquals("  ", editor.getText().toString());
+        assertFalse(find(keyboard, ime.getString(R.string.space)).isPressed());
+    }
+
+    @Test public void secondThumbTakesOverASpacebarDrag() {
+        layOut(keyboard, 780);
+        editor.setText("Ech bi z Soorsi");
+        editor.setSelection(8);
+        List<Integer> keys = recordKeys(ime.getCurrentInputConnection());
+        View space = find(keyboard, ime.getString(R.string.space));
+        float y = rowCentre(space), left = space.getLeft() + 60, right = space.getRight() - 60;
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, left, y);
+        touchAt(keyboard, MotionEvent.ACTION_MOVE, left + 29, y);
+        int moved = keys.size();
+        assertTrue(moved > 0);
+        twoThumbs(MotionEvent.ACTION_POINTER_DOWN, left + 29, right, y);
+        assertFalse((boolean) ReflectionHelpers.getField(ime, "movingCursor"));
+        // Only the newer thumb steers, so the distance between them is never a jump.
+        twoThumbs(MotionEvent.ACTION_MOVE, left + 45, right - 29, y);
+        assertEquals(2 * moved, keys.size());
+        assertEquals(KeyEvent.KEYCODE_DPAD_LEFT, (int) keys.get(keys.size() - 1));
+        twoThumbs(MotionEvent.ACTION_POINTER_UP, left + 45, right - 29, y);
+        touchAt(keyboard, MotionEvent.ACTION_MOVE, left + 90, y);
+        touchAt(keyboard, MotionEvent.ACTION_UP, left + 90, y);
+        assertEquals(2 * moved, keys.size());
+        assertEquals("Ech bi z Soorsi", editor.getText().toString());
     }
 
     // Coordinates are relative to the inner edge of the actual key, including side spacing.
@@ -2290,8 +2395,12 @@ public class KeyboardTest {
         assertFalse(keyboard.uppercase());
         gapTap("g", 85);
         gapTap("h", -85);
-        gapTap(ime.getString(R.string.space_left), 12);
         assertEquals("ghztvb56Gh", editor.getText().toString());
+        View pad = find(keyboard, ime.getString(R.string.trackpad));
+        View space = find(keyboard, ime.getString(R.string.space));
+        assertEquals(((View) space.getParent()).getTop(), pad.getBottom());
+        tapSpace(.5f);
+        assertEquals("ghztvb56Gh ", editor.getText().toString());
     }
 
     @Test public void splitCopiesUseTheSameDialectSuggestionsAsRegularKeys() {
@@ -2407,22 +2516,34 @@ public class KeyboardTest {
             touchAt(keyboard, MotionEvent.ACTION_UP, x + 28, y);
             assertEquals(6, editor.getSelectionStart());
             assertEquals(6, editor.getSelectionEnd());
+            // In a narrow gap the faint keys make way for the selection icon. Holding
+            // one of them types nothing on release.
+            layOut(keyboard, 600);
+            float edge = insideGap(letter("h"), -10);
+            touchAt(keyboard, MotionEvent.ACTION_DOWN, edge, y);
+            holdFor(700);
+            render(keyboard, 600, 0, "split-tight-select");
+            touchAt(keyboard, MotionEvent.ACTION_UP, edge, y);
             assertEquals("Ech bi z Soorsi", editor.getText().toString());
         }
     }
 
     private void twoThumbs(int action, float x0, float x1, float y) {
-        var ids = new MotionEvent.PointerProperties[2];
-        var points = new MotionEvent.PointerCoords[2];
-        for (int i = 0; i < 2; i++) {
+        thumbs(action, 1, y, new int[]{0, 1}, x0, x1);
+    }
+
+    private void thumbs(int action, int changed, float y, int[] pointers, float... x) {
+        var ids = new MotionEvent.PointerProperties[x.length];
+        var points = new MotionEvent.PointerCoords[x.length];
+        for (int i = 0; i < x.length; i++) {
             ids[i] = new MotionEvent.PointerProperties();
-            ids[i].id = i;
+            ids[i].id = pointers[i];
             points[i] = new MotionEvent.PointerCoords();
-            points[i].x = i == 0 ? x0 : x1;
+            points[i].x = x[i];
             points[i].y = y;
         }
-        MotionEvent event = MotionEvent.obtain(10, 10, action | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT,
-                2, ids, points, 0, 0, 1, 1, 0, 0, 0, 0);
+        MotionEvent event = MotionEvent.obtain(10, 10, action | changed << MotionEvent.ACTION_POINTER_INDEX_SHIFT,
+                x.length, ids, points, 0, 0, 1, 1, 0, 0, 0, 0);
         keyboard.dispatchTouchEvent(event);
         event.recycle();
     }
@@ -3309,8 +3430,6 @@ public class KeyboardTest {
         assertTrue(keyboard.getPaddingBottom() < 184);
         TextView g = (TextView) letter("g");
         float compactTextSize = g.getTextSize();
-        // Find the spacebar by its visible text, not its content description, which
-        // differs between single ("Space") and split ("Left space") modes.
         for (String label : new String[]{"Soorsi", ime.getString(R.string.enter)}) {
             View key = find(keyboard, label);
             fingers(MotionEvent.ACTION_DOWN, key);

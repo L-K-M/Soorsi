@@ -396,39 +396,22 @@ public class AccessibilityActionsTest {
         assertEquals(ime.getString(R.string.caps), label(key(ime.getString(R.string.shift)), R.id.caps_lock));
     }
 
-    @Test public void splitSpacebarsHaveDistinctLabels() {
-        // At 780dp the keyboard splits and shows two spacebars.
-        keyboard.measure(View.MeasureSpec.makeMeasureSpec(780, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        keyboard.layout(0, 0, 780, keyboard.getMeasuredHeight());
-        assertTrue(keyboard.split());
-        View leftSpace = key(ime.getString(R.string.space_left));
-        View rightSpace = key(ime.getString(R.string.space_right));
-        assertNotNull(leftSpace);
-        assertNotNull(rightSpace);
-        assertEquals(ime.getString(R.string.space_left), leftSpace.getContentDescription());
-        assertEquals(ime.getString(R.string.space_right), rightSpace.getContentDescription());
-        // Both retain their cursor actions.
-        assertEquals(List.of(R.id.cursor_left, R.id.cursor_right), appActions(leftSpace));
-        assertEquals(List.of(R.id.cursor_left, R.id.cursor_right), appActions(rightSpace));
-
-        // At phone width there is a single spacebar with the plain label.
-        keyboard.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        keyboard.layout(0, 0, 360, keyboard.getMeasuredHeight());
-        assertFalse(keyboard.split());
-        View space = key(ime.getString(R.string.space));
-        assertNotNull(space);
-        assertEquals(ime.getString(R.string.space), space.getContentDescription());
-    }
-
-    @Test @Config(qualifiers="de-rCH-w360dp-h800dp-mdpi")
-    public void germanSplitSpacebarLabels() {
-        keyboard.measure(View.MeasureSpec.makeMeasureSpec(780, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        keyboard.layout(0, 0, 780, keyboard.getMeasuredHeight());
-        assertEquals("Linke Leertaste", key("Linke Leertaste").getContentDescription());
-        assertEquals("Rechte Leertaste", key("Rechte Leertaste").getContentDescription());
+    @Test public void spacebarIsOneKeyAtEveryWidth() {
+        for (int width : new int[]{360, 780}) {
+            keyboard.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            keyboard.layout(0, 0, width, keyboard.getMeasuredHeight());
+            assertEquals(width == 780, keyboard.split());
+            View space = key(ime.getString(R.string.space));
+            assertEquals(List.of(R.id.cursor_left, R.id.cursor_right), appActions(space));
+            ViewGroup bottom = (ViewGroup) space.getParent();
+            int bars = 0;
+            for (int i = 0; i < bottom.getChildCount(); i++) {
+                if (ime.getString(R.string.space).contentEquals(
+                        String.valueOf(bottom.getChildAt(i).getContentDescription()))) bars++;
+            }
+            assertEquals(1, bars);
+        }
     }
 
     @Test public void focusIsIndependentFromPressedState() {

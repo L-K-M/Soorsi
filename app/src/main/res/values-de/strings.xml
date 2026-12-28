@@ -5,7 +5,7 @@
     <string name="choose_hint">Wähle Soorsi, um in allen drei Sprachen zu schreiben.</string>
     <string name="try_here">Tipptest</string>
     <string name="gesture_hint">Ziehe die Leertaste, um den Cursor zu bewegen. Halte die Löschtaste gedrückt, um wiederholt zu löschen.</string>
-    <string name="split_hint">Mit den blassen Tasten erreichst du G und H mit beiden Daumen. Ziehe auf einer Leertaste oder in der Mitte, um den Cursor zu bewegen. Zum Markieren in der Mitte kurz gedrückt halten und ziehen. Halte die Löschtaste gedrückt, um weiterzulöschen.</string>
+    <string name="split_hint">Mit den blassen Tasten erreichst du G und H mit beiden Daumen. Ziehe auf der Leertaste oder in der Mitte, um den Cursor zu bewegen. Zum Markieren in der Mitte kurz gedrückt halten und ziehen. Halte die Löschtaste gedrückt, um weiterzulöschen.</string>
     <string name="privacy">Soorsi funktioniert offline. Wörter bleiben auf diesem Gerät. Nachrichten werden nie gespeichert.</string>
     <string name="auto_space">Leerzeichen nach Satzzeichen</string>
     <string name="autocorrect">Tippfehler korrigieren</string>
@@ -25,8 +25,6 @@
     <string name="state_on">Ein</string>
     <string name="state_off">Aus</string>
     <string name="space">Leerschlag</string>
-    <string name="space_left">Linke Leertaste</string>
-    <string name="space_right">Rechte Leertaste</string>
     <string name="cursor_left">Cursor nach links</string>
     <string name="cursor_right">Cursor nach rechts</string>
     <string name="trackpad">Cursor-Trackpad</string>

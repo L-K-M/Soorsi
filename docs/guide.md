@@ -47,18 +47,20 @@ Soorsi considers word frequency and the previous one or two words. An automatic 
 
 A single digit, comma, full stop or apostrophe can also be a slip. Soorsi checks the neighbouring letters and can correct `h3llo` to `hello` or `ti.e` to `time` at the next space or punctuation mark. It can remove a space it added itself. Pressing Space yourself keeps the words separate.
 
-## Keyboard height and spacing
+## Split keyboard
 
-At a keyboard width of 600 dp or more, the keys split into two groups for thumb typing. Either spacebar supports typing, double-tapping and dragging the cursor. The suggestion bar stays together. Folding the phone or narrowing the app window brings the keys back together below 600 dp.
+At a keyboard width of 600 dp or more, the keys split into two groups for thumb typing. The spacebar runs across both, so you can tap, double-tap or drag it with either thumb. The suggestion bar also stays together. Folding the phone or narrowing the app window brings the keys back together below 600 dp.
 
 The faint keys let you use either thumb. Tap just to the left of **H** to type **G**, or just to the right of **G** to type **H**. The same works for **T/Z**, **V/B**, the digits and symbols. The middle stays clear, so a tap there types nothing.
 
-![Memphis keyboard with faint copies of the opposite keys and a cursor between the halves](split.png)
+![Memphis keyboard with faint copies of the opposite keys, a cursor between the halves and one wide spacebar](split.png)
 
-- Drag anywhere in the gap to move the cursor, even if you start on a faint key. You can keep dragging over the regular keys.
-- In multiline fields with suggestions, drag up or down to move by line. The arrows show which directions are available. When the gap is narrow, look between the spacebars.
+- Drag anywhere in the gap above the spacebar to move the cursor, even if you start on a faint key. You can keep dragging over the regular keys.
+- In multiline fields with suggestions, drag up or down to move by line. The arrows show which directions are available. In a narrow gap they appear when you start dragging.
 - Hold until the cursor icon shows a selection, then drag to select text. Drag back to shrink the selection. Lift to keep it. Movement and selection use the app’s arrow-key support.
 - With TalkBack, open the actions on **Cursor trackpad** to move or select in each available direction.
+
+## Keyboard height and spacing
 
 Open Soorsi and tap **Try typing here** to see the keyboard while you adjust it. Each slider saves your choice automatically. The reset arrow beside it restores just that setting.
 

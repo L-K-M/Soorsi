@@ -203,15 +203,15 @@ final class KeyArt {
                 y + (h - hint.ascent() - hint.descent())/2, hint);
     }
 
-    // The cursor grip moves between the two spacebars when the split is narrow.
-    void trackpad(Canvas c, int width, int height, int bottom, boolean moving, boolean selecting, boolean lines) {
+    // Between the lighter keys of a narrow split there is only room for the cursor itself.
+    void trackpad(Canvas c, int width, int height, boolean dots, boolean arrows,
+            boolean moving, boolean selecting, boolean lines) {
         float w = width / density, h = height / density;
-        boolean compact = w < 152;
         c.save();
-        c.translate(width/2f, compact ? height - bottom/2f : height/2f);
+        c.translate(width/2f, height/2f);
         c.scale(density, density);
         int ink = ink(Face.WORD);
-        if (!compact) {
+        if (dots) {
             int cols = Math.min(7, (int)((w/2 - 56) / 10));
             int rows = Math.min(9, (int)((h/2 - 12) / 10));
             for (int i = -cols; i <= cols; ++i) {
@@ -221,7 +221,7 @@ final class KeyArt {
                 }
             }
         }
-        float scale = compact ? Math.min(1, Math.min((w-6)/52, bottom/((lines ? 50 : 26)*density))) : 1;
+        float scale = Math.min(1, w / 52);
         c.scale(scale, scale);
         int accent = switch (theme) {
             case MEMPHIS -> PINK;
@@ -232,7 +232,7 @@ final class KeyArt {
         };
         if (selecting) box(c, -8, -9, 8, 9, 2, accent);
         int mark = moving && !selecting ? accent : ink;
-        for (int side = -1; side <= 1; side += 2) {
+        for (int side = -1; arrows && side <= 1; side += 2) {
             c.save();
             c.scale(side, 1);
             shape(c, ink, 15,-5, 18,-5, 23,0, 18,5, 15,5, 20,0);
