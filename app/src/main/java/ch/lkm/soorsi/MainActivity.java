@@ -6,6 +6,9 @@ import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -77,7 +80,7 @@ public final class MainActivity extends Activity {
         setup = new MaterialButton(this);
         setup.setMinHeight(dp(56));
         body.addView(setup);
-        label(body, R.string.keyboard_theme, 16, 12);
+        heading(body, R.string.keyboard_theme, 16, 12);
         themes = new ThemePicker(this, prefs, body);
         heightControl(body);
         TextInputEditText sample = field(body, R.string.try_here, 16);
@@ -89,6 +92,7 @@ public final class MainActivity extends Activity {
         ((TextInputLayout) sample.getTag()).setPlaceholderText(getString(R.string.example));
         label(body, R.string.gesture_hint, 14, 4);
 
+        heading(body, R.string.typing, 20, 24);
         typingSwitch(body, R.string.auto_space, prefs.autoSpace())
                 .setOnCheckedChangeListener((v, on) -> prefs.setAutoSpace(on));
         typingSwitch(body, R.string.autocorrect, prefs.correct())
@@ -103,7 +107,7 @@ public final class MainActivity extends Activity {
         Object retained = getLastNonConfigurationInstance();
         if (retained instanceof ChatImport.Pending pending) imports.restore(pending);
 
-        label(body, R.string.vocabulary, 20, 24);
+        heading(body, R.string.vocabulary, 20, 24);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         spelling = field(row, R.string.word_hint, 0);
@@ -134,7 +138,7 @@ public final class MainActivity extends Activity {
         vocabulary = new ChipGroup(this);
         body.addView(vocabulary);
         showWords();
-        label(body, R.string.chat_title, 20, 24);
+        heading(body, R.string.chat_title, 20, 24);
         label(body, R.string.chat_help, 15, 2);
         imports.addPicker(body);
         label(body, R.string.privacy, 14, 22);
@@ -152,21 +156,11 @@ public final class MainActivity extends Activity {
     }
 
     private void heightControl(LinearLayout body) {
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(0, dp(8), 0, 0);
-        TextView height = label(header, R.string.keyboard_height, 16, 0);
-        height.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-        TextView percent = label(header, 0, 16, 0);
-        percent.setTextColor(getColor(R.color.lake));
-        MaterialButton reset = new MaterialButton(this, null,
-                androidx.appcompat.R.attr.borderlessButtonStyle);
-        reset.setId(R.id.reset_height);
-        reset.setText(R.string.reset_height);
-        reset.setMinHeight(dp(48));
-        header.addView(reset);
-        body.addView(header);
-
+        // The percentage sits in the heading so that it wraps between words. A separate label,
+        // the percentage and "Reset" or "Zurücksetzen" on one line broke words at 1.3x on 320 dp.
+        TextView height = heading(body, R.string.keyboard_height, 16, 8);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         Slider slider = new Slider(this);
         slider.setId(R.id.height_slider);
         slider.setContentDescription(getString(R.string.keyboard_height));
@@ -177,18 +171,45 @@ public final class MainActivity extends Activity {
         slider.setLabelFormatter(value -> getString(R.string.height_percent, (int) value));
         slider.setTrackActiveTintList(ColorStateList.valueOf(getColor(R.color.lake)));
         slider.setTrackInactiveTintList(ColorStateList.valueOf(getColor(R.color.slider_track)));
+        LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(0, -2, 1);
+        track.setMarginEnd(dp(8));
+        row.addView(slider, track);
+        // An icon keeps its 48 dp where a text button would squeeze the track.
+        MaterialButton reset = new MaterialButton(this, null,
+                com.google.android.material.R.attr.materialIconButtonStyle);
+        reset.setId(R.id.reset_height);
+        reset.setIconResource(R.drawable.reset);
+        reset.setContentDescription(getString(R.string.reset_height));
+        reset.setTooltipText(getString(R.string.reset_height));
+        reset.setOnClickListener(v -> slider.setValue(Preferences.DEFAULT_HEIGHT));
+        row.addView(reset, new LinearLayout.LayoutParams(-2, -2));
+        body.addView(row);
+
         int initial = prefs.heightPercent();
         slider.setValue(initial);
-        percent.setText(getString(R.string.height_percent, initial));
+        show(height, initial);
         reset.setEnabled(initial != Preferences.DEFAULT_HEIGHT);
         slider.addOnChangeListener((view, value, fromUser) -> {
             int chosen = (int) value;
-            percent.setText(getString(R.string.height_percent, chosen));
+            show(height, chosen);
             reset.setEnabled(chosen != Preferences.DEFAULT_HEIGHT);
             prefs.setHeightPercent(chosen);
         });
-        reset.setOnClickListener(v -> slider.setValue(Preferences.DEFAULT_HEIGHT));
-        body.addView(slider);
+    }
+
+    private void show(TextView heading, int percent) {
+        String value = getString(R.string.height_percent, percent);
+        SpannableString text = new SpannableString(getString(R.string.keyboard_height) + "  " + value);
+        text.setSpan(new ForegroundColorSpan(getColor(R.color.lake)), text.length() - value.length(),
+                text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        heading.setText(text);
+    }
+
+    // Lets TalkBack users jump between the sections with "by headings" navigation.
+    private TextView heading(LinearLayout parent, int id, int size, int gap) {
+        TextView label = label(parent, id, size, gap);
+        ViewCompat.setAccessibilityHeading(label, true);
+        return label;
     }
 
     private TextView label(LinearLayout parent, int id, int size, int gap) {
@@ -218,6 +239,12 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         updateSetup();
+    }
+
+    // Dismissing the keyboard picker can restore focus without another onResume.
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) updateSetup();
     }
 
     private void updateSetup() {
