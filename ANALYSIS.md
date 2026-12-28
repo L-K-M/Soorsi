@@ -1,6 +1,11 @@
 # Soorsi review backlog
 
-## Combining the open changes
+The December review notes below describe the original proposals. The integration
+includes #2–22, #25–28, #30–41 and #43–56. The duplicate proposals #23, #24
+and #42 were closed. We left out #29 to keep automatic learning quiet.
+Use the remaining ideas as a backlog and the tests as the record of current behaviour.
+
+## Integration checks from the review
 
 The following checks matter even where Git combines the files cleanly.
 

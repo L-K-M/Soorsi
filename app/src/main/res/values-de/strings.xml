@@ -1,14 +1,14 @@
 <resources>
-    <string name="enable">Tastatureinstellungen öffnen</string>
+    <string name="enable">Einstellungen öffnen</string>
     <string name="enable_hint">Aktiviere Soorsi in den Tastatureinstellungen von Android. Komm dann zurück, um Soorsi auszuwählen.</string>
     <string name="choose">Tastatur wählen</string>
     <string name="choose_hint">Wähle Soorsi, um in allen drei Sprachen zu schreiben.</string>
-    <string name="try_here">Hier ausprobieren</string>
+    <string name="try_here">Tipptest</string>
     <string name="gesture_hint">Ziehe die Leertaste, um den Cursor zu bewegen. Halte die Löschtaste gedrückt, um wiederholt zu löschen.</string>
     <string name="privacy">Soorsi funktioniert offline. Wörter bleiben auf diesem Gerät. Nachrichten werden nie gespeichert.</string>
     <string name="auto_space">Leerzeichen nach Satzzeichen</string>
     <string name="autocorrect">Tippfehler korrigieren</string>
-    <string name="haptic">Tastenvibration</string>
+    <string name="haptic">Vibration</string>
     <string name="remember">Soorsi merkt sich %1$s.</string>
     <string name="typing">Tippen</string>
     <string name="undo">Die Löschtaste macht die Korrektur rückgängig.</string>

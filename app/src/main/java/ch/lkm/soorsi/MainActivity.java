@@ -109,13 +109,16 @@ public final class MainActivity extends Activity {
 
         heading(body, R.string.vocabulary, 20, 24);
         LinearLayout row = new LinearLayout(this);
+        var config = getResources().getConfiguration();
+        boolean stack = config.screenWidthDp < 300 * config.fontScale;
+        if (stack) row.setOrientation(LinearLayout.VERTICAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         spelling = field(row, R.string.word_hint, 0);
         spelling.setId(R.id.spelling);
         spelling.setSingleLine();
         spelling.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         spelling.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
-        ((TextInputLayout) spelling.getTag()).setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+        if (!stack) ((TextInputLayout) spelling.getTag()).setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
         MaterialButton add = new MaterialButton(this);
         add.setText(R.string.add);
         add.setMinHeight(dp(56));
@@ -126,7 +129,8 @@ public final class MainActivity extends Activity {
             return true;
         });
         LinearLayout.LayoutParams buttonSize = new LinearLayout.LayoutParams(-2, -2);
-        buttonSize.setMarginStart(dp(8));
+        if (stack) buttonSize.topMargin = dp(8);
+        else buttonSize.setMarginStart(dp(8));
         row.addView(add, buttonSize);
         body.addView(row);
         MaterialButton prefer = new MaterialButton(this, null,
