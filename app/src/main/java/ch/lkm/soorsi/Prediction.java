@@ -2,7 +2,6 @@ package ch.lkm.soorsi;
 
 import java.io.*;
 import java.util.*;
-import java.util.regex.Pattern;
 
 /** Immutable after loading. All three vocabularies compete for the same three slots. */
 final class Prediction {
@@ -56,13 +55,40 @@ final class Prediction {
         return s.replace('’', '\'').toLowerCase(Locale.ROOT);
     }
 
-    private static final Pattern BREAK = Pattern.compile("[^\\p{L}'’]+");
     record Context(String older, String previous, String prefix) {
+        // Read the last two words and the word being typed in one backward pass. Splitting the whole
+        // window would hand back a string for every word in it, on every keystroke.
         static Context parse(String before) {
-            String[] parts = BREAK.split(before, -1);
-            int last = parts.length - 1;
-            return new Context(last > 1 ? lower(parts[last - 2]) : "",
-                    last > 0 ? lower(parts[last - 1]) : "", parts[last]);
+            int word = wordStart(before, before.length());
+            String prefix = before.substring(word);
+            if (word == 0) return new Context("", "", prefix);
+            int gap = separatorStart(before, word);
+            if (gap == 0) return new Context("", "", prefix);
+            int begin = wordStart(before, gap);
+            String previous = lower(before.substring(begin, gap));
+            if (begin == 0) return new Context("", previous, prefix);
+            int earlier = separatorStart(before, begin);
+            String older = earlier == 0
+                    ? "" : lower(before.substring(wordStart(before, earlier), earlier));
+            return new Context(older, previous, prefix);
+        }
+
+        private static boolean word(char c) {
+            return Character.isLetter(c) || c == '\'' || c == '\u2019';
+        }
+
+        // Walk back over the run of letters and apostrophes that ends at end.
+        private static int wordStart(String text, int end) {
+            int i = end;
+            while (i > 0 && word(text.charAt(i - 1))) i--;
+            return i;
+        }
+
+        // Walk back over the run of anything else, which separates two words.
+        private static int separatorStart(String text, int end) {
+            int i = end;
+            while (i > 0 && !word(text.charAt(i - 1))) i--;
+            return i;
         }
     }
 
