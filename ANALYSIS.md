@@ -84,11 +84,16 @@ Remaining future work from this review:
 ### Performance
 
 - Key cap vector art (`KeyArt.cap()`) is redrawn on every `invalidate()`, including press
-  state changes. Cache each key cap as a Bitmap per theme and pressed state, regenerating
-  only when those change. This is the largest remaining drawing-performance win.
+  state changes. Measured later (see "Typing latency, measured from one script" above): a
+  pressed letter key is 4 Canvas calls and typing invalidates only that key, so caching bitmaps
+  per theme, face, digit, pressed state and size would cost memory for a change nobody can feel.
+  Keep this only if a profiler on a low-end phone shows drawing time in a full redraw (theme
+  change or height change), which is the only path that redraws all 59 views.
 - `Prediction.suggest()` iterates all seed entries and probes the sorted index on the main
-  thread per keystroke. Likely fast enough on modern hardware but could jank on low-end
-  devices. Consider a background computation with a generation counter.
+  thread per keystroke. Measured at 11.6-14.1 us and ~2 KB per keystroke in a warm JVM
+  ("Typing latency, measured from one script" above), with one-letter prefixes at 33-55 us.
+  Answer the low-end question with a phone trace before adding a background computation with a
+  generation counter.
 - The `Prediction` model (~1.6 MB `words.bin` loaded into memory) is never released.
   Override `onTrimMemory()` to drop the model under memory pressure and reload lazily.
 - `SoorsiService.refresh()` called `ic.getTextBeforeCursor(96, 0)` on every keystroke — an
@@ -226,11 +231,15 @@ Remaining work, each with the measurement that justifies it:
   every slip it probes: about 1400 bytes for a three-letter prefix, and most of the ~1500 bytes a
   keystroke allocates. Probing the sorted index with a `char[]` key would remove it; after
   [#26](https://github.com/L-K-M/Soorsi/pull/26) the comparison already walks characters, so the
-  change is smaller there.
-- `Keyboard.start()` rebuilds all 50-55 key views on every `onStartInputView`, so moving between
-  two text fields pays for a full rebuild. Reuse the rows when the layer and the editor action are
-  unchanged and rebind only case, bar visibility and the action icon. Assert view identity in a
-  Robolectric test instead of trusting a timer.
+  change is smaller there. Measured later at 1756-2223 B per keystroke, and 22-47 KB for a
+  replacement tap, which is the same `String`-per-probe pattern; see "Typing latency, measured
+  from one script" for the seed-index obstacle that keeps this from being a small change.
+- `Keyboard.start()` rebuilt all 59 views on every `onStartInputView`, so moving between two text
+  fields paid for a full rebuild. Done in [#75](https://github.com/L-K-M/Soorsi/pull/75): the rows
+  are kept when the layer, the editor action and the address key are unchanged, and three tests
+  assert view identity, the rebuild on a new action or address key, and the kept keyboard's
+  capitalisation and cleared suggestions. A device check that the keyboard window no longer
+  flickers on a field switch is still worth having.
 - `applyTheme()` re-styles every key with `setTypeface`, `setPadding`, `setTextColor` and
   `invalidate`, each of which can request a layout pass. Batch it into one pass.
 - The height slider writes SharedPreferences on every 5 % step, so one drag rewrites the XML
@@ -262,6 +271,109 @@ Other findings from this pass that the sections above do not cover:
   the smaller bottom-row keys remain easy to tap.
 - `ChatImport.pickFile()` sends `*/*` together with `EXTRA_MIME_TYPES`; providers that ignore the
   extra show every file, and picking a PDF ends in "Couldn't read this chat".
+
+## Typing latency, measured from one script (deepseek-4-1-flash-speed review)
+
+Baseline: `main` at `745c895`, 225 unit tests green and 78 Robolectric previews. The engine
+numbers come from `python3 tools/latency.py`, added in
+[#69](https://github.com/L-K-M/Soorsi/pull/69): it compiles `Prediction`, `Words`, `SwissKeys`,
+`Vocabulary`, `WordTaps`, `AutoSpace` and `WordLearner` with JDK 17 together with
+`tools/latency/Bench.java`, replays four synthetic dialect, German, English and mixed messages
+one character at a time on the checked-in assets, and needs no Gradle slot, Android SDK or
+network. Allocation comes from `ThreadMXBean.getCurrentThreadAllocatedBytes`, which is
+deterministic where wall clock is not.
+
+| Measurement | Result |
+| --- | --- |
+| Model construction | cold 20.9 ms, warm 3.9-5.3 ms, 7.3 MB allocated, 3.66 MB held after GC |
+| One keystroke (`Context.parse` + `suggest`) | 11.6-14.1 us, 1756-2223 B |
+| One-letter prefixes, 300 learned words, two preference pairs | `a` 46.7 us, `s` 55.3 us, `e` 33.2 us, 920-968 B |
+| Two-letter prefixes | 6.6-11.5 us, ~1 KB |
+| Replacement tap (`replacements`) | 55-151 us, 22-47 KB |
+| Automatic correction on Space | 2-9 us, 1.6-4.6 KB |
+| Dictionary `find`, 120 462 entries | 0.09 us, 0 B |
+| Prefix scan (`a`, `s`, `e`) | 17-32 us, 16 B, 6 852-12 203 matches |
+| `Context.parse` of a 96-character window | 0.05 us, 184 B |
+
+View, drawing and editor-query counts come from a temporary Robolectric test in the same
+checkout (built the real IME, counted views, counted Canvas calls with a `Canvas` subclass and
+`InputConnection` queries with an `InputConnectionWrapper`, dispatched real `MotionEvent`s at a
+real spacebar). It is not committed because its millisecond timings describe Robolectric's
+software rasterizer rather than a phone, so treat those as upper bounds and the counts as the
+portable part:
+
+| Measurement | Result |
+| --- | --- |
+| Views in the input view | 59 (bar, 3 suggestions, digit row and four key rows) |
+| Full keyboard draw | 95 Canvas calls (Classic) to 252 (Skull Club); 2.2-4.1 ms in software |
+| One pressed letter key | 4 Canvas calls, 62 us in software |
+| Editor queries per keystroke | 3 (text before, selection, text after) |
+| Editor queries per spacebar drag step | 2-3; 21 for the six-step drag measured |
+| Editor queries per drag release | 3 |
+| Field switch between two ordinary text fields | 59 views rebuilt before [#75](https://github.com/L-K-M/Soorsi/pull/75), 0 after |
+
+What these settle, so nobody re-derives them:
+
+- **The ranking engine is not a bottleneck.** 13-16 us and ~2 KB per keystroke, 0.05 us to
+  parse the window, 0.09 us and zero allocation per dictionary lookup, and 7.3 MB built in
+  4-21 ms on the loader thread. Moving `suggest()` to a background thread or caching its
+  results needs a phone measurement first, not a redesign.
+- **Caching key cap bitmaps is not worth doing.** A pressed letter key costs 4 Canvas calls and
+  typing invalidates only the pressed key, so the "largest remaining drawing-performance win"
+  in the Mistral-5-nano section below is really a full redraw only on a theme or height change.
+  Drop that item rather than spending memory on bitmaps per theme, face, digit, pressed state
+  and size.
+- **Replacement taps are the allocation outlier**, not the keystroke path: 22-47 KB per call,
+  because `replacements()` and `corrections()` build one `String` per one-edit probe. The
+  dictionary search is already about half of the 55-151 us, so a `char[]` probe path through
+  `Words.find` plus a string-free seed check would remove the allocation but barely move the
+  time. The seed check is the hard part: `seeds` is a `LinkedHashMap<String, Seed>` and its
+  iteration order decides ties, so keeping the map and adding an allocation-free char[] index
+  next to it (open addressing with char comparison) is the shape of that change.
+- **The number-pad and symbol-page column drift, and the 5/6 split of the letter rows, are
+  already recorded in the Mistral-5-flash-split section above.** Measured here only as
+  confirmation: the split halves keep their own key width (`wide.png`), and the number pad's
+  bottom row (4 x 2/3 + 2/3 + 1 + 1 = 4.67 key units against 5) widens `0` against the `2`
+  above it.
+- **Spacebar drag steps are the worst interactive path in the editor contract.** Each 14 dp
+  step asks the editor 2-3 questions (`atEdge`: selection plus the text in the direction of
+  travel, and the text behind when nothing is ahead), so a ten-step drag is up to thirty
+  cross-process round trips on the thread that must answer the next key. A cached window of
+  text read once per drag was implemented and abandoned in this review: it needs
+  `onUpdateSelection` to confirm the cursor landed where the step predicted, and Robolectric
+  (and any app that does not deliver selection updates) leaves
+  `KeyboardTest.draggingSpaceNeverLeavesTheField` sending an arrow key at the text boundary,
+  which would move the focus out of the field. Any future attempt must keep that safety property and be checked on a device.
+
+Bugs and qualities found in this pass that the sections above do not cover:
+
+- **A replacement can be a case-only change.** `Ech ha grad gschribe`, tap the word: the single
+  suggestion is `Gschribe`. `replacements()` falls back to `matchCase(key, "", true)`, which
+  capitalises the word it just read. It reads as a wrong suggestion; it would be better as the
+  last slot, or only for words Soorsi does not know.
+- **The third replacement slot is often empty**: `gschribe` -> `[Gschribe, , ]`, `Laptop` ->
+  `[Laptops, laptop, ]`. Two filled slots out of three makes the strip look unfinished.
+- **`Soorsi` -> `[Door, Soot, soorsi]`.** A one-edit dictionary probe outranks the keyboard's own
+  name, and the two suggestions are unrelated words rather than spellings of the same word.
+  Confirmations (`CONFIRMED`) and personal spellings could keep the typed spelling first.
+- **`getSelectedText` is queried on every keystroke** even while the last selection callback said
+  there is no selection. Dropping that query would take a keystroke from 3 editor round trips to
+  2, but only if the app delivers `onUpdateSelection` reliably — the same dependency that made
+  the drag window unsafe, so it needs a device check rather than a test here.
+
+Open pull requests from this pass:
+
+- [#69](https://github.com/L-K-M/Soorsi/pull/69) adds `tools/latency.py`, `tools/latency/Bench.java`
+  and the "Latency" section of `docs/development.md`, so the table above can be reproduced with
+  one command. No app code changes.
+- [#75](https://github.com/L-K-M/Soorsi/pull/75) keeps the 59 key views when `onStartInputView`
+  moves between two fields with the same layer, return action and address key, refreshing only
+  the bar, the field's capitalisation and the cleared suggestions. A different action or address
+  key still rebuilds. Three tests pin the reuse, the rebuild and the kept keyboard's caps.
+
+Verified with the shared Gradle wrapper: 228 tests green (225 on `main` plus three) and
+`lintDebug` green with the same six pre-existing warnings. Not verified on a device; all input
+is synthetic and the bundled example phrases.
 
 ## Step 5 review changes
 
