@@ -19,8 +19,10 @@ import java.util.concurrent.TimeUnit;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
 import android.view.KeyEvent;
+import android.text.SpannableStringBuilder;
 import android.view.View;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -657,6 +659,43 @@ public class KeyboardTest {
         editor.setSelection(3,7);
         ime.type(" ");
         assertEquals("teh ", editor.getText().toString());
+    }
+
+    private List<Integer> recordKeys(InputConnection target) {
+        List<Integer> keys = new ArrayList<>();
+        ReflectionHelpers.setField(ime, "mStartedInputConnection", new InputConnectionWrapper(target, false) {
+            @Override public boolean sendKeyEvent(KeyEvent event) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) keys.add(event.getKeyCode());
+                return true;
+            }
+        });
+        return keys;
+    }
+
+    @Test public void draggingSpaceNeverLeavesTheField() {
+        List<Integer> keys = recordKeys(ime.getCurrentInputConnection());
+        ime.moveCursor(1);
+        ime.moveCursor(-1);
+        ime.type("Hoi");
+        ime.moveCursor(1);
+        assertEquals(List.of(), keys);
+        ime.moveCursor(-1);
+        editor.setSelection(0);
+        ime.moveCursor(-1);
+        ime.moveCursor(1);
+        editor.setSelection(0, 3);
+        ime.moveCursor(1);
+        assertEquals(List.of(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DPAD_RIGHT), keys);
+    }
+
+    @Test public void terminalsStillGetArrowKeys() {
+        List<Integer> keys = recordKeys(new BaseInputConnection(editor, true) {
+            private final Editable empty = new SpannableStringBuilder();
+            @Override public Editable getEditable() { return empty; }
+        });
+        ime.moveCursor(-1);
+        assertEquals(List.of(KeyEvent.KEYCODE_DPAD_LEFT), keys);
     }
 
     @Test public void mixedTypingAndShift() {
