@@ -439,6 +439,28 @@ public class KeyboardTest {
         }
     }
 
+    @Test public void addressFieldsSwapTheCommaWithTheirOwnSymbol() throws Exception {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
+        ime.onStartInputView(info, false);
+        render(keyboard,320,0,"email");
+        render(keyboard,780,0,"email-wide");
+        tap("a"); tap("@"); tap("b");
+        assertNull(find(keyboard, ","));
+        tap("?123");
+        render(keyboard,320,0,"email-symbols");
+        assertNull(find(keyboard, "@"));
+        tap(","); tap("ABC");
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI;
+        ime.onStartInputView(info, false);
+        render(keyboard,320,0,"url");
+        tap("/"); tap("?123"); tap(",");
+        assertEquals("a@b,/,", editor.getText().toString());
+        info.inputType = InputType.TYPE_CLASS_TEXT;
+        ime.onStartInputView(info, false);
+        tap(","); tap("?123"); tap("@"); tap("/");
+        assertNull(find(keyboard, ","));
+    }
+
     @Test @Config(qualifiers="de-rCH-w360dp-h750dp-night-mdpi")
     public void darkPreview() throws Exception {
         keyboard.suggest(new String[]{"Ech","Guten","Hello"});
