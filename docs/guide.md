@@ -1,0 +1,97 @@
+# Typing with Soorsi
+
+[Back to the README](../README.md)
+
+## Try it
+
+1. Install Soorsi on Android 8.1 or later.
+2. Open **Soorsi** and tap **Open keyboard settings**. Enable Soorsi in Android.
+3. Return to the app and tap **Choose keyboard**. Select Soorsi.
+4. Try typing `Ech ha grad s Up`, `Can you send me the Rech` or `die Stras` in the test field.
+
+Tap a suggestion to complete a word. Soorsi adds a space at the end of a message and keeps existing spaces and punctuation in place. Hold a suggestion to save it under **My words**.
+
+When you tap near the edge of a letter, Soorsi also considers nearby keys. If you type `wvag` with **v** just below **h** and **g** just below **t**, Soorsi can correct it to `what` when you press Space. You can still tap the suggestion with **Fix common typos** and **Learn as I type** turned off.
+
+- Slide to another letter or digit before lifting your finger to change the key. Press Backspace or Enter directly to use it.
+- Hold Backspace to delete faster. Double-tap or hold Shift for Caps Lock.
+- Drag the spacebar sideways to move the cursor. On the letter layout in ordinary text fields, tap Space twice quickly after a word to insert a period and a space.
+- In email fields, `@` takes the place of the comma. In web address fields, `/` takes its place. The comma moves to the symbol page. The globe opens Android’s keyboard picker.
+
+With TalkBack or Switch Access, the same gestures are available as actions. Backspace offers **Delete word** in fields that offer suggestions, the spacebar offers **Move cursor left** and **Move cursor right**, and Shift offers **Caps lock**.
+
+## Typing settings
+
+All four switches are on by default. You can change them independently in Soorsi.
+
+- **Space after punctuation** adds a space after a period, comma, question mark, exclamation mark, colon or semicolon at the end of a message. Pressing space yourself won’t double it. Punctuation stays together in `?!` and `...`, as do digits in `3.14`, `4,50` and `12:30`.
+- **Fix common typos** checks the word when you type a space or punctuation. For example, `vool!` becomes `cool!`. Press Backspace immediately to undo the correction. You can then press space or punctuation again to keep your spelling this time.
+- **Key vibration** controls feedback when tapping, holding or sliding across keys.
+- **Learn as I type** remembers unfamiliar words you finish three times. You can turn learning off and still use the words you saved.
+
+Soorsi recognizes addresses starting with `https://` or `www.` and words containing `@`. In a chat, typing `@` in `first.last@example.com` removes spaces Soorsi added after the dots. An explicit space separates sentences. Press Backspace immediately to undo the join. In a chat, if you type `soorsi.ch` you may see `soorsi. Ch` until you press Space, Enter, `/` or `?`. Soorsi then joins the address. This works for `.ch`, `.com`, `.net` and `.org` if you didn't press Space after the dot. For other endings, tap Backspace once just after the dot to remove the automatic space.
+
+### How Soorsi decides
+
+If a word appears in the English or German dictionary, any of the three phrase collections, **My words**, either side of a spelling preference or your learned words, Soorsi leaves it alone. The dialect vocabulary covers only a sample of local spellings. You can save a missing word to protect it in future.
+
+The suggestion bar weighs how close your finger was to each letter on the current layout. For words of four letters or more it can combine two near misses. When there’s no good match, it also checks the example phrases for words with neighbouring letters. If the spelling is still unfamiliar, you can hold your typed word in the bar to save it.
+
+Automatic correction can replace two letters in a word of four or more letters when both taps landed near the intended keys. Short words need especially close taps. Longer words allow more leeway because more letters match. Each replacement must still be a neighbouring key on the Swiss QWERTZ layout. Soorsi also checks for a single slip, adjacent letters typed in reverse order and repeated taps.
+
+Soorsi considers word frequency and the previous one or two words. An automatic change needs a strong match and a clear lead over the next candidate. For example, `trst` could mean `test` or `trat`. A tap on **r** very close to **e**, or the preceding words `das ist ein`, can give `test` enough support to win.
+
+## Keyboard height
+
+Open Soorsi and tap **Try typing here** to show the keyboard. Drag **Keyboard height** to resize it while you type. The slider saves your choice automatically, from 80% to 130% in 5% steps. **Reset** restores 100%.
+
+The same setting applies to letters, symbols and the number pad in every theme. On short screens, Soorsi limits the maximum height to leave room for the text field.
+
+## Keyboard themes
+
+Tap **Keyboard theme** in Soorsi to switch designs. The change takes effect immediately and carries across apps. All five layouts have the same tap targets and keep the digits in place on both symbol pages. Key labels follow the system font size and stay inside their keys, and a long suggestion is shortened in the middle so its ending stays visible. Number and phone fields still open a dedicated keypad, which also carries the globe for Android’s keyboard picker.
+
+| Memphis (default) | Skull Club |
+| --- | --- |
+| ![Memphis keyboard with bold geometric keys](memphis.png) | ![Skull Club keyboard with pixel skulls and lime numbers](skull.png) |
+| **Sunset Drive** | **Bubblegum** |
+| ![Sunset Drive keyboard with twin striped suns](sunset.png) | ![Bubblegum keyboard with candy colours](bubblegum.png) |
+
+**Classic** follows the system light or dark appearance. The theme images above are generated by the Android layout tests using sample suggestions. The original 16×16 [skull artwork](../tools/skull.txt) uses five colours and is drawn at integer scale. Its PNG is checked in, so no art tools are required to build the app.
+
+## Teach Soorsi your spellings
+
+Use **Prefer a spelling** to pair a form you see with the version you use, for example `isch → esch`. Type `isch` to get `esch` as a suggestion. The preference also influences next-word suggestions. It never changes your text automatically. Remove the pair with the × beside it.
+
+### Learn as I type
+
+Finish a new word with Space, punctuation or Enter. After three uses, Soorsi offers it as a completion and protects it from autocorrection. The first two uses count only in memory while the keyboard service is running. Turning learning off clears pending counts. Accepted autocorrections and suggestions do not teach the keyboard a new word. Undo a correction and finish the word again to count your own spelling.
+
+Soorsi learns individual words of 3–32 Latin letters with an optional initial capital. It combines upper- and lowercase variants. Paste, existing text and words containing numbers are excluded. Use **My words** for a spelling you want to save immediately.
+
+Open **Review learned words** to uncheck words and save. To forget them all, clear the selection, save and confirm. Words approved in earlier versions also appear here.
+
+### Optional WhatsApp import
+
+You can also add words manually from an export, even with **Learn as I type** off.
+
+1. Export a single WhatsApp chat **without media** and save the .txt or .zip on your phone.
+2. In **Soorsi → Import from WhatsApp**, pick the file, then select your own sender label. If two people use the same label, cancel and use a different chat.
+3. Check the words you want to use. Numbers indicate how many of your messages contained each word. Choose **Learn**.
+4. Use **Review learned words** to manage imported words alongside words learned by typing.
+
+The reader supports common Android and iOS UTF-8 WhatsApp timestamp formats. It uses only the first line of each recognized message with the chosen label. Quoted or forwarded content can appear under your label, so review the list. It looks for Latin words of 3–32 letters, including ß and the apostrophe in `don't`, in at least three separate messages. Media, call and deleted-message notices are ignored. It folds case and offers the 300 most frequent matches. Repeated imports keep the greater count for each chosen word. Counts boost matching completions and existing phrase predictions. They cannot trigger an automatic correction.
+
+Choose a file up to 16 MiB. For ZIP exports, use a single text file and keep both the archive and its unpacked contents under this limit. A very large chat keeps its first 50 000 different words and its first 2 048 sender labels instead of failing.
+
+## Local vocabulary
+
+The [dialect examples](../app/src/main/assets/soorsi.txt) are original, illustrative phrases for Sursee and the surrounding area. They include alternative spellings and mixed-language messages. The [dialect notes](../DIALECT.md) identify the five speaker-confirmed spellings and the regional sources used to check individual words. The sentences are illustrative and welcome further local feedback.
+
+Soorsi ranks completions from all three vocabularies. It checks the preceding one or two words against [German](../app/src/main/assets/german.txt), [English](../app/src/main/assets/english.txt) and dialect phrases. After a space, phrase matches come first. Soorsi fills spare slots with common words in the likely language, or offers sentence starters when the language is unclear.
+
+## Privacy
+
+The keyboard runs on the device and requests no internet permission. It reads up to 96 characters before the cursor for context in supported text fields. It checks the selection and following character before replacing text. Nearby letter choices are kept in memory only for the current word. Tap positions are never saved. Soorsi skips predictions, automatic spacing and corrections in password, number, URL, email address and other restricted fields, including those marked for no suggestions or no personalized learning. It relies on apps to identify those fields.
+
+Learning also skips fields marked for search or filtering. Soorsi saves your theme, keyboard height, typing settings, manual spellings, preference pairs and learned words with counts in private app storage. It stores no messages, timestamps, app names or typing history. Optional import reads only the export you choose. Soorsi saves no sender names or copy of the file.
