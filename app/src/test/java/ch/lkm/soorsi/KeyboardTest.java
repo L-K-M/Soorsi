@@ -195,6 +195,16 @@ public class KeyboardTest {
         assertEquals("Hoi. hans@example.ch", editor.getText().toString());
     }
 
+    @Test public void dottedAddressesRespectExplicitSpacesAndBackspace() {
+        typeKeys("hoi. First.Lasx");
+        ime.backspace();
+        deliverBackspaceKey();
+        typeKeys("t@");
+        assertEquals("hoi. First.Last@", editor.getText().toString());
+        ime.backspace();
+        assertEquals("hoi. First. Last", editor.getText().toString());
+    }
+
     @Test public void onlyJoinCompletedDomainEndingsAfterAnAutomaticSpace() {
         typeKeys("Hoi.Chunsch hüt?gib soorsi.Ch example.com/docs");
         assertEquals("Hoi. Chunsch hüt? gib soorsi.ch example.com/docs", editor.getText().toString());
@@ -208,16 +218,16 @@ public class KeyboardTest {
         typeKeys("soorsi.Ch");
         assertEquals("soorsi. Ch",
                 ime.getCurrentInputConnection().getTextBeforeCursor(96, 0).toString());
-        assertEquals(new AutoSpace("soorsi. ", "Ch"),
+        assertEquals(new AutoSpace("soorsi. ", "Ch", "soorsi. Ch"),
                 ReflectionHelpers.getField(ime, "automaticSpace"));
         ime.backspace();
-        assertEquals(new AutoSpace("soorsi. ", "C"),
+        assertEquals(new AutoSpace("soorsi. ", "C", "soorsi. C"),
                 ReflectionHelpers.getField(ime, "automaticSpace"));
         deliverBackspaceKey();
         assertEquals("soorsi. C", editor.getText().toString());
         ime.type("h");
         assertEquals("soorsi. Ch", editor.getText().toString());
-        assertEquals(new AutoSpace("soorsi. ", "Ch"),
+        assertEquals(new AutoSpace("soorsi. ", "Ch", "soorsi. Ch"),
                 ReflectionHelpers.getField(ime, "automaticSpace"));
         var connection = ime.getCurrentInputConnection();
         assertEquals("soorsi. Ch", connection.getTextBeforeCursor(96, 0).toString());

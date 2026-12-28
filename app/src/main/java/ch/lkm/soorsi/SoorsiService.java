@@ -323,9 +323,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private boolean joinEmail(InputConnection ic, AutoSpace pending) {
         String expected = tail(pending.before() + pending.suffix());
         String original = pending.local();
-        if (original == null || !original.contains(". ") || !expected.endsWith(original)
-                || pending.capitalized()) return false;
-        return replace(ic, expected, original, original.replace(". ", ".") + "@");
+        if (original == null || !original.contains(". ") || !expected.endsWith(original)) return false;
+        // Only join automatic gaps. An explicit tap on Space clears the pending candidate.
+        String inserted = original.replace(". ", ".") + "@";
+        if (!replace(ic, expected, original, inserted)) return false;
+        String after = tail(expected.substring(0, expected.length() - original.length()) + inserted);
+        undo = new Undo(after, inserted, original, false);
+        return true;
     }
 
     private boolean joinDomain(InputConnection ic, AutoSpace pending, String text) {
@@ -457,10 +461,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         automaticSpace = null;
         if (!restored) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
-            if (partialDomain) {
-                String suffix = pending.suffix();
-                automaticSpace = new AutoSpace(pending.before(), suffix.substring(0, suffix.length() - 1));
-            }
+            if (partialDomain) automaticSpace = pending.shortened();
         }
         changed(true);
     }

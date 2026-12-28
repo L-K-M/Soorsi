@@ -1,15 +1,14 @@
 package ch.lkm.soorsi;
 
 /** A space that Soorsi inserted and the short, possible domain ending typed after it. */
-record AutoSpace(String before, String suffix, String local, boolean capitalized) {
+record AutoSpace(String before, String suffix, String local) {
     AutoSpace(String before) {
-        this(before, "", null, false);
+        this(before, "", null);
     }
 
     static AutoSpace afterDot(String before, String current, AutoSpace previous) {
         String local = null;
-        boolean capitalized = false;
-        if (previous != null && previous.local() != null && !previous.capitalized()
+        if (previous != null && previous.local() != null
                 && current.endsWith(previous.local())) {
             local = previous.local() + ". ";
         } else {
@@ -18,10 +17,9 @@ record AutoSpace(String before, String suffix, String local, boolean capitalized
             if (start < current.length()) {
                 String fragment = current.substring(start);
                 local = fragment + ". ";
-                capitalized = Character.isUpperCase(fragment.charAt(0));
             }
         }
-        return new AutoSpace(before, "", local, capitalized);
+        return new AutoSpace(before, "", local);
     }
 
     static boolean punctuation(String text) {
@@ -66,7 +64,13 @@ record AutoSpace(String before, String suffix, String local, boolean capitalized
         if (!before.endsWith(". ") || before.length() < 3 || text.length() != 1 || suffix.length() >= 64
                 || !Character.isLetterOrDigit(before.charAt(before.length() - 3))
                 || !emailPart(text.charAt(0))) return null;
-        return new AutoSpace(before, suffix + text, local == null ? null : local + text, capitalized);
+        return new AutoSpace(before, suffix + text, local == null ? null : local + text);
+    }
+
+    // Called only after deleting a character from the suffix we just checked.
+    AutoSpace shortened() {
+        return new AutoSpace(before, suffix.substring(0, suffix.length() - 1),
+                local == null ? null : local.substring(0, local.length() - 1));
     }
 
     boolean domain() {
