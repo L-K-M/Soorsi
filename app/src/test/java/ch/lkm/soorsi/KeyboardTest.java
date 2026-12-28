@@ -2122,6 +2122,23 @@ public class KeyboardTest {
         assertEquals(Map.of("soorsilüt", 3), new Preferences(ime).learned());
     }
 
+    @Test public void rememberReadsFreshLearnedCountNotStaleSnapshot() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        // Graduate a word through the normal flow.
+        for (int i = 0; i < 3; i++) typeKeys("soorsilearn ");
+        assertEquals(Map.of("soorsilearn", 3), prefs.learned());
+        // Simulate the real-device condition where the preference listener has not
+        // yet fired: the personal snapshot still shows the word as unknown.
+        ReflectionHelpers.setField(ime, "personal", Vocabulary.EMPTY);
+        ReflectionHelpers.setField(ime, "typedWord", "soorsilearn");
+        // remember() must read fresh from prefs and increment the existing count.
+        ReflectionHelpers.callInstanceMethod(ime, "remember");
+        assertEquals(Map.of("soorsilearn", 4), prefs.learned());
+        // A second call increments again, proving the fresh read is consistent.
+        ReflectionHelpers.callInstanceMethod(ime, "remember");
+        assertEquals(Map.of("soorsilearn", 5), prefs.learned());
+    }
+
     @Test public void learnsRejectedCorrectionsOnlyWhenKept() {
         Preferences prefs = new Preferences(ime);
         for (int i = 0; i < 3; i++) typeKeys("vool ");
