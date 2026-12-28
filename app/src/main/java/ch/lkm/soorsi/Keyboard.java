@@ -28,6 +28,7 @@ final class Keyboard extends LinearLayout {
         void backspace();
         void enter();
         void choose(String word);
+        void saveWord(String word);
         void switchKeyboard();
         void moveCursor(int direction);
         void requestPredictions();
@@ -66,8 +67,13 @@ final class Keyboard extends LinearLayout {
         for (int i = 0; i < suggestions.length; ++i) {
             Key k = key(bar, "", 1, Face.WORD, 16);
             k.setEllipsize(TextUtils.TruncateAt.END);
+            k.setLongClickable(true);
 
             k.setOnClickListener(v -> listener.choose(k.getText().toString()));
+            k.setOnLongClickListener(v -> {
+                listener.saveWord(k.getText().toString());
+                return true;
+            });
             suggestions[i] = k;
         }
         clearSuggestions();
@@ -142,7 +148,13 @@ final class Keyboard extends LinearLayout {
 
     void suggest(String[] words) {
         for (int i = 0; i < suggestions.length; i++) {
-            suggestions[i].setText(words[i]);
+            Key key = suggestions[i];
+            if (key.isPressed() && !words[i].contentEquals(key.getText())) {
+                key.removeCallbacks(key.save);
+                key.consumed = true;
+                key.setPressed(false);
+            }
+            key.setText(words[i]);
             suggestions[i].setVisibility(words[i].isEmpty() ? INVISIBLE : VISIBLE);
         }
     }
@@ -351,6 +363,14 @@ final class Keyboard extends LinearLayout {
             }
         };
 
+        // Holding a suggestion keeps the word instead of completing it.
+        private final Runnable save = new Runnable() {
+            @Override public void run() {
+                if (consumed || !isPressed() || !isAttachedToWindow()) return;
+                performLongClick();
+            }
+        };
+
         Key(String value, Face face, int size) {
             super(Keyboard.this.getContext());
             this.value = value;
@@ -426,6 +446,7 @@ final class Keyboard extends LinearLayout {
                         armed = true;
                     }
                     if (shift) postDelayed(capsLock, 500);
+                    if (face == Face.WORD) postDelayed(save, 500);
                 }
                 case MotionEvent.ACTION_MOVE -> {
                     if (held != this) return true;
@@ -458,6 +479,7 @@ final class Keyboard extends LinearLayout {
                     owner.setPressed(false);
                     owner.removeCallbacks(owner.repeat);
                     owner.removeCallbacks(owner.capsLock);
+                    owner.removeCallbacks(owner.save);
                     owner.armed = false;
                     if (click) owner.performClick();
                 }
@@ -517,6 +539,7 @@ final class Keyboard extends LinearLayout {
             owner.setPressed(false);
             owner.removeCallbacks(owner.repeat);
             owner.removeCallbacks(owner.capsLock);
+            owner.removeCallbacks(owner.save);
             owner.armed = false;
             owner.consumed = false;
             target.setPressed(true);
@@ -538,6 +561,7 @@ final class Keyboard extends LinearLayout {
             boolean click = type && owner.isPressed() && !owner.consumed;
             owner.removeCallbacks(owner.repeat);
             owner.removeCallbacks(owner.capsLock);
+            owner.removeCallbacks(owner.save);
             owner.setPressed(false);
             owner.consumed = true;
             delegate = null;
@@ -547,11 +571,20 @@ final class Keyboard extends LinearLayout {
 
         @Override public boolean performClick() { return super.performClick(); }
 
+        @Override public boolean performLongClick() {
+            if (face == Face.WORD) {
+                consumed = true;
+                if (haptic) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            }
+            return super.performLongClick();
+        }
+
         @Override protected void onDetachedFromWindow() {
             removeCallbacks(repeat);
             removeCallbacks(capsLock);
             armed = false;
             if (held == this) held = null;
+            removeCallbacks(save);
             super.onDetachedFromWindow();
         }
     }

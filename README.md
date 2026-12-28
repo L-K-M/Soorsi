@@ -49,7 +49,7 @@ Tap **Keyboard theme** in Soorsi to switch designs. The change takes effect imme
 
 ## Teach Soorsi your spellings
 
-Use **Prefer a spelling** to pair a form you see with the version you use, for example `isch → esch`. Type `isch` to get `esch` as a suggestion. The preference also influences next-word suggestions. It never changes your text automatically. Remove the pair with the × beside it.
+Hold a suggestion in the bar to save it under **My words**; a tap still completes the word. Use **Prefer a spelling** to pair a form you see with the version you use, for example `isch → esch`. Type `isch` to get `esch` as a suggestion. The preference also influences next-word suggestions. It never changes your text automatically. Remove the pair with the × beside it.
 
 ### Learn as I type
 

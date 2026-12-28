@@ -11,6 +11,7 @@
     <string name="auto_space">Space after punctuation</string>
     <string name="autocorrect">Fix common typos</string>
     <string name="haptic">Key vibration</string>
+    <string name="remember">Soorsi will remember %1$s.</string>
     <string name="undo">Backspace undoes a correction.</string>
     <string name="vocabulary">My words</string>
     <string name="word_hint">Add a spelling</string>

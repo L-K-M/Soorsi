@@ -176,6 +176,7 @@ public class DigitRowTest {
         @Override public void enter() {}
         @Override public void choose(String word) {}
         @Override public void switchKeyboard() { pickerRequests++; }
+        @Override public void saveWord(String word) {}
         @Override public void moveCursor(int direction) {}
         @Override public void requestPredictions() {}
         @Override public void doubleSpace() {}

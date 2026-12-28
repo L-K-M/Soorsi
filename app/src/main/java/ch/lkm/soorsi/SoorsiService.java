@@ -12,6 +12,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.Toast;
 
 import java.io.IOException;
 import java.util.Map;
@@ -454,6 +455,15 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         }
         changed(space || mark || (automaticSpace != null && automaticSpace.fresh())
                 || (capsMode & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0);
+    }
+
+    // A held suggestion adds the word to My words; tap still completes it.
+    @Override public void saveWord(String word) {
+        InputConnection ic = getCurrentInputConnection();
+        if (!active || !predict || !board.wantsSuggestions() || word.isEmpty() || ic == null
+                || offeredFor == null || !offeredFor.equals(before(ic))) return;
+        prefs.change(word, true);
+        Toast.makeText(this, getString(R.string.remember, word), Toast.LENGTH_SHORT).show();
     }
 
     @Override public void choose(String word) {
