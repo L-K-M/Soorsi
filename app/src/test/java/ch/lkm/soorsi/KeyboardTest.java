@@ -183,6 +183,72 @@ public class KeyboardTest {
         assertEquals("cool. ", editor.getText().toString());
     }
 
+    @Test public void spaceTapInRestrictedFieldsReadsNoContextAndStoresNothing() {
+        android.view.inputmethod.InputConnection real = ime.getCurrentInputConnection();
+        int text = InputType.TYPE_CLASS_TEXT;
+        int[] variations = {InputType.TYPE_TEXT_VARIATION_PASSWORD,
+                InputType.TYPE_TEXT_VARIATION_URI, InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS};
+        for (int variation : variations) {
+            info.inputType = text | variation;
+            info.imeOptions = 0;
+            ime.onStartInputView(info, true);
+            editor.setText("");
+            editor.setSelection(0);
+            assertRestrictedSpaceTap(real, "variation " + variation);
+        }
+        info.inputType = text;
+        info.imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
+        ime.onStartInputView(info, true);
+        editor.setText("");
+        editor.setSelection(0);
+        assertRestrictedSpaceTap(real, "no personalized learning");
+    }
+
+    private void assertRestrictedSpaceTap(android.view.inputmethod.InputConnection real, String label) {
+        assertFalse(label, keyboard.wantsSuggestions());
+        java.util.concurrent.atomic.AtomicInteger reads = new java.util.concurrent.atomic.AtomicInteger();
+        ReflectionHelpers.setField(ime, "mStartedInputConnection",
+                new android.view.inputmethod.InputConnectionWrapper(real, true) {
+                    @Override public CharSequence getTextBeforeCursor(int n, int flags) {
+                        reads.incrementAndGet();
+                        return super.getTextBeforeCursor(n, flags);
+                    }
+                });
+        ime.type("a");
+        ime.type(" ");
+        ime.type(" ");
+        assertEquals(label, "a  ", editor.getText().toString());
+        assertEquals(label, 0, reads.get());
+        assertNull(label, ReflectionHelpers.getField(ime, "spaceContext"));
+    }
+
+    @Test public void doubleSpaceFallsBackToLiteralSpaceWhenDeleteFails() {
+        typeKeys("Hoi");
+        tap("Soorsi"); // first tap inserts a space: "Hoi "
+        assertEquals("Hoi ", editor.getText().toString());
+        android.view.inputmethod.InputConnection real = ime.getCurrentInputConnection();
+        ReflectionHelpers.setField(ime, "mStartedInputConnection",
+                new android.view.inputmethod.InputConnectionWrapper(real, true) {
+                    @Override public boolean deleteSurroundingText(int beforeLength, int afterLength) {
+                        return false;
+                    }
+                });
+        tap("Soorsi"); // second tap fires doubleSpace, but the editor refuses the delete
+        assertEquals("Hoi  ", editor.getText().toString());
+    }
+
+    @Test public void doubleSpaceDoesNotFireWithUnreportedSelection() {
+        typeKeys("ab cd xy");
+        editor.setSelection(5);
+        tap("Soorsi"); // first tap inserts a space at 5: "ab cd  xy"
+        assertEquals("ab cd  xy", editor.getText().toString());
+        // Select " x" (indices 6-7) WITHOUT notifying the IME: no onUpdateSelection
+        // call, simulating a selection-update callback that has not arrived yet.
+        editor.setSelection(6, 8);
+        tap("Soorsi"); // second tap must not run the shortcut over the selection
+        assertEquals("ab cd  y", editor.getText().toString());
+    }
+
     private void typeKeys(String keys) {
         for (char key : keys.toCharArray()) ime.type(String.valueOf(key));
     }

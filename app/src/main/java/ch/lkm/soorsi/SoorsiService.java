@@ -322,7 +322,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
         boolean space = text.equals(" ");
-        String prior = space ? before(ic) : null;
+        // Restricted fields get no context reads and no stored context at all.
+        String prior = (space && predict) ? before(ic) : null;
         undo = null;
         AutoSpace pending = automaticSpace;
         automaticSpace = null;
@@ -336,7 +337,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 && typedWord.length() < WordLearner.MAX_LENGTH) {
             typedWord += text;
         } else typedWord = "";
-        if (space) {
+        if (space && predict) {
             // Remember the context only when this tap actually inserted a space,
             // so a double-tap can verify its second tap refers to the same insertion.
             String now = before(ic);
@@ -419,10 +420,17 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
         if (!predict) { type(" "); return; }
+        // Never run the shortcut over an active selection, even one whose
+        // selection-update callback has not reached the IME yet.
+        CharSequence selected = ic.getSelectedText(0);
+        if (selected != null && selected.length() != 0) {
+            type(" ");
+            return;
+        }
         // Replace the first tap's space only when the text before the cursor is
-        // still exactly what that tap produced. If the cursor moved, a selection
-        // was made, or anything else changed in between, the two taps no longer
-        // refer to the same insertion: keep a literal space instead.
+        // still exactly what that tap produced. If the cursor moved or anything
+        // else changed in between, the two taps no longer refer to the same
+        // insertion: keep a literal space instead.
         String current = before(ic);
         if (spaceContext == null || current == null || !spaceContext.equals(current)) {
             type(" ");
@@ -433,7 +441,12 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         automaticSpace = null;
         typedWord = "";
         spaceContext = null;
-        ic.deleteSurroundingText(1, 0);
+        if (!ic.deleteSurroundingText(1, 0)) {
+            // The editor refused the deletion; keep a literal second space
+            // rather than typing a period after the existing space.
+            type(" ");
+            return;
+        }
         type(".");
         type(" ");
     }
