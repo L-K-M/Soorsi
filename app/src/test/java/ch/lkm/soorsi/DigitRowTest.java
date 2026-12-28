@@ -178,5 +178,6 @@ public class DigitRowTest {
         @Override public void switchKeyboard() { pickerRequests++; }
         @Override public void moveCursor(int direction) {}
         @Override public void requestPredictions() {}
+        @Override public void doubleSpace() {}
     }
 }

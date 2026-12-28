@@ -31,6 +31,7 @@ final class Keyboard extends LinearLayout {
         void switchKeyboard();
         void moveCursor(int direction);
         void requestPredictions();
+        void doubleSpace();
     }
 
     private enum Layer { ABC, SYMBOLS, MORE, NUMBER }
@@ -46,7 +47,7 @@ final class Keyboard extends LinearLayout {
     private boolean haptic;
     private int action;
     private String comma = ",";
-    private long lastShift;
+    private long lastShift, lastSpace;
 
     Keyboard(Context context, Listener listener) {
         super(context);
@@ -128,6 +129,7 @@ final class Keyboard extends LinearLayout {
         upper = caps;
         locked = chosenShift = false;
         lastShift = 0;
+        lastSpace = 0;
         clearSuggestions();
         show(numbers ? Layer.NUMBER : Layer.ABC);
     }
@@ -147,6 +149,7 @@ final class Keyboard extends LinearLayout {
 
     private void show(Layer next) {
         layer = next;
+        lastSpace = 0;
         letters.clear();
         shiftKey = null;
         removeViews(1, getChildCount() - 1);
@@ -196,7 +199,18 @@ final class Keyboard extends LinearLayout {
         chars(bottom, abc ? comma : "_");
         Key space = key(bottom, "Soorsi", 4.4f, Face.SPACE, 15);
         space.space = true;
-        space.command(R.string.space, () -> type(" "));
+        space.command(R.string.space, () -> {
+            if (layer == Layer.ABC && predict) {
+                long now = SystemClock.uptimeMillis();
+                if (lastSpace != 0 && now - lastSpace < 400) {
+                    lastSpace = 0;
+                    listener.doubleSpace();
+                    return;
+                }
+                lastSpace = now;
+            }
+            type(" ");
+        });
         chars(bottom, abc ? "." : "'");
         enter(bottom, 1.8f);
         updateCase();
@@ -283,6 +297,7 @@ final class Keyboard extends LinearLayout {
 
     private void type(String text) {
         if (layer == Layer.ABC) autoShift(false);
+        if (!text.equals(" ")) lastSpace = 0;
         if (text.equals(" ") && layer != Layer.NUMBER && layer != Layer.ABC) show(Layer.ABC);
         listener.type(text);
     }

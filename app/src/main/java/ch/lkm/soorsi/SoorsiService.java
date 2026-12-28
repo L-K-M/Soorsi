@@ -46,6 +46,9 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private boolean active, predict, multiLine;
     private int action, capsMode;
     private String offeredFor, restoredText;
+    // Text before the cursor right after a space tap changed it; used to verify
+    // that a double-tap's second tap still refers to the same insertion.
+    private String spaceContext;
     private AutoSpace automaticSpace;
     private Undo undo;
     private Field field;
@@ -135,6 +138,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         boolean same = restarting && active && board.started() && next.equals(field)
                 && info.fieldId > 0 && ic != null && ic == fieldConnection
                 && (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT;
+        spaceContext = null;
         fieldConnection = ic;
         field = next;
         active = true;
@@ -183,6 +187,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         undo = null;
         restoredText = null;
         automaticSpace = null;
+        spaceContext = null;
         offeredFor = null;
         personal = Vocabulary.EMPTY;
         main.removeCallbacks(refresh);
@@ -205,6 +210,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
             undo = null;
             restoredText = null;
             automaticSpace = null;
+            spaceContext = null;
             offeredFor = null;
             board.clearSuggestions();
             main.removeCallbacks(refresh);
@@ -422,11 +428,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     @Override public void type(String text) {
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
+        boolean space = text.equals(" ");
+        // Restricted fields get no context reads and no stored context at all.
+        String prior = (space && predict) ? before(ic) : null;
         undo = null;
         AutoSpace pending = automaticSpace;
         automaticSpace = null;
         boolean mark = AutoSpace.punctuation(text);
-        boolean space = text.equals(" ");
         boolean handled = pending != null && followSpace(ic, pending, text);
         if (!handled && predict && (space || mark)) handled = finishWord(ic, text, mark, pending);
         restoredText = null;
@@ -436,6 +444,14 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 && typedWord.length() < WordLearner.MAX_LENGTH) {
             typedWord += text;
         } else typedWord = "";
+        if (space && predict) {
+            // Remember the context only when this tap actually inserted a space,
+            // so a double-tap can verify its second tap refers to the same insertion.
+            String now = before(ic);
+            spaceContext = now != null && now.endsWith(" ") && !now.equals(prior) ? now : null;
+        } else {
+            spaceContext = null;
+        }
         changed(space || mark || (automaticSpace != null && automaticSpace.fresh())
                 || (capsMode & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0);
     }
@@ -446,6 +462,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         undo = null;
         restoredText = null;
         typedWord = "";
+        spaceContext = null;
         Prediction.Context context = Prediction.Context.parse(offeredFor);
         String original = offeredFor;
         CharSequence next = following(ic);
@@ -474,6 +491,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (restored) typedWord = last != null && last.typed && learning() ? last.original : "";
         else if (!typedWord.isEmpty()) typedWord = typedWord.substring(0, typedWord.length() - 1);
         automaticSpace = null;
+        spaceContext = null;
         if (!restored) {
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
             if (partialDomain) automaticSpace = pending.shortened();
@@ -486,6 +504,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (!active || ic == null) return;
         undo = null;
         restoredText = null;
+        spaceContext = null;
         if (automaticSpace != null) {
             if (automaticSpace.fresh()) replace(ic, automaticSpace.before(), " ", "");
             else if (automaticSpace.domain()) joinDomain(ic, automaticSpace, "");
@@ -520,11 +539,32 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         undo = null;
         restoredText = null;
         automaticSpace = null;
+        spaceContext = null;
         sendDownUpKeyEvents(direction > 0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
         changed(true);
     }
 
     @Override public void switchKeyboard() {
         getSystemService(InputMethodManager.class).showInputMethodPicker();
+    }
+
+    @Override public void doubleSpace() {
+        InputConnection ic = getCurrentInputConnection();
+        if (!active || ic == null) return;
+        String expected = spaceContext;
+        // Replace only our first space after a word. The normal replacement
+        // guard checks both sides, selection and cursor movement immediately.
+        if (!predict || expected == null || expected.length() < 2
+                || !Character.isLetterOrDigit(expected.codePointBefore(expected.length() - 1))
+                || !replace(ic, expected, " ", ". ")) {
+            type(" ");
+            return;
+        }
+        undo = null;
+        restoredText = null;
+        automaticSpace = new AutoSpace(tail(expected.substring(0, expected.length() - 1) + ". "));
+        typedWord = "";
+        spaceContext = null;
+        changed(true);
     }
 }
