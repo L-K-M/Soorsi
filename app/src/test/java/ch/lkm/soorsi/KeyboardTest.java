@@ -558,6 +558,25 @@ public class KeyboardTest {
         assertEquals("Soorsi ", editor.getText().toString());
     }
 
+    @Test public void suggestionsWaitForAUsableCursorBoundary() {
+        ime.type("Soo");
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(suggestionText().isEmpty());
+        editor.setSelection(1);
+        ime.onUpdateSelection(2, 2, 1, 1, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(suggestionText().isEmpty());
+    }
+
+    private String suggestionText() {
+        ViewGroup bar = (ViewGroup) keyboard.getChildAt(0);
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            text.append(((TextView) bar.getChildAt(i)).getText());
+        }
+        return text.toString();
+    }
+
     private void render(View view, int width, int height, String name) throws IOException {
         view.measure(makeMeasureSpec(width, EXACTLY),
                 height == 0 ? makeMeasureSpec(0, UNSPECIFIED) : makeMeasureSpec(height, EXACTLY));
