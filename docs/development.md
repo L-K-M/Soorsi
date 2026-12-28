@@ -20,6 +20,27 @@ the suggestions and copy the previews into place.
 cp app/build/previews/{completion,autocorrection}.png docs/
 ```
 
+## Latency
+
+`tools/latency.py` measures the typing engine without Android, Gradle or network access. It
+compiles the engine classes together with `tools/latency/Bench.java` and replays synthetic
+messages one character at a time, printing time and allocation for model construction, one
+keystroke, short prefixes, replacement suggestions, corrections, dictionary lookups and context
+parsing.
+
+```sh
+python3 tools/latency.py
+```
+
+It uses `JAVA_HOME` or the newest JDK 17 on the machine. Allocation comes from
+`ThreadMXBean.getCurrentThreadAllocatedBytes`, which is deterministic where wall clock is not, so
+compare allocation between runs and treat the microseconds as belonging to the machine that
+measured them. Add `--out build/latency.txt` to keep a report.
+
+Editor round trips and drawing are outside the engine. `EditorReadTest` counts the
+`InputConnection` queries one keystroke and one spacebar drag step make, and `KeyboardTest` counts
+the key views and renders the previews.
+
 ## Data and licensing
 
 The original project code and example phrases use the [Unlicense](../LICENSE). Third-party components retain their own terms. The German and English dictionary index is adapted from [AOSP LatinIME](https://android.googlesource.com/platform/packages/inputmethods/LatinIME/+/127336e9f29d69607eab55982324b210279ae8c5/dictionaries/). The APK includes [the upstream license and notices](../app/src/main/assets/NOTICE.txt). The Gradle wrapper is distributed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
