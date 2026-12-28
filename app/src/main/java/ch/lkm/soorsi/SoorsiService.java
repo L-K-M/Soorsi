@@ -15,7 +15,10 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.Toast;
 
 import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -27,6 +30,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private Prediction model;
     private Preferences prefs;
     private final WordLearner learner = new WordLearner();
+    private final WordTaps taps = new WordTaps();
     private String typedWord = "";
     private boolean learningAllowed;
     private final SharedPreferences.OnSharedPreferenceChangeListener preferencesChanged = (data, key) -> {
@@ -145,6 +149,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         field = next;
         active = true;
         typedWord = "";
+        taps.clear();
         // Text left composing by another keyboard would be replaced by our first commitText.
         if (ic != null) ic.finishComposingText();
         if (!same) {
@@ -187,6 +192,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         fieldConnection = null;
         learningAllowed = false;
         typedWord = "";
+        taps.clear();
         undo = null;
         restoredText = null;
         automaticSpace = null;
@@ -211,6 +217,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (active && capsMode != 0) board.followCursor(shouldCapitalize());
         if (active && start != end) {
             typedWord = "";
+            taps.clear();
             undo = null;
             restoredText = null;
             automaticSpace = null;
@@ -270,12 +277,22 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private void suggest(String text, boolean checkedBoundary) {
         InputConnection ic = getCurrentInputConnection();
         CharSequence next = checkedBoundary ? "" : ic == null ? null : following(ic);
-        offeredFor = text;
         if (text == null || next == null || continuesWord(next)) {
             offeredFor = null;
+            taps.clear();
             board.clearSuggestions();
+        } else {
+            Prediction.Context context = Prediction.Context.parse(text);
+            var alternatives = tapAlternatives(text, context);
+            offeredFor = text;
+            board.suggest(model.suggest(context, board.uppercase(), personal, alternatives));
         }
-        else board.suggest(model.suggest(Prediction.Context.parse(offeredFor), board.uppercase(), personal));
+    }
+
+    private NavigableMap<String, Integer> tapAlternatives(String text, Prediction.Context context) {
+        // The cursor can move to another copy of the word before the next refresh.
+        if (offeredFor != null && !offeredFor.equals(text)) taps.clear();
+        return taps.alternatives(context.prefix());
     }
 
     // null means a selection or an editor that can't supply context.
@@ -414,7 +431,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         int start = current.length() - token.length();
         String fix = context != null && !current.equals(restoredText)
                 && (start == 0 || Character.isWhitespace(current.charAt(start - 1)))
-                ? model.correction(context, personal) : null;
+                ? model.correction(context, personal, tapAlternatives(current, context)) : null;
         boolean prose = !mark || AutoSpace.shouldAdd(current, text);
         space = space && prose;
         if (fix != null) {
@@ -441,6 +458,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     }
 
     @Override public void type(String text) {
+        type(text, Collections.emptyList());
+    }
+
+    @Override public void type(String text, List<SwissKeys.Neighbour> nearby) {
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
         boolean space = text.equals(" ");
@@ -456,6 +477,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         }
         restoredText = null;
         boolean committed = !handled && ic.commitText(text, 1);
+        if (predict && committed) taps.append(text, nearby);
+        else taps.clear();
         if (committed && pending != null) automaticSpace = pending.extend(text);
         if (committed && learning() && text.length() == 1 && Character.isLetter(text.charAt(0))
                 && typedWord.length() < WordLearner.MAX_LENGTH) {
@@ -486,6 +509,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         undo = null;
         restoredText = null;
         typedWord = "";
+        taps.clear();
         spaceContext = null;
         Prediction.Context context = Prediction.Context.parse(offeredFor);
         String original = offeredFor;
@@ -512,6 +536,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 : automaticSpace != null && automaticSpace.fresh() && replace(ic, automaticSpace.before(), " ", "");
         // The next space or mark must let the user keep the spelling they just restored.
         restoredText = restored && last != null ? before(ic) : null;
+        if (restored) taps.clear();
+        else taps.backspace();
         if (restored) typedWord = last != null && last.typed && learning() ? last.original : "";
         else if (!typedWord.isEmpty()) typedWord = typedWord.substring(0, typedWord.length() - 1);
         automaticSpace = null;
@@ -541,6 +567,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         restoredText = null;
         automaticSpace = null;
         typedWord = "";
+        taps.clear();
         spaceContext = null;
         CharSequence selection = ic.getSelectedText(0);
         if (selection != null && selection.length() != 0) {
@@ -570,6 +597,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         undo = null;
         restoredText = null;
         spaceContext = null;
+        taps.clear();
         if (automaticSpace != null) {
             if (automaticSpace.fresh()) replace(ic, automaticSpace.before(), " ", "");
             else if (automaticSpace.domain()) joinDomain(ic, automaticSpace, "");
@@ -601,6 +629,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null || (predict && atEdge(ic, direction))) return;
         typedWord = "";
+        taps.clear();
         undo = null;
         restoredText = null;
         automaticSpace = null;

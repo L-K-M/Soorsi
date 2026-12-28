@@ -20,6 +20,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -28,6 +29,7 @@ import ch.lkm.soorsi.KeyArt.Face;
 final class Keyboard extends LinearLayout {
     interface Listener {
         void type(String text);
+        default void type(String text, List<SwissKeys.Neighbour> nearby) { type(text); }
         void backspace();
         void deleteWord();
         void enter();
@@ -49,6 +51,8 @@ final class Keyboard extends LinearLayout {
     private final LinearLayout bar;
     private Layer layer;
     private Key shiftKey, held;
+    // Latest point of the held finger, in case another key commits it before ACTION_UP.
+    private float heldX, heldY;
     private boolean upper, locked, predict, chosenShift;
     private boolean haptic;
     private int action;
@@ -287,7 +291,7 @@ final class Keyboard extends LinearLayout {
             Face face = layer == Layer.NUMBER && !Character.isDigit(c) ? Face.CONTROL : Face.LETTER;
             Key k = key(row, String.valueOf(c), weight, face, 22);
             if (layer == Layer.ABC && Character.isLetter(c)) letters.add(k);
-            k.setOnClickListener(v -> type(k.getText().toString()));
+            k.setOnClickListener(v -> type(k.getText().toString(), k.nearby));
         }
     }
 
@@ -343,11 +347,13 @@ final class Keyboard extends LinearLayout {
         for (Key key : letters) key.setText(upper ? key.value.toUpperCase(Locale.ROOT) : key.value);
     }
 
-    private void type(String text) {
+    private void type(String text) { type(text, Collections.emptyList()); }
+
+    private void type(String text, List<SwissKeys.Neighbour> nearby) {
         if (layer == Layer.ABC) autoShift(false);
         if (!text.equals(" ")) lastSpace = 0;
         if (text.equals(" ") && layer != Layer.NUMBER && layer != Layer.ABC) show(Layer.ABC, R.string.letters);
-        listener.type(text);
+        listener.type(text, nearby);
     }
 
     private LinearLayout row(int height) {
@@ -374,6 +380,7 @@ final class Keyboard extends LinearLayout {
         private boolean space, erase, shift, consumed, armed, dragging;
         private int repeatDelay;
         private float cursorX, dragFrom;
+        private List<SwissKeys.Neighbour> nearby = Collections.emptyList();
         // The key that received the gesture keeps the stream and forwards it here while
         // slide-to-select moves the finger across the row.
         private Key delegate;
@@ -528,6 +535,10 @@ final class Keyboard extends LinearLayout {
                     consumed = false;
                     dragging = false;
                     cursorX = dragFrom = event.getX();
+                    if (wantsSuggestions()) {
+                        heldX = event.getX();
+                        heldY = event.getY();
+                    }
                     if (haptic) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     if (erase) {
                         repeatDelay = 380;
@@ -556,11 +567,18 @@ final class Keyboard extends LinearLayout {
                             cursorX += direction * step;
                         }
                     } else {
+                        if (wantsSuggestions()) {
+                            heldX = event.getX();
+                            heldY = event.getY();
+                        }
                         slideOrHold(event);
                     }
                 }
                 case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (held == this) held = null;
+                    if (held == this) {
+                        held = null;
+                        heldX = heldY = 0;
+                    }
                     Key owner = delegate != null ? delegate : this;
                     delegate = null;
                     boolean click = owner.isPressed() && !owner.consumed
@@ -572,7 +590,10 @@ final class Keyboard extends LinearLayout {
                     owner.armed = false;
                     if (dragging && consumed) listener.cursorSettled();
                     dragging = false;
-                    if (click) owner.performClick();
+                    if (click) {
+                        locateTap(owner, event.getX(), event.getY());
+                        owner.performClick();
+                    }
                 }
             }
             return true;
@@ -659,10 +680,39 @@ final class Keyboard extends LinearLayout {
             owner.consumed = true;
             delegate = null;
             consumed = true;
-            if (click) owner.performClick();
+            if (click) {
+                locateTap(owner, heldX, heldY);
+                owner.performClick();
+            }
         }
 
-        @Override public boolean performClick() { return super.performClick(); }
+        // The event belongs to the original key even after sliding. Measure the finger
+        // against the laid-out letter centres, in units of each key's width and height.
+        private void locateTap(Key owner, float x, float y) {
+            if (!wantsSuggestions() || !letters.contains(owner)) return;
+            float rowX = getLeft() + x;
+            float boardY = ((LinearLayout) getParent()).getTop() + y;
+            for (Key other : letters) {
+                if (other == owner || other.getWidth() == 0 || other.getHeight() == 0) continue;
+                float dx = (rowX - other.getLeft()) / other.getWidth() - .5f;
+                float dy = (boardY - ((LinearLayout) other.getParent()).getTop()) / other.getHeight() - .5f;
+                float squared = dx * dx + dy * dy;
+                // At a shared edge both centres are half a key away. Ignore distant letters.
+                if (squared >= .9f * .9f) continue;
+                if (owner.nearby.isEmpty()) owner.nearby = new ArrayList<>(3);
+                int cost = 10 + Math.round(70 * Math.max(0, squared - .25f));
+                owner.nearby.add(new SwissKeys.Neighbour(other.value.charAt(0), cost));
+            }
+        }
+
+        @Override public boolean performClick() {
+            try {
+                return super.performClick();
+            } finally {
+                // A later accessibility click has no physical position.
+                nearby = Collections.emptyList();
+            }
+        }
 
         @Override public boolean performLongClick() {
             if (face == Face.WORD) consumed = true;
@@ -673,7 +723,10 @@ final class Keyboard extends LinearLayout {
             removeCallbacks(repeat);
             removeCallbacks(capsLock);
             armed = false;
-            if (held == this) held = null;
+            if (held == this) {
+                held = null;
+                heldX = heldY = 0;
+            }
             if (dragging && consumed) listener.cursorSettled();
             dragging = false;
             removeCallbacks(save);

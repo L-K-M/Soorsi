@@ -6,6 +6,10 @@ import java.util.*;
 /** Immutable after loading. All three vocabularies compete for the same three slots. */
 final class Prediction {
     private static final int DE = 1, EN = 2, LU = 4;
+    private static final String[] STARTERS = {"Ech", "Ich", "I"};
+    private static final String[] EN_LINKS = {"and", "for", "in", "with", "to"};
+    private static final String[] DE_LINKS = {"und", "mit", "in", "für", "ist"};
+    private static final String[] LU_LINKS = {"met", "uf", "am", "no", "esch"};
     // Local speaker confirmations. These affect ranking, never automatic edits.
     private static final Set<String> CONFIRMED = new HashSet<>(Arrays.asList(
             "ech", "esch", "ned", "lozärn", "soorsi"));
@@ -166,6 +170,10 @@ final class Prediction {
     }
 
     String[] suggest(Context text, boolean upper, Vocabulary personal) {
+        return suggest(text, upper, personal, Collections.emptyNavigableMap());
+    }
+
+    String[] suggest(Context text, boolean upper, Vocabulary personal, NavigableMap<String, Integer> alternatives) {
         String typed = text.prefix, prefix = lower(typed);
         Top top = new Top();
         if (prefix.length() > 40) return top.result;
@@ -175,13 +183,20 @@ final class Prediction {
         Map<String, Integer> triples = following.getOrDefault(text.older + " " + text.previous, Collections.emptyMap());
 
         if (prefix.isEmpty() && text.previous.isEmpty()) {
-            return new String[]{"Ech", "Ich", "I"};
+            return STARTERS.clone();
         }
         // Retain phrase-specific casing (e.g. guten Morgen vs bis morgen).
         boolean dialect = last == LU || prior == LU;
         addFollowers(top, pairs, prefix, 255, personal, dialect, last, prior);
         addFollowers(top, triples, prefix, 350, personal, dialect, last, prior);
-        if (!prefix.isEmpty()) {
+        if (prefix.isEmpty()) {
+            for (String word : continuations(text, last, prior)) {
+                if (top.points[2] > 0) break;
+                String choice = personal.preferred().getOrDefault(lower(word), word);
+                if (!choice.equalsIgnoreCase(text.previous)) top.offer(choice, 1);
+            }
+        } else {
+            Top nearby = alternatives.isEmpty() ? null : new Top();
             for (var pair : personal.preferred().entrySet()) {
                 String preferred = pair.getValue();
                 if (pair.getKey().equals(prefix)) {
@@ -189,16 +204,21 @@ final class Prediction {
                     top.offer(preferred, 600);
                 } else if (lower(preferred).startsWith(prefix)) {
                     top.offer(preferred, 520 - preferred.length());
+                } else if (nearby != null) {
+                    offerNearby(nearby, alternatives, lower(preferred), preferred, 205);
                 }
             }
             for (String word : personal.words()) {
                 String key = lower(word);
                 if (key.startsWith(prefix)) {
                     top.offer(word, 410 - key.length() + (key.equals(prefix) ? 80 : 0));
-                }
+                } else if (nearby != null) offerNearby(nearby, alternatives, key, word, 195);
             }
             for (String key : personal.learned().keySet()) {
-                if (!key.startsWith(prefix)) continue;
+                if (!key.startsWith(prefix)) {
+                    if (nearby != null) offerNearby(nearby, alternatives, key, key, 145 + personal.weight(key));
+                    continue;
+                }
                 int index = dictionary.find(key);
                 String display = seeds.containsKey(key) ? seeds.get(key).spelling
                         : index >= 0 ? dictionary.word(index) : key;
@@ -206,8 +226,14 @@ final class Prediction {
             }
             for (Map.Entry<String, Seed> entry : seeds.entrySet()) {
                 String key = entry.getKey();
-                if (!key.startsWith(prefix)) continue;
                 Seed s = entry.getValue();
+                if (!key.startsWith(prefix)) {
+                    if (nearby != null) {
+                        int score = 140 + Math.min(24, s.count * 2) + ((last & s.languages) != 0 ? 28 : 0);
+                        offerNearby(nearby, alternatives, key, s.spelling, score);
+                    }
+                    continue;
+                }
                 int score = (s.languages & LU) != 0 ? 153 : 149;
                 score += Math.min(24, s.count * 2);
                 if ((last & s.languages) != 0) score += 28;
@@ -218,29 +244,30 @@ final class Prediction {
                 if (key.equals(prefix)) score += 55;
                 top.offer(s.spelling, score);
             }
-            int exact = dictionary.find(prefix);
-            int i = exact < 0 ? -exact - 1 : exact;
-            for (; i < dictionary.size() && dictionary.startsWith(i, prefix); i++) {
-                int de = dictionary.german(i), en = dictionary.english(i);
-                if ((last & DE) != 0) de += 28;
-                if ((last & EN) != 0) en += 28;
-                int score = Math.max(de, en) + (i == exact ? 50 : 0);
-                // Decode a spelling only when it can still reach the third slot.
-                if (score > top.points[2]) top.offer(dictionary.word(i), score);
-            }
-            Top edits = corrections(text, personal);
-            if (edits != null) {
-                // Keep a strong literal completion first while the user is still typing.
-                int ceiling = top.points[0] >= 110 ? top.points[0] - 1 : 175;
-                for (int e = 0; e < 2 && !edits.result[e].isEmpty(); e++) {
-                    int score = e == 0 && confident(edits, prefix.length()) ? 175 : 80 + edits.points[e] / 2;
-                    // A tapped suggestion can use phrase casing. Automatic edits keep typed case.
-                    String key = edits.result[e];
-                    String display = follower(triples, key);
-                    if (display == null) display = follower(pairs, key);
-                    top.offer(display == null ? key : display, Math.min(ceiling, score));
+            addDictionary(top, prefix, last, 0);
+            // Keep a strong literal completion first while the user is still typing.
+            int ceiling = top.points[0] >= 110 ? top.points[0] - 1 : Integer.MAX_VALUE;
+            if (nearby != null) {
+                for (var alternative : alternatives.entrySet()) {
+                    addDictionary(nearby, alternative.getKey(), last, alternative.getValue());
+                }
+                for (int i = 0; i < 3 && nearby.points[i] > 0; i++) {
+                    String word = nearby.result[i];
+                    offerEdit(top, word, Math.min(ceiling, nearby.points[i]), triples, pairs);
                 }
             }
+            Top edits = corrections(text, personal, alternatives);
+            if (edits != null) {
+                for (int e = 0; e < 2 && !edits.result[e].isEmpty(); e++) {
+                    int score = e == 0 && confident(edits, prefix.length()) ? 175 : 80 + edits.points[e] / 2;
+                    offerEdit(top, edits.result[e], Math.min(ceiling, score), triples, pairs);
+                }
+            }
+            if (ceiling == Integer.MAX_VALUE && top.points[0] < 130 && top.points[2] == 0) {
+                addClosePhrases(top, prefix, alternatives);
+            }
+            // Even an unfamiliar spelling can be accepted or held to save it in My words.
+            if (top.points[0] == 0 && Character.isLetter(typed.codePointAt(0))) top.offer(typed, 1);
         }
         for (int i = 0; i < 3; i++) {
             if (!top.result[i].isEmpty()) top.result[i] = matchCase(top.result[i], typed, upper);
@@ -248,26 +275,115 @@ final class Prediction {
         return top.result;
     }
 
+    // An unfamiliar name can follow a known word. For a shared word like "ich" prefer
+    // the language of its context, then the stronger dictionary entry.
+    private String[] continuations(Context text, int last, int prior) {
+        int language = last == 0 ? prior : last;
+        if ((language & prior) != 0) language &= prior;
+        if (language == 0) return STARTERS;
+        if (language == LU) return LU_LINKS;
+        if ((language & EN) == 0) return DE_LINKS;
+        if ((language & DE) == 0) return EN_LINKS;
+        int index = dictionary.find(last == 0 ? text.older : text.previous);
+        return index >= 0 && dictionary.german(index) > dictionary.english(index) ? DE_LINKS : EN_LINKS;
+    }
+
+    // A second slip can land squarely on a key. When the strip has only weak matches,
+    // check the small phrase vocabulary for adjacent letters even without two edge taps.
+    private void addClosePhrases(Top top, String prefix, Map<String, Integer> alternatives) {
+        int length = prefix.length();
+        if (length < 2) return;
+        int limit = length < 4 ? 1 : 2;
+        words: for (var entry : seeds.entrySet()) {
+            String key = entry.getKey();
+            if (key.length() < length) continue;
+            int slips = 0;
+            for (int i = 0; i < length; i++) {
+                if (key.charAt(i) == prefix.charAt(i)) continue;
+                if (++slips > limit || !SwissKeys.adjacent(prefix.charAt(i), key.charAt(i))) continue words;
+            }
+            if (slips == 0) continue;
+            Seed seed = entry.getValue();
+            int score = 110 + Math.min(15, seed.count) - 10 * slips;
+            if (length == key.length()) score += 15;
+            int boost = 0;
+            if (slips == 2) {
+                for (var option : alternatives.entrySet()) {
+                    if (oneApart(option.getKey(), key)) boost = Math.max(boost, 34 - option.getValue());
+                }
+            }
+            top.offer(seed.spelling, score + boost);
+        }
+    }
+
+    private static boolean oneApart(String prefix, String word) {
+        int different = 0;
+        for (int i = 0; i < prefix.length(); i++) {
+            if (word.charAt(i) != prefix.charAt(i) && ++different > 1) return false;
+        }
+        return different == 1;
+    }
+
+    private static void offerEdit(Top top, String word, int score,
+                                  Map<String, Integer> triples, Map<String, Integer> pairs) {
+        // A tapped suggestion can use phrase casing. Automatic edits keep typed case.
+        String key = lower(word);
+        String display = follower(triples, key);
+        if (display == null) display = follower(pairs, key);
+        top.offer(display == null ? word : display, score);
+    }
+
+    private static void offerNearby(Top top, NavigableMap<String, Integer> alternatives,
+                                    String key, String display, int score) {
+        // All variants have the same length. Only the closest preceding one can match,
+        // so we needn't allocate a substring per seed or learned word on each tap.
+        String prefix = alternatives.floorKey(key);
+        if (prefix != null && key.startsWith(prefix)) {
+            top.offer(display, score + (key.length() == prefix.length() ? 50 : 0) - alternatives.get(prefix));
+        }
+    }
+
+    private void addDictionary(Top top, String prefix, int last, int cost) {
+        int exact = dictionary.find(prefix);
+        int i = exact < 0 ? -exact - 1 : exact;
+        for (; i < dictionary.size() && dictionary.startsWith(i, prefix); i++) {
+            int de = dictionary.german(i), en = dictionary.english(i);
+            if ((last & DE) != 0) de += 28;
+            if ((last & EN) != 0) en += 28;
+            int score = Math.max(de, en) + (i == exact ? 50 : 0) - cost;
+            // Decode a spelling only when it can still reach the third slot.
+            if (score > top.points[2]) top.offer(dictionary.word(i), score);
+        }
+    }
+
     String correction(Context text, Vocabulary personal) {
-        Top edits = corrections(text, personal);
+        return correction(text, personal, Collections.emptyMap());
+    }
+
+    String correction(Context text, Vocabulary personal, Map<String, Integer> alternatives) {
+        Top edits = corrections(text, personal, alternatives);
         return edits != null && confident(edits, text.prefix.length())
                 ? matchCase(edits.result[0], text.prefix, false) : null;
     }
 
     // Relative scores, not probabilities. Short words have many coincidental neighbours.
     private static boolean confident(Top edits, int length) {
-        int minimum = switch (length) {
+        return edits.points[0] >= minimum(length) && edits.points[0] - edits.points[1] >= 18;
+    }
+
+    private static int minimum(int length) {
+        return switch (length) {
             case 3 -> 165;
             case 4 -> 117;
             case 5 -> 108;
             case 6, 7 -> 98;
             default -> 88;
         };
-        return edits.points[0] >= minimum && edits.points[0] - edits.points[1] >= 18;
     }
 
-    // Generate a bounded set of single slips and probe the sorted index. No dictionary scan.
-    private Top corrections(Context text, Vocabulary personal) {
+    // Rank the same complete words for the bar and for automatic edits. Prefix completions
+    // and the bar's guesses without tap evidence never enter the two-letter search.
+    private Top corrections(Context text, Vocabulary personal, Map<String, Integer> alternatives) {
         String typed = text.prefix, key = lower(typed);
         int length = key.length();
         if (length < 3 || length > 40 || knows(key)
@@ -282,12 +398,10 @@ final class Prediction {
         for (char c : letters) if (SwissKeys.neighbours(c) == null) return null;
 
         Top edits = new Top();
+        addTapEdits(edits, text, key, alternatives);
         for (int i = 0; i < length; i++) {
             char original = letters[i];
-            boolean repeated = (i > 0 && letters[i - 1] == original)
-                    || (i + 1 < length && letters[i + 1] == original);
-            // Preserve intentional vowel length and umlauts unless the evidence is stronger.
-            int penalty = (repeated ? 18 : 0) + ("äöü".indexOf(original) >= 0 ? 48 : 0);
+            int penalty = spellingPenalty(key, i);
             for (var neighbour : SwissKeys.neighbours(original)) {
                 letters[i] = neighbour.letter();
                 candidate(edits, text, new String(letters), -neighbour.penalty() - penalty);
@@ -309,7 +423,45 @@ final class Prediction {
         return edits;
     }
 
+    // Preserve intentional vowel length and umlauts unless the evidence is stronger.
+    private static int spellingPenalty(String key, int i) {
+        char c = key.charAt(i);
+        boolean repeated = (i > 0 && key.charAt(i - 1) == c)
+                || (i + 1 < key.length() && key.charAt(i + 1) == c);
+        return (repeated ? 18 : 0) + ("äöü".indexOf(c) >= 0 ? 48 : 0);
+    }
+
+    private void addTapEdits(Top edits, Context text, String key, Map<String, Integer> alternatives) {
+        // A tap costs 10 at a shared edge and nearly 50 at the edge of our search radius.
+        // Two substitutions in four letters need two close hits. Each extra matching
+        // letter allows ten more points of distance, capped at eight letters.
+        int budget = 10 * Math.min(8, key.length());
+        options: for (var option : alternatives.entrySet()) {
+            String word = option.getKey();
+            if (word.length() != key.length()) continue;
+            int changes = 0, penalty = 0;
+            for (int i = 0; i < key.length(); i++) {
+                if (key.charAt(i) == word.charAt(i)) continue;
+                if (++changes > 2 || !SwissKeys.adjacent(key.charAt(i), word.charAt(i))) continue options;
+                penalty += spellingPenalty(key, i);
+            }
+            int distance = option.getValue();
+            if (changes == 0) continue;
+            if (changes == 2) {
+                if (key.length() < 4 || distance > budget) continue;
+                penalty += distance - (budget - 40);
+            }
+            // Compare competing spellings by average tap distance, so a candidate
+            // explaining just one close hit doesn't automatically beat one explaining both.
+            candidate(edits, text, word, -penalty, 50 - distance / changes);
+        }
+    }
+
     private void candidate(Top edits, Context text, String key, int proximity) {
+        candidate(edits, text, key, proximity, 0);
+    }
+
+    private void candidate(Top edits, Context text, String key, int proximity, int tieBreak) {
         Seed seed = seeds.get(key);
         int index = dictionary.find(key);
         if (index < 0 && seed == null) return;
@@ -321,7 +473,11 @@ final class Prediction {
         if (de > 0 && en > 0) score += 5;
         if (follows(text.older + " " + text.previous, key)) score += 40;
         else if (follows(text.previous, key)) score += 20;
-        edits.offer(key, score + proximity);
+        score += proximity;
+        // Let tap position break ties between plausible words. Fade the bonus to
+        // zero at the confidence threshold so a weak match can't win on touch alone.
+        if (tieBreak > 0) score += Math.min(tieBreak, 2 * Math.max(0, score - minimum(key.length())));
+        edits.offer(key, score);
     }
 
     private boolean follows(String context, String key) {

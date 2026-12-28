@@ -988,6 +988,202 @@ public class KeyboardTest {
         return text.toString();
     }
 
+    private View letter(String value) {
+        // A suggestion can have the same label as a key.
+        for (int i = 2; i <= 4; i++) {
+            View key = find(keyboard.getChildAt(i), value);
+            if (key != null) return key;
+        }
+        throw new AssertionError("Missing letter " + value);
+    }
+
+    private void hit(String value, float x, float y) {
+        View key = letter(value);
+        touchAt(key, MotionEvent.ACTION_DOWN, key.getWidth() * x, key.getHeight() * y);
+        touchAt(key, MotionEvent.ACTION_UP, key.getWidth() * x, key.getHeight() * y);
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private String firstSuggestion() {
+        return ((TextView) ((ViewGroup) keyboard.getChildAt(0)).getChildAt(0)).getText().toString();
+    }
+
+    @Test public void twoCloseTapsCanBeAcceptedOrCorrectedOnSpace() throws IOException {
+        new Preferences(ime).setLearning(false);
+        for (int width : new int[]{320, 780}) {
+            editor.setText("");
+            ime.onStartInputView(info, false);
+            keyboard.applyHeight(width == 320 ? 80 : 130);
+            layOut(keyboard, width);
+            hit("w", .5f, .5f);
+            hit("v", .88f, .06f); // just below H on the staggered bottom row
+            assertFalse(suggestionText().isEmpty());
+            hit("a", .5f, .5f);
+            assertNotNull(suggestionText(), find(keyboard.getChildAt(0), "what"));
+            hit("g", .5f, .05f); // just below T
+            assertEquals("wvag", editor.getText().toString());
+            assertEquals("what", firstSuggestion());
+            render(keyboard, width, 0, "near-miss-" + width);
+            if (width == 320) {
+                assertTrue(find(keyboard.getChildAt(0), "what").performClick());
+                assertEquals("what ", editor.getText().toString());
+            } else {
+                ime.type(" ");
+                assertEquals("what ", editor.getText().toString());
+                ime.backspace();
+                assertEquals("wvag", editor.getText().toString());
+                ime.type(" ");
+                assertEquals("wvag ", editor.getText().toString());
+            }
+        }
+    }
+
+    private void nearWhat(float depth) {
+        layOut(keyboard, Math.round(360 * ime.getResources().getDisplayMetrics().density));
+        hit("w", .5f, .5f);
+        hit("v", .88f, depth);
+        hit("a", .5f, .5f);
+        hit("g", .5f, depth);
+    }
+
+    @Test @Config(qualifiers="w360dp-h800dp-xhdpi")
+    public void typingExamplesInTheSetupField() throws IOException {
+        try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var app = activity.get();
+            editor = app.findViewById(R.id.sample);
+            editor.requestFocus();
+            ReflectionHelpers.setField(ime, "mStartedInputConnection", editor.onCreateInputConnection(info));
+            ime.onStartInputView(info, false);
+
+            // Robolectric puts the app and IME in separate windows. Show the sample
+            // field and keyboard together, as they would appear above the navigation bar.
+            var screen = new android.widget.LinearLayout(app);
+            screen.setOrientation(android.widget.LinearLayout.VERTICAL);
+            screen.setBackgroundColor(app.getColor(R.color.paper));
+            View field = (View) editor.getTag();
+            ((ViewGroup) field.getParent()).removeView(field);
+            var margins = new android.widget.LinearLayout.LayoutParams(-1, -2);
+            margins.setMargins(44, 32, 44, 32);
+            screen.addView(field, margins);
+            screen.addView(keyboard);
+
+            typeKeys("Ech ha grad s Up");
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals("Ech ha grad s Up", editor.getText().toString());
+            assertEquals("Update", firstSuggestion());
+            render(screen, 720, 0, "completion");
+            tap("Update");
+            assertEquals("Ech ha grad s Update ", editor.getText().toString());
+
+            editor.setText("");
+            ime.onStartInputView(info, false);
+            keyboard.applyTheme(KeyTheme.SUNSET);
+            typeKeys("Guess ");
+            nearWhat(.05f);
+            assertEquals("Guess wvag", editor.getText().toString());
+            assertEquals("what", firstSuggestion());
+            render(screen, 720, 0, "autocorrection");
+            ime.type(" ");
+            assertEquals("Guess what ", editor.getText().toString());
+        }
+    }
+
+    @Test public void theSameTwoModerateMissesNeedMoreMatchingLetters() {
+        nearWhat(.22f);
+        ime.type(" ");
+        assertEquals("wvag ", editor.getText().toString());
+        nearWhat(.22f);
+        typeKeys("ever!");
+        assertEquals("wvag whatever! ", editor.getText().toString());
+        ime.backspace();
+        assertEquals("wvag wvagever", editor.getText().toString());
+    }
+
+    @Test public void suggestionsRemainOptionalWhenCorrectionIsOff() {
+        new Preferences(ime).setCorrect(false);
+        nearWhat(.05f);
+        assertEquals("what", firstSuggestion());
+        ime.type(" ");
+        assertEquals("wvag ", editor.getText().toString());
+    }
+
+    @Test public void boundaryChecksTapEvidenceBeforeADelayedSelectionCallback() {
+        ime.type("wvag ");
+        nearWhat(.05f);
+        assertEquals("what", firstSuggestion());
+        editor.setSelection(4);
+        ime.type(" ");
+        assertEquals("wvag  wvag", editor.getText().toString());
+    }
+
+    @Test public void tapPositionDisambiguatesTheSameLetters() {
+        // In "trst", R's left neighbour makes "test", S's left makes "trat".
+        for (String expected : List.of("test", "trat")) {
+            editor.setText("");
+            ime.onStartInputView(info, false);
+            layOut(keyboard, 360);
+            hit("t", .5f, .5f);
+            hit("r", expected.equals("test") ? .04f : .5f, .5f);
+            hit("s", expected.equals("trat") ? .04f : .5f, .5f);
+            hit("t", .5f, .5f);
+            assertEquals("trst", editor.getText().toString());
+            assertEquals(expected, firstSuggestion().toLowerCase(java.util.Locale.ROOT));
+            ime.type(" ");
+            assertEquals(expected + " ", editor.getText().toString());
+        }
+    }
+
+    @Test public void slideAndRolloverKeepJustTheChosenKeysPosition() {
+        layOut(keyboard, 360);
+        hit("w", .5f, .5f);
+        View c = letter("c"), v = letter("v");
+        // Start on C, slide to the top right of V, then tap A before lifting.
+        touchAt(c, MotionEvent.ACTION_DOWN, c.getWidth() / 2f, c.getHeight() / 2f);
+        float end = v.getRight() - c.getLeft() - 2;
+        touchAt(c, MotionEvent.ACTION_MOVE, end, 2);
+        hit("a", .5f, .5f);
+        touchAt(c, MotionEvent.ACTION_UP, end, 2);
+        hit("g", .5f, .5f);
+        assertEquals("wvag", editor.getText().toString());
+        assertEquals("what", firstSuggestion());
+        ime.backspace();
+        deliverBackspaceKey();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("wva", editor.getText().toString());
+        assertNotNull(suggestionText(), find(keyboard.getChildAt(0), "what"));
+    }
+
+    @Test public void privateFieldsAndEditorChangesDiscardTapHints() {
+        layOut(keyboard, 360);
+        hit("w", .5f, .5f);
+        hit("v", .88f, .06f);
+        WordTaps taps = ReflectionHelpers.getField(ime, "taps");
+        assertTrue(taps.alternatives("wv").containsKey("wh"));
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        ime.onStartInputView(info, false);
+        assertEquals("", ReflectionHelpers.getField(taps, "word"));
+        editor.setText("");
+        layOut(keyboard, 360);
+        hit("w", .5f, .5f);
+        hit("v", .88f, .06f);
+        assertEquals("wv", editor.getText().toString());
+        assertTrue(suggestionText().isEmpty());
+        assertEquals("", ReflectionHelpers.getField(taps, "word"));
+    }
+
+    @Test public void identicalTextElsewhereDoesNotReuseTapHints() {
+        ime.type("trst ");
+        layOut(keyboard, 360);
+        hit("t", .5f, .5f);
+        hit("r", .04f, .5f);
+        hit("s", .5f, .5f);
+        hit("t", .5f, .5f);
+        assertTrue("test".equalsIgnoreCase(firstSuggestion()));
+        moveTo(4);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("trat", firstSuggestion());
+    }
+
     private void render(View view, int width, int height, String name) throws IOException {
         view.measure(makeMeasureSpec(width, EXACTLY),
                 height == 0 ? makeMeasureSpec(0, UNSPECIFIED) : makeMeasureSpec(height, EXACTLY));

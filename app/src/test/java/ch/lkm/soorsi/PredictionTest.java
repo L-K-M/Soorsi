@@ -63,6 +63,95 @@ public class PredictionTest {
         assertTrue(dialect.toString(), dialect.contains("esch"));
     }
 
+    @Test public void sparsePhrasesGetLanguageSpecificContinuations() {
+        Map.of("today ", "and", "Guten Morgen ", "und", "ech zzzx ", "met",
+                "I need groceries ", "and", "ich zzzx ", "und", "what ", "and")
+                .forEach((before, expected) -> {
+                    contains(before, expected);
+                    String[] words = engine.suggest(Prediction.Context.parse(before), false, Vocabulary.EMPTY);
+                    for (String word : words) assertFalse(before, word.isEmpty());
+                });
+        contains("what ", "do");
+        contains("what ", "time");
+        assertEquals("And", engine.suggest(Prediction.Context.parse("today "), true, Vocabulary.EMPTY)[0]);
+        assertArrayEquals(new String[]{"Ech", "Ich", "I"},
+                engine.suggest(Prediction.Context.parse(""), false, Vocabulary.EMPTY));
+    }
+
+    @Test public void unmatchedSpellingCanBeSavedFromTheBar() {
+        contains("Flarzzqxy", "Flarzzqxy");
+        assertNull(fix("Flarzzqxy"));
+    }
+
+    @Test public void withoutTapEvidenceTwoSlipsStaySuggestions() {
+        contains("wvag", "what");
+        contains("Wvag", "What");
+        assertNull(fix("wvag"));
+        assertNull(fix("Wvag"));
+    }
+
+    @Test public void twoSubstitutionsRequireNearbyKeysAndAConfidentMatch() {
+        var taps = Map.of("what", 28);
+        assertEquals("What", engine.correction(Prediction.Context.parse("Wvag"), Vocabulary.EMPTY, taps));
+        assertNull(engine.correction(Prediction.Context.parse("wvag"), Vocabulary.EMPTY, Map.of("what", 58)));
+        assertEquals("whatever", engine.correction(Prediction.Context.parse("wvagever"),
+                Vocabulary.EMPTY, Map.of("whatever", 58)));
+        // Even unusually strong evidence cannot move X to O, alone or with F to D.
+        for (String typed : List.of("keybxard", "keybxarf")) {
+            assertNull(typed, engine.correction(Prediction.Context.parse(typed),
+                    Vocabulary.EMPTY, Map.of("keyboard", 20)));
+        }
+        // Two equally close taps leave "test" and "trat" too close to call.
+        assertNull(engine.correction(Prediction.Context.parse("trst"), Vocabulary.EMPTY,
+                Map.of("test", 12, "trat", 12)));
+        // A strong two-letter candidate ("doch") competes with the single slip ("dich").
+        assertNull(engine.correction(Prediction.Context.parse("fich"), Vocabulary.EMPTY,
+                Map.of("dich", 14, "foch", 14, "doch", 28)));
+        // A near A on its own should not turn this into the much rarer "Allee".
+        assertNull(engine.correction(Prediction.Context.parse("qllee"), Vocabulary.EMPTY,
+                Map.of("allee", 14, "qlles", 14, "alles", 28)));
+    }
+
+    @Test public void strongTapsRespectCaseAndSavedSpellings() {
+        var taps = Map.of("what", 22);
+        for (String typed : List.of("wVag", "WVAG")) {
+            assertNull(engine.correction(Prediction.Context.parse(typed), Vocabulary.EMPTY, taps));
+        }
+        for (Vocabulary profile : List.of(
+                new Vocabulary(Set.of("Wvag"), Map.of(), Map.of()),
+                new Vocabulary(Set.of(), Map.of("wvag", "what"), Map.of()),
+                new Vocabulary(Set.of(), Map.of(), Map.of("wvag", 4)))) {
+            assertNull(engine.correction(Prediction.Context.parse("wvag"), profile, taps));
+        }
+        assertNull(engine.correction(Prediction.Context.parse("test"), Vocabulary.EMPTY,
+                Map.of("rest", 10)));
+    }
+
+    @Test public void tapAlternativesStayBoundedAndFollowOnlyTheCurrentWord() {
+        var taps = new WordTaps();
+        var nearby = List.of(new SwissKeys.Neighbour('a', 20), new SwissKeys.Neighbour('d', 30));
+        for (int i = 0; i < 40; i++) taps.append("s", nearby);
+        var options = taps.alternatives("s".repeat(40));
+        assertEquals(36, options.size());
+        assertTrue(options.containsKey("aa" + "s".repeat(38)));
+        assertFalse(options.containsKey("aaa" + "s".repeat(37)));
+        assertTrue(taps.alternatives("different").isEmpty());
+        assertTrue(taps.alternatives("s".repeat(40)).isEmpty());
+    }
+
+    @Test public void proximityRespectsThePersonalVocabularyAndPhraseCase() {
+        var profile = new Vocabulary(Set.of("Zarflum"), Map.of("zarxl", "Luzern"), Map.of("zarflump", 8));
+        var near = new TreeMap<>(Map.of("zarfl", 12));
+        var words = Arrays.asList(engine.suggest(Prediction.Context.parse("zarxl"), false, profile, near));
+        assertEquals("Luzern", words.get(0));
+        assertTrue(words.toString(), words.containsAll(List.of("Zarflum", "zarflump")));
+        var morning = new TreeMap<>(Map.of("morgen", 12));
+        assertEquals("Morgen", engine.suggest(Prediction.Context.parse("guten mprgen"), false,
+                Vocabulary.EMPTY, morning)[0]);
+        assertEquals("morgen", engine.suggest(Prediction.Context.parse("bis mprgen"), false,
+                Vocabulary.EMPTY, morning)[0]);
+    }
+
     @Test public void keepSpellings() {
         for (String token : List.of("ned","nid","nöd","ech","Ech","esch","isch","gsi","Soorsi","Soorsisch","guets","eschs","chunnsch","wörd","wärde","TEH")) {
             assertNull(token, fix(token));

@@ -40,4 +40,10 @@ final class SwissKeys {
     }
 
     static Neighbour[] neighbours(char key) { return NEAR.get(key); }
+
+    static boolean adjacent(char key, char other) {
+        Neighbour[] near = neighbours(key);
+        if (near != null) for (Neighbour n : near) if (n.letter == other) return true;
+        return false;
+    }
 }
