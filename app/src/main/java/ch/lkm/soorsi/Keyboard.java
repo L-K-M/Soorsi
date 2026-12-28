@@ -835,6 +835,9 @@ final class Keyboard extends LinearLayout {
         }
 
         @Override public boolean performClick() {
+            // Accessibility clicks (TalkBack, Switch Access, D-pad) skip the touch path,
+            // so give them the same haptic tick as a physical press.
+            if (haptic && !isPressed()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             try {
                 return super.performClick();
             } finally {

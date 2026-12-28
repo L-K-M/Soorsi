@@ -365,6 +365,17 @@ public class AccessibilityActionsTest {
         assertEquals(ime.getString(R.string.caps), label(key(ime.getString(R.string.shift)), R.id.caps_lock));
     }
 
+    @Test public void accessibilityClickStillTypesAfterHaptic() {
+        View letter = key("b");
+        assertFalse(letter.isPressed());
+        // performClick (as TalkBack or D-pad would trigger) should still type the letter.
+        assertTrue(letter.performClick());
+        assertEquals("b", editor.getText().toString());
+        // A second click types again.
+        assertTrue(letter.performClick());
+        assertEquals("bb", editor.getText().toString());
+    }
+
     private void typeKeys(String keys) {
         for (char key : keys.toCharArray()) ime.type(String.valueOf(key));
     }
