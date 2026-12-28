@@ -117,6 +117,26 @@ public class EditorReadTest {
         event.recycle();
     }
 
+    @Test public void choosingASuggestionReplacesTheWholeAccentedWord() {
+        editor.setText("im cafe\u0301");
+        editor.setSelection(editor.length());
+        ime.requestPredictions();
+        settle();
+        ime.choose("Caféhaus");
+        assertEquals("im Caféhaus ", editor.getText().toString());
+    }
+
+    @Test public void choosingASuggestionNeverSplitsAWordAtTheCursor() {
+        for (String rest : new String[] {"\u0301", "\uD801\uDC00", "s"}) {
+            editor.setText("cafe" + rest);
+            editor.setSelection(4);
+            ime.requestPredictions();
+            settle();
+            ime.choose("Kaffee");
+            assertEquals("cafe" + rest, editor.getText().toString());
+        }
+    }
+
     @Test public void aLetterChecksEachSideAndSelectionOnce() {
         connection.reset();
         ime.type("a");

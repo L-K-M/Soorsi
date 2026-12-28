@@ -1,6 +1,7 @@
 package ch.lkm.soorsi;
 
 import java.io.*;
+import java.text.Normalizer;
 import java.util.*;
 
 /** Immutable after loading. All three vocabularies compete for the same three slots. */
@@ -81,26 +82,40 @@ final class Prediction {
             return Character.isLetter(c) || c == '\'' || c == '\u2019';
         }
 
-        // Walk back over the run of letters and apostrophes that ends at end.
-        private static int wordStart(String text, int end) {
+        static boolean mark(int c) {
+            int type = Character.getType(c);
+            return type == Character.NON_SPACING_MARK || type == Character.COMBINING_SPACING_MARK
+                    || type == Character.ENCLOSING_MARK;
+        }
+
+        // Classify marks with their base. A variation selector after an emoji
+        // belongs to the separator, while an accent after a letter belongs to the word.
+        private static int baseStart(String text, int end) {
             int i = end;
             while (i > 0) {
-                int letter = text.codePointBefore(i);
-                if (!word(letter)) break;
-                i -= Character.charCount(letter);
+                int c = text.codePointBefore(i);
+                i -= Character.charCount(c);
+                if (!mark(c)) break;
             }
             return i;
         }
 
-        // Walk back over the run of anything else, which separates two words.
-        private static int separatorStart(String text, int end) {
-            int i = end;
-            while (i > 0) {
-                int letter = text.codePointBefore(i);
-                if (word(letter)) break;
-                i -= Character.charCount(letter);
+        private static int wordStart(String text, int end) {
+            while (end > 0) {
+                int start = baseStart(text, end);
+                if (!word(text.codePointAt(start))) break;
+                end = start;
             }
-            return i;
+            return end;
+        }
+
+        private static int separatorStart(String text, int end) {
+            while (end > 0) {
+                int start = baseStart(text, end);
+                if (word(text.codePointAt(start))) break;
+                end = start;
+            }
+            return end;
         }
     }
 
@@ -174,7 +189,8 @@ final class Prediction {
     }
 
     String[] suggest(Context text, boolean upper, Vocabulary personal, NavigableMap<String, Integer> alternatives) {
-        String typed = text.prefix, prefix = lower(typed);
+        // Normalize the lookup only. The editor needs the original UTF-16 span for deletion.
+        String typed = text.prefix, prefix = lower(Normalizer.normalize(typed, Normalizer.Form.NFC));
         Top top = new Top();
         if (prefix.length() > 40) return top.result;
         int last = language(text.previous);

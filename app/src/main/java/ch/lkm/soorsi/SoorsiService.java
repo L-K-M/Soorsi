@@ -299,13 +299,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private static CharSequence following(InputConnection ic) {
         CharSequence selection = ic.getSelectedText(0);
         if (selection != null && selection.length() != 0) return null;
-        return ic.getTextAfterCursor(1, 0);
+        return ic.getTextAfterCursor(2, 0); // one code point can span two UTF-16 units
     }
 
     private static boolean continuesWord(CharSequence next) {
         if (next.length() == 0) return false;
-        char c = next.charAt(0);
-        return Character.isLetterOrDigit(c) || c == '\'' || c == '’';
+        int c = Character.codePointAt(next, 0);
+        return Character.isLetterOrDigit(c) || Prediction.Context.mark(c) || c == '\'' || c == '’';
     }
 
     // Also null when the next character isn't whitespace.
