@@ -277,6 +277,34 @@ public class PredictionTest {
         assertNull(fix("eschdoch", profile));
     }
 
+    @Test public void umlautLessSpellingsCompleteToUmlautWords() {
+        // Sursee spellings complete from un-umlauted typing and rank first.
+        assertEquals("Lozärn", engine.suggest(Prediction.Context.parse("Lozarn"), false, Set.of())[0]);
+        assertEquals("Lozärn", engine.suggest(Prediction.Context.parse("z Lozarn"), false, Set.of())[0]);
+        assertEquals("grüezi", engine.suggest(Prediction.Context.parse("gruezi"), false, Set.of())[0]);
+        assertEquals("GRÜEZI", engine.suggest(Prediction.Context.parse("GRUEZI"), false, Set.of())[0]);
+        assertEquals("nüele", engine.suggest(Prediction.Context.parse("nuele"), false, Set.of())[0]);
+        assertEquals("spöter", engine.suggest(Prediction.Context.parse("spoeter"), false, Set.of())[0]);
+        assertEquals("öppis", engine.suggest(Prediction.Context.parse("oppis"), false, Set.of())[0]);
+        contains("schon", "schön");
+        // The exact spelling still leads when both exist.
+        assertEquals("schon", engine.suggest(Prediction.Context.parse("schon"), false, Set.of())[0]);
+        assertEquals("Lozärn", engine.suggest(Prediction.Context.parse("Lozär"), false, Set.of())[0]);
+        // Phrase context follows an umlaut-less previous word.
+        contains("gruezi mit", "mitenand");
+        contains("gruezi ", "mitenand");
+        contains("Lozarn uf ", "Soorsi");
+        // Replacements inherit the folded completions.
+        assertEquals("Lozärn", engine.replacements(Prediction.Context.parse("Lozarn"), Vocabulary.EMPTY)[0]);
+        // Corrections and protection stay exact: umlaut-less words are still unfamiliar.
+        assertNull(fix("Lozarn"));
+        assertNull(fix("gruezi"));
+        assertNull(fix("spoeter"));
+        assertFalse(engine.knows("lozarn"));
+        assertFalse(engine.knows("gruezi"));
+        assertTrue(engine.knows("lozärn"));
+    }
+
     @Test public void preferencesAndImports() {
         var profile = new Vocabulary(Set.of(), Map.of("isch", "esch"), Map.of("soorsisch", 40, "soorsislang", 4, "teh", 4));
         assertEquals("esch", engine.suggest(Prediction.Context.parse("isch"), false, profile)[0]);
