@@ -30,5 +30,21 @@ final class WordLearner {
         return false;
     }
 
+    /** Reverse one record() call when the user undoes the word boundary. */
+    void unrecord(String word) {
+        if (!eligible(word)) return;
+        String key = Prediction.lower(word);
+        Integer count = pending.get(key);
+        if (count == null) return;
+        if (count <= 1) pending.remove(key);
+        else pending.put(key, count - 1);
+    }
+
+    /** Whether the word has a pending (not yet graduated) learning count. */
+    boolean hasPending(String word) {
+        if (!eligible(word)) return false;
+        return pending.containsKey(Prediction.lower(word));
+    }
+
     void clear() { pending.clear(); }
 }

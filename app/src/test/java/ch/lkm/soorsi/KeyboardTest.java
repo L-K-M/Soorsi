@@ -2105,6 +2105,21 @@ public class KeyboardTest {
         assertEquals(Map.of("soorsilüt", 3), new Preferences(ime).learned());
     }
 
+    @Test public void backspaceAfterSpaceDecrementsPendingLearnCount() {
+        Preferences prefs = new Preferences(ime);
+        // Type an unknown word and press Space: the learner records one use.
+        // Backspace removes the space and must decrement the pending count.
+        // Repeating this three times must NOT graduate the word.
+        for (int i = 0; i < 3; i++) {
+            typeKeys("soorsiundo ");
+            ime.backspace();
+        }
+        assertTrue("word rejected every time must not be learned", prefs.learned().isEmpty());
+        // Now type it three times and keep each one: it should graduate.
+        for (int i = 0; i < 3; i++) typeKeys("soorsiundo ");
+        assertEquals(Map.of("soorsiundo", 3), prefs.learned());
+    }
+
     @Test public void learnsRejectedCorrectionsOnlyWhenKept() {
         Preferences prefs = new Preferences(ime);
         for (int i = 0; i < 3; i++) typeKeys("vool ");
