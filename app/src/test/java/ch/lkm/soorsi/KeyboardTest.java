@@ -933,12 +933,19 @@ public class KeyboardTest {
         assertEquals("Soorsi. hüt", editor.getText().toString());
     }
 
+    private void tapSoorsiSuggestion() {
+        // The spacebar also says "Soorsi". Only a tap in the suggestion row tests completion.
+        View suggestion = find(keyboard.getChildAt(0), "Soorsi");
+        assertNotNull("Expected Soorsi in the suggestion row", suggestion);
+        assertTrue(suggestion.performClick());
+    }
+
     private void completeAt(String before, String after, String expected) {
         editor.setText(before + after);
         editor.setSelection(before.length());
         ime.requestPredictions();
         shadowOf(Looper.getMainLooper()).idle();
-        tap("Soorsi");
+        tapSoorsiSuggestion();
         assertEquals(expected, editor.getText().toString());
     }
 
@@ -955,8 +962,10 @@ public class KeyboardTest {
         shadowOf(Looper.getMainLooper()).idle();
         ime.type(" ");
         editor.setSelection(3);
+        // This standalone EditText has no system IME binding to deliver the cursor change.
+        ime.onUpdateSelection(4, 4, 3, 3, -1, -1);
         shadowOf(Looper.getMainLooper()).idle();
-        tap("Soorsi");
+        tapSoorsiSuggestion();
         assertEquals("Soorsi ", editor.getText().toString());
     }
 
