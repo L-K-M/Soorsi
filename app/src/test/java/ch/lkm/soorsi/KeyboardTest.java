@@ -479,6 +479,32 @@ public class KeyboardTest {
         assertEquals("soorsi.h Ch", editor.getText().toString());
     }
 
+    @Test public void addressEndingJoinsBeforePunctuation() {
+        typeKeys("Lueg uf soorsi.ch, denn");
+        assertEquals("Lueg uf soorsi.ch, denn", editor.getText().toString());
+        typeKeys(" soorsi.ch!");
+        assertEquals("Lueg uf soorsi.ch, denn soorsi.ch! ", editor.getText().toString());
+        typeKeys("(soorsi.ch) und soorsi.ch.");
+        assertEquals("Lueg uf soorsi.ch, denn soorsi.ch! (soorsi.ch) und soorsi.ch. ",
+                editor.getText().toString());
+        // A slash still continues the address instead of ending it.
+        typeKeys(" soorsi.ch/a");
+        assertTrue(editor.getText().toString().endsWith(" soorsi.ch. soorsi.ch/a"));
+    }
+
+    @Test public void aJoinedEndingUndoesAndFollowsTheSpacingSetting() {
+        typeKeys("Lueg uf soorsi.ch,");
+        assertEquals("Lueg uf soorsi.ch, ", editor.getText().toString());
+        ime.backspace();
+        assertEquals("Lueg uf soorsi. ch", editor.getText().toString());
+        editor.setText("");
+        editor.setSelection(0);
+        new Preferences(ime).setAutoSpace(false);
+        ime.onStartInputView(info, false);
+        typeKeys("Hoi soorsi.ch,denn");
+        assertEquals("Hoi soorsi.ch,denn", editor.getText().toString());
+    }
+
     @Test public void personalWordsAndPrivateFieldsAlsoSkipCorrectionsOnPunctuation() {
         Preferences prefs = new Preferences(ime);
         prefs.change("Vool", true);

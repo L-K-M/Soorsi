@@ -502,8 +502,11 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private boolean followSpace(InputConnection ic, AutoSpace pending, String text) {
         if (!pending.fresh()) {
             if (text.equals("@")) return joinEmail(ic, pending);
-            if (!pending.domain() || !(text.equals(" ") || text.equals("/") || text.equals("?"))) return false;
-            return joinDomain(ic, pending, text);
+            if (!pending.domain()) return false;
+            // A clause mark ends the address; the automatic space after it is added as usual.
+            boolean space = AutoSpace.closes(text) && prefs.autoSpace();
+            if (!space && !(text.equals(" ") || text.equals("/") || text.equals("?"))) return false;
+            return joinDomain(ic, pending, text, space);
         }
         String expected = pending.before();
         if (text.equals(" ")) return safeFollowing(ic) != null && expected.equals(before(ic));
@@ -532,13 +535,14 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         return true;
     }
 
-    private boolean joinDomain(InputConnection ic, AutoSpace pending, String text) {
+    private boolean joinDomain(InputConnection ic, AutoSpace pending, String text, boolean space) {
         String expected = tail(pending.before() + pending.suffix());
         String original = " " + pending.suffix();
-        String inserted = Prediction.lower(pending.suffix()) + text;
+        String inserted = Prediction.lower(pending.suffix()) + text + (space ? " " : "");
         if (!replace(ic, expected, original, inserted)) return false;
         String after = tail(expected.substring(0, expected.length() - original.length()) + inserted);
         if (!text.isEmpty()) undo = new Undo(after, inserted, original, false);
+        if (space) automaticSpace = new AutoSpace(after);
         return true;
     }
 
@@ -765,7 +769,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         taps.clear();
         if (automaticSpace != null) {
             if (automaticSpace.fresh()) replace(ic, automaticSpace.before(), " ", "");
-            else if (automaticSpace.domain()) joinDomain(ic, automaticSpace, "");
+            else if (automaticSpace.domain()) joinDomain(ic, automaticSpace, "", false);
         }
         automaticSpace = null;
         if (!typedWord.isEmpty() && canRemember(before(ic)) && safeFollowing(ic) != null) remember();

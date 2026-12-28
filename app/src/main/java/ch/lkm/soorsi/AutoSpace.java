@@ -26,6 +26,12 @@ record AutoSpace(String before, String suffix, String local) {
         return text.length() == 1 && ".,!?;:…".contains(text);
     }
 
+    // Marks that end a clause behind a typed address ending. The question mark and the
+    // slash are left out: they can still continue a link, as in "soorsi.ch/a?b=1".
+    static boolean closes(String text) {
+        return text.length() == 1 && ",.!;…)".contains(text);
+    }
+
     static boolean shouldAdd(String current, String mark) {
         int end = current.length();
         if (end == 0 || Character.isWhitespace(current.charAt(end - 1))) return false;
