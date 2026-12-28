@@ -2206,7 +2206,7 @@ public class KeyboardTest {
             find(content, activity.getString(R.string.review_saved, 2)).performClick();
             AlertDialog manage = (AlertDialog) ShadowDialog.getLatestDialog();
             var rows = manage.getListView();
-            assertEquals("soorsiblick", rows.getItemAtPosition(0));
+            assertEquals("soorsiblick   ·   3", rows.getItemAtPosition(0));
             rows.performItemClick(null, 0, 0);
             shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS);
             render(manage.getWindow().getDecorView(),320,600,"learned-words");

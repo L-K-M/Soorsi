@@ -215,7 +215,7 @@ public class SettingsAccessibilityTest {
             find(content, activity.getString(R.string.review_saved, 1)).performClick();
             AlertDialog saved = (AlertDialog) ShadowDialog.getLatestDialog();
             View savedRow = saved.getListView().getAdapter().getView(0, null, saved.getListView());
-            assertEquals("soorsisch", savedRow.getContentDescription().toString());
+            assertEquals("soorsisch, 3 messages", savedRow.getContentDescription().toString());
         }
     }
 
@@ -243,6 +243,33 @@ public class SettingsAccessibilityTest {
             AlertDialog review = afterRead(activity);
             assertEquals("soorsisch, 3 Nachrichten",
                     review.getListView().getAdapter().getView(0, null, review.getListView()).getContentDescription());
+        }
+    }
+
+    @Test public void spellingDialogSurvivesConfigurationChange() {
+        var controller = Robolectric.buildActivity(MainActivity.class).setup();
+        var activity = controller.get();
+        View content = activity.findViewById(android.R.id.content);
+        find(content, activity.getString(R.string.prefer)).performClick();
+        AlertDialog dialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull(dialog);
+        assertTrue(dialog.isShowing());
+        EditText from = dialog.findViewById(R.id.original);
+        EditText to = dialog.findViewById(R.id.preferred);
+        from.setText("isch");
+        to.setText("esch");
+        // Simulate a configuration change: save state, destroy, recreate.
+        android.os.Bundle state = new android.os.Bundle();
+        controller.saveInstanceState(state);
+        controller.pause().stop().destroy();
+        try (var recreated = Robolectric.buildActivity(MainActivity.class).create(state).start().resume()) {
+            AlertDialog restored = (AlertDialog) ShadowDialog.getLatestDialog();
+            assertNotNull("dialog should be restored after rotation", restored);
+            assertTrue(restored.isShowing());
+            EditText restoredFrom = restored.findViewById(R.id.original);
+            EditText restoredTo = restored.findViewById(R.id.preferred);
+            assertEquals("isch", restoredFrom.getText().toString());
+            assertEquals("esch", restoredTo.getText().toString());
         }
     }
 }
