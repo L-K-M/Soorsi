@@ -207,7 +207,7 @@ final class ChatImport {
         this.editing = editing;
         String[] keys = available.keySet().toArray(new String[0]);
         String[] labels = new String[keys.length];
-        for (int i = 0; i < keys.length; i++) labels[i] = editing ? keys[i] : keys[i] + "   ·   " + available.get(keys[i]);
+        for (int i = 0; i < keys.length; i++) labels[i] = keys[i] + "   ·   " + available.get(keys[i]);
         LinearLayout heading = new LinearLayout(activity);
         heading.setOrientation(LinearLayout.VERTICAL);
         heading.setPadding(dp(24), dp(20), dp(24), dp(8));
@@ -222,13 +222,13 @@ final class ChatImport {
         help.setTextColor(activity.getColor(R.color.muted));
         help.setPadding(0, dp(8), 0, 0);
         heading.addView(help);
-        // Read as "word, 3 messages" instead of the three-space middle-dot label.
+        // Import counts are messages; saved counts are typing uses. Read accordingly.
         ArrayAdapter<String> words = new ArrayAdapter<>(activity, R.layout.import_word, labels) {
             @Override public View getView(int position, View reused, ViewGroup parent) {
                 View row = super.getView(position, reused, parent);
-                int count = editing ? 0 : available.get(keys[position]);
-                row.setContentDescription(editing ? keys[position]
-                        : activity.getResources().getQuantityString(R.plurals.word_count, count, keys[position], count));
+                int count = available.get(keys[position]);
+                int plural = editing ? R.plurals.saved_word_count : R.plurals.word_count;
+                row.setContentDescription(activity.getResources().getQuantityString(plural, count, keys[position], count));
                 return row;
             }
         };

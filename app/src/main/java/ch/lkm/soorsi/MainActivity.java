@@ -44,6 +44,9 @@ public final class MainActivity extends Activity {
     private ChipGroup vocabulary;
     private TextInputEditText spelling;
     private InputMethodManager imm;
+    private static final String STATE_SPELLING_OPEN = "spelling_open";
+    private static final String STATE_SPELLING_FROM = "spelling_from";
+    private static final String STATE_SPELLING_TO = "spelling_to";
 
     private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density * n); }
 
@@ -156,6 +159,21 @@ public final class MainActivity extends Activity {
         imports.addPicker(body);
         label(body, R.string.privacy, 14, 22);
         setContentView(scroll);
+        if (state != null && state.getBoolean(STATE_SPELLING_OPEN, false)) {
+            preferSpelling(state.getString(STATE_SPELLING_FROM, ""),
+                    state.getString(STATE_SPELLING_TO, ""));
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (spellingDialog != null && spellingDialog.isShowing()) {
+            state.putBoolean(STATE_SPELLING_OPEN, true);
+            View from = spellingDialog.findViewById(R.id.original);
+            View to = spellingDialog.findViewById(R.id.preferred);
+            if (from instanceof TextInputEditText f) state.putString(STATE_SPELLING_FROM, f.getText().toString());
+            if (to instanceof TextInputEditText t) state.putString(STATE_SPELLING_TO, t.getText().toString());
+        }
     }
 
     private MaterialSwitch typingSwitch(LinearLayout body, int label, boolean checked) {
@@ -314,6 +332,10 @@ public final class MainActivity extends Activity {
     }
 
     private void preferSpelling() {
+        preferSpelling("", "");
+    }
+
+    private void preferSpelling(String initialFrom, String initialTo) {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(24), 0, dp(24), 0);
@@ -322,6 +344,8 @@ public final class MainActivity extends Activity {
         TextInputEditText to = privateWord(form, R.string.preferred);
         from.setId(R.id.original);
         to.setId(R.id.preferred);
+        from.setText(initialFrom);
+        to.setText(initialTo);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(form);
         AlertDialog dialog = new MaterialAlertDialogBuilder(this)

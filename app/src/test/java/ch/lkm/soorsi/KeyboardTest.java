@@ -2139,6 +2139,46 @@ public class KeyboardTest {
         assertEquals(Map.of("soorsilearn", 5), prefs.learned());
     }
 
+    @Test public void savedWordsPreviewNarrowAndUnfolded() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        prefs.saveLearned(Map.of("soorsiblick", 3, "soorsiland", 8,
+                "schnööggezzöögli", 12, "ä", 1));
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            View content = activity.findViewById(android.R.id.content);
+            find(content, activity.getString(R.string.review_saved, 4)).performClick();
+            AlertDialog manage = (AlertDialog) ShadowDialog.getLatestDialog();
+            assertNotNull(manage);
+            // Verify the TalkBack description uses the neutral "used N times" format.
+            View row = manage.getListView().getAdapter().getView(0, null, manage.getListView());
+            String desc = row.getContentDescription().toString();
+            assertTrue("expected neutral count, got: " + desc,
+                    desc.contains("used") && !desc.contains("message"));
+            render(manage.getWindow().getDecorView(), 320, 600, "saved-words-320");
+            render(manage.getWindow().getDecorView(), 780, 600, "saved-words-780");
+        }
+    }
+
+    @Test @Config(qualifiers = "de-rCH-w320dp-h650dp-mdpi")
+    public void savedWordsPreviewGerman() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        prefs.saveLearned(Map.of("soorsiblick", 3, "soorsiland", 8,
+                "schnööggezzöögli", 12, "ä", 1));
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            View content = activity.findViewById(android.R.id.content);
+            find(content, activity.getString(R.string.review_saved, 4)).performClick();
+            AlertDialog manage = (AlertDialog) ShadowDialog.getLatestDialog();
+            assertNotNull(manage);
+            View row = manage.getListView().getAdapter().getView(0, null, manage.getListView());
+            String desc = row.getContentDescription().toString();
+            assertTrue("expected German neutral count, got: " + desc,
+                    desc.contains("verwendet") && !desc.contains("Nachricht"));
+            render(manage.getWindow().getDecorView(), 320, 600, "saved-words-de-320");
+            render(manage.getWindow().getDecorView(), 780, 600, "saved-words-de-780");
+        }
+    }
+
     @Test public void learnsRejectedCorrectionsOnlyWhenKept() {
         Preferences prefs = new Preferences(ime);
         for (int i = 0; i < 3; i++) typeKeys("vool ");
@@ -2240,7 +2280,7 @@ public class KeyboardTest {
             find(content, activity.getString(R.string.review_saved, 2)).performClick();
             AlertDialog manage = (AlertDialog) ShadowDialog.getLatestDialog();
             var rows = manage.getListView();
-            assertEquals("soorsiblick", rows.getItemAtPosition(0));
+            assertEquals("soorsiblick   ·   3", rows.getItemAtPosition(0));
             rows.performItemClick(null, 0, 0);
             shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS);
             render(manage.getWindow().getDecorView(),320,600,"learned-words");
