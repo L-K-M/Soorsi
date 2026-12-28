@@ -419,6 +419,53 @@ public class KeyboardTest {
         }
     }
 
+    @Test public void failedReadIsReleasedInsteadOfRetriedAfterRotation() throws Exception {
+        Uri uri = Uri.parse("content://test.provider/broken.txt");
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            // An unreadable provider fails the first read; nothing may stay pending.
+            shadowOf(activity.getContentResolver()).registerInputStreamSupplier(uri, () -> null);
+            find(activity.findViewById(android.R.id.content), activity.getString(R.string.pick_chat)).performClick();
+            activity.onActivityResult(ChatImport.PICK, Activity.RESULT_OK, new Intent().setData(uri));
+            ChatImport imports = ReflectionHelpers.getField(activity, "imports");
+            ExecutorService worker = ReflectionHelpers.getField(imports, "worker");
+            worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertNull(imports.retain());
+        }
+    }
+
+    @Test public void openSenderPickerSurvivesRotation() throws Exception {
+        Uri uri = Uri.parse("content://test.provider/picker.txt");
+        String text = ("14.03.26, 17:15 - Alex: öppis Soorsisch\n"
+                + "14.03.26, 17:23 - Other: privat\n").repeat(3);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            shadowOf(activity.getContentResolver()).registerInputStreamSupplier(uri,
+                    () -> new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+            find(activity.findViewById(android.R.id.content), activity.getString(R.string.pick_chat)).performClick();
+            activity.onActivityResult(ChatImport.PICK, Activity.RESULT_OK, new Intent().setData(uri));
+            AlertDialog senders = afterRead(activity);
+            assertEquals("Alex", senders.getListView().getItemAtPosition(0));
+            ChatImport imports = ReflectionHelpers.getField(activity, "imports");
+            ChatImport.Pending pending = imports.retain();
+            assertNotNull(pending);
+            assertEquals(uri, pending.uri());
+            assertNull(pending.sender());
+            assertNull(pending.words());
+            try (var recreated = Robolectric.buildActivity(MainActivity.class).setup()) {
+                ChatImport fresh = ReflectionHelpers.getField(recreated.get(), "imports");
+                fresh.restore(pending);
+                ExecutorService freshWorker = ReflectionHelpers.getField(fresh, "worker");
+                freshWorker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+                shadowOf(Looper.getMainLooper()).idle();
+                AlertDialog restored = (AlertDialog) ShadowDialog.getLatestDialog();
+                assertNotNull(restored);
+                assertEquals("Other", restored.getListView().getItemAtPosition(1));
+            }
+        }
+    }
+
     private AlertDialog afterRead(MainActivity activity) throws Exception {
         ChatImport imports = ReflectionHelpers.getField(activity, "imports");
         ExecutorService worker = ReflectionHelpers.getField(imports, "worker");

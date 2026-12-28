@@ -127,12 +127,13 @@ final class ChatImport {
                             if (dialog != d) return;
                             dialog = null;
                             // The dismiss also fires when a sender was picked, by which time
-                            // the fields have moved on; only a real cancel clears the file.
-                            if (ChatImport.this.sender == null && ChatImport.this.words == null) {
-                                ChatImport.this.uri = null;
-                            }
+                            // the fields have moved on; only a real cancel releases the file.
+                            if (ChatImport.this.sender == null && ChatImport.this.words == null) release();
                         });
-                    } else if (result.words().isEmpty()) message(R.string.no_words);
+                    } else if (result.words().isEmpty()) {
+                        release();
+                        message(R.string.no_words);
+                    }
                     else review(result.words(), false);
                 });
             } catch (IOException | RuntimeException e) {
@@ -140,6 +141,7 @@ final class ChatImport {
                 activity.runOnUiThread(() -> {
                     if (closed || activity.isFinishing()) return;
                     finishReading();
+                    release();
                     message(R.string.no_chat);
                 });
             }
@@ -155,10 +157,20 @@ final class ChatImport {
             for (int i = 0; i < checked.length; i++) checked[i] = rows.isItemChecked(i);
             return new Pending(uri, sender, words, editing, checked);
         }
-        if (reading || (uri != null && sender == null)) {
+        // Only a live read or an open sender picker is pending; a failed or finished
+        // import has released its state and must not be retried after rotation.
+        if (reading || (dialog != null && uri != null && words == null)) {
             return new Pending(uri, sender, null, false, null);
         }
         return null;
+    }
+
+    // A finished, failed or dismissed import keeps nothing to restore.
+    private void release() {
+        uri = null;
+        sender = null;
+        words = null;
+        editing = false;
     }
 
     void restore(Pending pending) {
@@ -215,7 +227,7 @@ final class ChatImport {
             if (dialog != d) return;
             dialog = null;
             // A dismissed list is no longer pending, whether saved or cancelled.
-            words = null;
+            release();
         });
         ListView rows = list.getListView();
         rows.setChoiceMode(ListView.CHOICE_MODE_MULTIPLE);
