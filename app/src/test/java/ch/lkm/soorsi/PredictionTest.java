@@ -51,6 +51,18 @@ public class PredictionTest {
         contains("keybaord", "keyboard");
     }
 
+    @Test public void nextWordsKeepTheLanguageOfTheSentence() {
+        List<String> german = Arrays.asList(engine.suggest(Prediction.Context.parse("Ich habe das "), false, Set.of()));
+        assertTrue(german.toString(), german.contains("ist"));
+        assertFalse(german.toString(), german.contains("goht"));
+        List<String> question = Arrays.asList(engine.suggest(Prediction.Context.parse("kannst du "), false, Set.of()));
+        assertTrue(question.toString(), question.contains("nach"));
+        assertFalse(question.toString(), question.contains("besch"));
+        List<String> dialect = Arrays.asList(engine.suggest(Prediction.Context.parse("Ech ha das "), false, Set.of()));
+        assertTrue(dialect.toString(), dialect.contains("ned"));
+        assertTrue(dialect.toString(), dialect.contains("esch"));
+    }
+
     @Test public void keepSpellings() {
         for (String token : List.of("ned","nid","nöd","ech","Ech","esch","isch","gsi","Soorsi","Soorsisch","guets","eschs","chunnsch","wörd","wärde","TEH")) {
             assertNull(token, fix(token));
