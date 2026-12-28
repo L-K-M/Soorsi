@@ -495,8 +495,37 @@ final class Prediction {
 
     String correction(Context text, Vocabulary personal, Map<String, Integer> alternatives) {
         Top edits = corrections(text, personal, alternatives);
-        return edits != null && confident(edits, text.prefix.length())
-                ? matchCase(edits.result[0], text.prefix, false) : null;
+        if (edits == null) return null;
+        int length = text.prefix.length();
+        // One missing or extra letter is a common slip in long compounds (Rechung, instaliert,
+        // updte). Probe it only at commit time and only when the neighbour-slip search found
+        // no confident winner, so existing corrections and the per-keystroke path stay as they are.
+        if (!confident(edits, length)) edits = deepEdits(text, edits);
+        return confident(edits, length) ? matchCase(edits.result[0], text.prefix, false) : null;
+    }
+
+    private Top deepEdits(Context text, Top edits) {
+        String key = lower(text.prefix);
+        int length = key.length();
+        if (length < 4 || length > 24) return edits;
+        Map<String, Integer> pairs = followers(text.previous);
+        Map<String, Integer> triples = followers(text.older + " " + text.previous);
+        for (int i = 0; i < length; i++) {
+            // A doubled letter is often a deliberate dialect spelling (chunnsch). The shallow
+            // search already probes deleting one letter of a pair, with a strong penalty.
+            if (i > 0 && key.charAt(i - 1) == key.charAt(i)) continue;
+            if (i + 1 < length && key.charAt(i + 1) == key.charAt(i)) continue;
+            candidate(edits, key.substring(0, i) + key.substring(i + 1), -44, pairs, triples);
+        }
+        String alphabet = SwissKeys.TOP + SwissKeys.HOME + SwissKeys.BOTTOM;
+        for (int i = 0; i <= length; i++) {
+            for (int j = 0; j < alphabet.length(); j++) {
+                char c = alphabet.charAt(j);
+                if (!Character.isLetter(c)) continue;
+                candidate(edits, key.substring(0, i) + c + key.substring(i), -26, pairs, triples);
+            }
+        }
+        return edits;
     }
 
     // Relative scores, not probabilities. Short words have many coincidental neighbours.
