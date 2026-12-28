@@ -112,6 +112,18 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         };
     }
 
+    // Name and address fields ask for capitals even though they get no predictions.
+    static boolean capsAllowed(EditorInfo info) {
+        if ((info.inputType & InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT) return false;
+        return switch (info.inputType & InputType.TYPE_MASK_VARIATION) {
+            case InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+                    InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_URI,
+                    InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+                    InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS -> false;
+            default -> true;
+        };
+    }
+
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         if (board == null) return;
@@ -139,7 +151,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 || type == InputType.TYPE_CLASS_DATETIME;
         predict = predictionsAllowed(info);
         personal = predict ? prefs.vocabulary() : Vocabulary.EMPTY;
-        capsMode = predict ? info.inputType & (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        capsMode = capsAllowed(info) ? info.inputType & (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_CAP_WORDS) : 0;
         action = (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
                 ? EditorInfo.IME_ACTION_NONE : info.actionLabel != null ? info.actionId : info.imeOptions & EditorInfo.IME_MASK_ACTION;
@@ -186,6 +198,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     @Override public void onUpdateSelection(int oldStart, int oldEnd, int start, int end, int from, int to) {
         super.onUpdateSelection(oldStart, oldEnd, start, end, from, to);
+        if (active && capsMode != 0) board.followCursor(shouldCapitalize());
         if (active && start != end) {
             typedWord = "";
             undo = null;

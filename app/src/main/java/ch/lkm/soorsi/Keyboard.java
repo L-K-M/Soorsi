@@ -42,7 +42,7 @@ final class Keyboard extends LinearLayout {
     private final LinearLayout bar;
     private Layer layer;
     private Key shiftKey, held;
-    private boolean upper, locked, predict;
+    private boolean upper, locked, predict, chosenShift;
     private boolean haptic;
     private int action;
     private String comma = ",";
@@ -126,7 +126,7 @@ final class Keyboard extends LinearLayout {
         predict = predictions;
         action = editorAction;
         upper = caps;
-        locked = false;
+        locked = chosenShift = false;
         lastShift = 0;
         clearSuggestions();
         show(numbers ? Layer.NUMBER : Layer.ABC);
@@ -238,6 +238,7 @@ final class Keyboard extends LinearLayout {
     }
 
     private void shift() {
+        chosenShift = true;
         long now = SystemClock.uptimeMillis();
         if (lastShift != 0 && now - lastShift < 400) {
             lockCaps();
@@ -258,8 +259,14 @@ final class Keyboard extends LinearLayout {
         if (haptic) shiftKey.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
     }
 
+    // Selection updates can arrive late, so they never override a tap on Shift.
+    void followCursor(boolean capitalize) {
+        if (!chosenShift) autoShift(capitalize);
+    }
+
     void autoShift(boolean enabled) {
         lastShift = 0;
+        chosenShift = false;
         if (!locked && upper != enabled) {
             upper = enabled;
             updateCase();
