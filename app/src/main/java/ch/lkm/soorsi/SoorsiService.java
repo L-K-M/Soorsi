@@ -680,9 +680,14 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         boolean space = next != null && (next.length() == 0 || next.charAt(0) == '\n');
         String inserted = space ? word + " " : word;
         if (next != null && !continuesWord(next) && swap(ic, original, token, inserted)) {
-            String after = original.substring(0, original.length() - token.length()) + inserted;
-            automaticSpace = space ? new AutoSpace(tail(after)) : null;
-            changed(true, tail(after), true);
+            String after = tail(original.substring(0, original.length() - token.length()) + inserted);
+            automaticSpace = space ? new AutoSpace(after) : null;
+            // A tapped correction can be taken back with Backspace, exactly like an automatic
+            // one. A completion keeps the letters that were typed, so its space alone goes.
+            if (!Prediction.lower(word).startsWith(Prediction.lower(token))) {
+                undo = new Undo(after, inserted, token, false);
+            }
+            changed(true, after, true);
         } else requestPredictions();
     }
 

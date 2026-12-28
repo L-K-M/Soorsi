@@ -9,7 +9,7 @@
 3. Return to the app and tap **Choose keyboard**. Select Soorsi.
 4. Try typing `Ech ha grad s Up`, `Can you send me the Rech` or `die Stras` in the test field.
 
-Tap a suggestion to complete a word. Soorsi adds a space at the end of a message and keeps existing spaces and punctuation in place. Hold a suggestion to save it under **My words**.
+Tap a suggestion to complete a word. Soorsi adds a space at the end of a message and keeps existing spaces and punctuation in place. If the suggestion replaces what you typed, for example `h3llo` → `hello`, Backspace takes your spelling back. Hold a suggestion to save it under **My words**.
 
 To change an earlier word, tap inside it or select the whole word. The suggestion bar offers alternatives, even for words Soorsi already recognizes. Tap one to replace the word and keep the surrounding spaces and punctuation. Selecting part of a word or several words leaves the bar empty.
 
