@@ -155,7 +155,10 @@ final class Keyboard extends LinearLayout {
         if (layer == Layer.NUMBER) {
             for (String values : new String[]{"123+*", "456-#", "789,/"}) chars(row(rowHeight), values);
             LinearLayout bottom = row(rowHeight);
-            chars(bottom, ".0:");
+            chars(bottom, 2 / 3f, ".0:");
+            Key globe = key(bottom, "", 2 / 3f, Face.CONTROL, 16);
+            globe.icon(R.drawable.world);
+            globe.command(R.string.choose, listener::switchKeyboard);
             erase(bottom, 1);
             enter(bottom, 1);
             return;
@@ -222,8 +225,12 @@ final class Keyboard extends LinearLayout {
     }
 
     private void chars(LinearLayout row, String values) {
+        chars(row, 1, values);
+    }
+
+    private void chars(LinearLayout row, float weight, String values) {
         for (char c : values.toCharArray()) {
-            Key k = key(row, String.valueOf(c), 1, Face.LETTER, 22);
+            Key k = key(row, String.valueOf(c), weight, Face.LETTER, 22);
             if (layer == Layer.ABC && Character.isLetter(c)) letters.add(k);
             k.setOnClickListener(v -> type(k.getText().toString()));
         }

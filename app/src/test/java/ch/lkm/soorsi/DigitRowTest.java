@@ -48,6 +48,17 @@ public class DigitRowTest {
         assertEquals(DIGITS, listener.typed.toString());
     }
 
+    @Test public void numberPadOffersTheKeyboardSwitcher() {
+        keyboard.start(true, false, EditorInfo.IME_ACTION_DONE, false);
+        assertDigitsOnce();
+        View globe = find(keyboard, keyboard.getContext().getString(R.string.choose));
+        assertNotNull(globe);
+        assertTrue(globe.performClick());
+        assertEquals(1, listener.pickerRequests);
+        tap("0");
+        assertEquals("0", listener.typed.toString());
+    }
+
     @Test public void symbolsAndNumericViewsContainExactlyOneDigitSet() {
         for (boolean predictions : new boolean[]{true, false}) {
             keyboard.start(false, predictions, EditorInfo.IME_ACTION_DONE, false);
@@ -148,11 +159,12 @@ public class DigitRowTest {
 
     private static final class RecordingListener implements Keyboard.Listener {
         final StringBuilder typed = new StringBuilder();
+        int pickerRequests;
         @Override public void type(String text) { typed.append(text); }
         @Override public void backspace() {}
         @Override public void enter() {}
         @Override public void choose(String word) {}
-        @Override public void switchKeyboard() {}
+        @Override public void switchKeyboard() { pickerRequests++; }
         @Override public void moveCursor(int direction) {}
         @Override public void requestPredictions() {}
     }
