@@ -58,6 +58,15 @@ public class WhatsAppTest {
         assertEquals(Map.of("soorsi", 3), WhatsApp.read(plain(text), "Me").words());
     }
 
+    @Test public void latinLettersAndApostrophes() throws Exception {
+        String line = "14.02.26, 19:35 - Alex: Grüße, »Straße« 'Hallo' don't 3.14 hallo@host.ch\n";
+        assertEquals(Map.of("grüße", 3, "straße", 3, "hallo", 3, "don't", 3),
+                WhatsApp.read(plain(line.repeat(3)), "Alex").words());
+        // Hyphens, digits and addresses stay out, and a word must be 3 to 32 letters.
+        String other = "14.02.26, 19:35 - Alex: Zürich-Winterthur abc123 so soor\n";
+        assertEquals(Map.of("soor", 3), WhatsApp.read(plain(other.repeat(3)), "Alex").words());
+    }
+
     @Test public void compressed() throws Exception {
         assertEquals(WhatsApp.read(plain(CHAT), "Alex"),
                 WhatsApp.read(zip("photo.jpg", "_chat.txt", "another.jpg"), "Alex"));
