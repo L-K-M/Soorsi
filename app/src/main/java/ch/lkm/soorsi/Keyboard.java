@@ -54,7 +54,7 @@ final class Keyboard extends LinearLayout {
     private KeyArt art;
     private final LinearLayout bar;
     private Layer layer;
-    private Key shiftKey, secondSpace, held;
+    private Key shiftKey, firstSpace, secondSpace, held;
     // Latest point of the held finger, in case another key commits it before ACTION_UP.
     private float heldX, heldY;
     private boolean upper, locked, predict, chosenShift;
@@ -152,6 +152,7 @@ final class Keyboard extends LinearLayout {
         if (split) widthSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
         int gap = split ? Math.max(dp(48), width - left - right - 2 * dp(HALF_WIDTH_DP)) : 0;
         if (secondSpace != null) secondSpace.setVisibility(split ? VISIBLE : GONE);
+        updateSpacebarLabels();
         for (int i = 1; i < getChildCount(); i++) {
             LinearLayout row = (LinearLayout) getChildAt(i);
             int cut = layer == Layer.NUMBER ? 3 : i == 5 ? 4 : 5;
@@ -296,6 +297,7 @@ final class Keyboard extends LinearLayout {
         lastSpace = 0;
         letters.clear();
         shiftKey = null;
+        firstSpace = null;
         secondSpace = null;
         removeViews(1, getChildCount() - 1);
         bar.setVisibility(predict ? VISIBLE : GONE);
@@ -344,7 +346,7 @@ final class Keyboard extends LinearLayout {
         globe.icon(R.drawable.world);
         globe.command(R.string.choose, listener::switchKeyboard);
         chars(bottom, abc ? comma : "_");
-        spacebar(bottom, 4.4f);
+        firstSpace = spacebar(bottom, 4.4f);
         secondSpace = spacebar(bottom, 3.4f);
         secondSpace.setVisibility(GONE);
         chars(bottom, abc ? "." : "'");
@@ -370,6 +372,18 @@ final class Keyboard extends LinearLayout {
         space.action(R.id.cursor_left, R.string.cursor_left, () -> stepCursor(-1));
         space.action(R.id.cursor_right, R.string.cursor_right, () -> stepCursor(1));
         return space;
+    }
+
+    // In split mode the two spacebars need distinct TalkBack labels so users can tell
+    // them apart. In single spacebar mode the first keeps the plain "Space" label.
+    private void updateSpacebarLabels() {
+        if (firstSpace == null) return;
+        firstSpace.setContentDescription(getContext().getString(
+                split ? R.string.space_left : R.string.space));
+        if (secondSpace != null) {
+            secondSpace.setContentDescription(getContext().getString(
+                    split ? R.string.space_right : R.string.space));
+        }
     }
 
     private void stepCursor(int direction) {
