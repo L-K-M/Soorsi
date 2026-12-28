@@ -527,8 +527,6 @@ Remaining ideas from this review:
   Count `suggest` calls in a test that sends the selection update after each key.
 - **Undo a tapped suggestion.** Backspace right after a tap only removes the space. Consider restoring the
   typed letters, as for corrections. Check first that it doesn't annoy people who just want to delete the space.
-- **Label of a custom enter action.** With #31, Enter runs a field's own action but shows the usual icon.
-  Show or at least announce `EditorInfo.actionLabel`. Test long German labels at 320 dp.
 - **Restarts in browsers.** Android reports a move between two web fields as a restart. With #37, symbols or Caps Lock can carry over between similar fields. Check on a phone
   whether Chrome sets anything in `EditorInfo` that tells them apart.
 - **Spelling preference dialog.** Rotating or unfolding closes it and loses both words. Keep them in
@@ -875,6 +873,31 @@ Remaining ideas from this review, not implemented:
   or key width ratios on 9-child rows.
 - **Split at exactly 600 dp with maximum spacing** — no test documents the key width
   at the threshold with 64+64 dp spacing.
+
+## Step 5 lifecycle review
+
+- [#65](https://github.com/L-K-M/Soorsi/pull/65) shows and announces a field's custom
+  `EditorInfo.actionLabel` in the existing action key. Labels wrap to two lines and
+  use an end ellipsis when still too long; the complete label remains the accessible
+  name. The key refreshes on every input start, including a same-field restart, and
+  retains the label across letter/symbol layer changes without rebuilding rows or
+  losing Caps Lock. Standard actions keep their icons. Four regressions cover the
+  initial label, changed/removed labels, layer switches, custom action IDs and
+  restart-state retention. `testDebugUnitTest lintDebug` passed with 229 tests and
+  six existing lint warnings. Robolectric previews were inspected at 320 dp English
+  and 780 dp German; no device validation was performed.
+- Add a synthetic field-transition regression for a normal field with pending tap
+  hints and learner counts, then a password/no-personalized-learning field, then a
+  different normal field. Deliver delayed selection/prediction callbacks around the
+  transitions and assert that restricted typing reads no text context, stores no
+  counts, and cannot restore the first field's undo or pending auto-space. Keep the
+  existing conservative `WEB_EDIT_TEXT` restart rule until real browser metadata is
+  measured.
+- On a device, exercise the editor-action matrix with custom labels that change
+  during a same-field restart, `IME_FLAG_NO_ENTER_ACTION`, rejected actions,
+  multi-line newline fallback and focus moves between fields. Verify the visible
+  label, TalkBack announcement, invoked action and final focus together; Robolectric
+  cannot establish the host app's focus behavior.
 
 ## Release boundary
 
