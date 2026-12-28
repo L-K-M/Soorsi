@@ -12,6 +12,7 @@ import com.google.android.material.slider.Slider;
 import org.robolectric.shadows.ShadowDialog;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -19,6 +20,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Looper;
 import android.text.InputType;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -33,6 +35,8 @@ import android.widget.TextView;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -708,6 +712,38 @@ public class KeyboardTest {
         assertEquals("Hoi.\n", editor.getText().toString());
     }
 
+    private void touchAt(View v, int action, float x, float y) {
+        MotionEvent event = MotionEvent.obtain(10, 10, action, x, y, 0);
+        v.dispatchTouchEvent(event);
+        event.recycle();
+    }
+
+    // The IME sends Delete and D-pad key events through the InputConnection; a recording
+    // proxy counts them even though an unattached editor drops the events themselves.
+    private InputConnection counting(EditorInfo info, List<KeyEvent> sent) {
+        InputConnection target = editor.onCreateInputConnection(info);
+        return (InputConnection) Proxy.newProxyInstance(InputConnection.class.getClassLoader(),
+                new Class[]{InputConnection.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("sendKeyEvent") && args[0] != null) {
+                        sent.add((KeyEvent) args[0]);
+                    }
+                    try { return method.invoke(target, args); }
+                    catch (InvocationTargetException e) { throw e.getCause(); }
+                });
+    }
+
+    private static long countKey(List<KeyEvent> sent, int code) {
+        return sent.stream().filter(e -> e.getKeyCode() == code && e.getAction() == KeyEvent.ACTION_UP).count();
+    }
+
+    // The repeating delete reschedules itself, so the virtual clock must move in small
+    // steps for each repost to become due.
+    private void holdFor(long totalMs) {
+        for (int tick = 0; tick * 70 < totalMs; tick++) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(70));
+        }
+    }
+
     @Test public void touchAndCancel() {
         View button = find(keyboard, "ä");
         touch(button, MotionEvent.ACTION_DOWN, 12);
@@ -715,6 +751,49 @@ public class KeyboardTest {
         touch(button, MotionEvent.ACTION_DOWN, 12);
         touch(button, MotionEvent.ACTION_CANCEL, 12);
         assertEquals("ä", editor.getText().toString());
+    }
+
+    @Test public void backspaceRepeatStopsOnCancel() {
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            List<KeyEvent> sent = new ArrayList<>();
+            ReflectionHelpers.setField(ime, "mStartedInputConnection", counting(info, sent));
+            View erase = find(keyboard, ime.getString(R.string.backspace));
+            touchAt(erase, MotionEvent.ACTION_DOWN, 10, 15);
+            touchAt(erase, MotionEvent.ACTION_CANCEL, 10, 15);
+            holdFor(700);
+            assertEquals(0, countKey(sent, KeyEvent.KEYCODE_DEL));
+        }
+    }
+
+    @Test public void backspaceRepeatSurvivesSlideOutAndBack() {
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            List<KeyEvent> sent = new ArrayList<>();
+            ReflectionHelpers.setField(ime, "mStartedInputConnection", counting(info, sent));
+            View erase = find(keyboard, ime.getString(R.string.backspace));
+            touchAt(erase, MotionEvent.ACTION_DOWN, 10, 15);
+            holdFor(700);
+            assertTrue("repeat should delete while held", countKey(sent, KeyEvent.KEYCODE_DEL) >= 3);
+            // Sliding off the key in any direction cancels the press and the repeat.
+            touchAt(erase, MotionEvent.ACTION_MOVE, 10, -100);
+            sent.clear();
+            holdFor(600);
+            assertEquals(0, countKey(sent, KeyEvent.KEYCODE_DEL));
+            // Coming back onto the key re-arms the repeat.
+            touchAt(erase, MotionEvent.ACTION_MOVE, 10, 15);
+            holdFor(400);
+            assertTrue("repeat should resume on re-entry", countKey(sent, KeyEvent.KEYCODE_DEL) >= 1);
+            touchAt(erase, MotionEvent.ACTION_UP, 10, 15);
+        }
+    }
+
+    @Test public void slidingOffALetterKeyCancelsIt() {
+        View button = find(keyboard, "ä");
+        touch(button, MotionEvent.ACTION_DOWN, 12);
+        touchAt(button, MotionEvent.ACTION_MOVE, 300, 15);
+        touchAt(button, MotionEvent.ACTION_UP, 300, 15);
+        assertEquals("", editor.getText().toString());
     }
 
     @Test public void phonePreviewAndSetup() throws Exception {

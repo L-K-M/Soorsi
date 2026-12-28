@@ -280,14 +280,20 @@ final class Keyboard extends LinearLayout {
         final String value;
         Face face;
         private Drawable icon;
-        private boolean space, erase, consumed;
+        private boolean space, erase, consumed, armed;
+        private int repeatDelay;
         private float cursorX;
         private final Runnable repeat = new Runnable() {
             @Override public void run() {
+                armed = false;
                 if (!isPressed() || !isAttachedToWindow()) return;
                 consumed = true;
                 listener.backspace();
-                postDelayed(this, 64);
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                // After the initial delay, repeat from 64ms and accelerate towards 28ms.
+                repeatDelay = repeatDelay > 70 ? 64 : Math.max(28, repeatDelay - 6);
+                postDelayed(this, repeatDelay);
+                armed = true;
             }
         };
 
@@ -356,7 +362,11 @@ final class Keyboard extends LinearLayout {
                     consumed = false;
                     cursorX = event.getX();
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-                    if (erase) postDelayed(repeat, 380);
+                    if (erase) {
+                        repeatDelay = 380;
+                        postDelayed(repeat, repeatDelay);
+                        armed = true;
+                    }
                 }
                 case MotionEvent.ACTION_MOVE -> {
                     if (space) {
@@ -367,14 +377,29 @@ final class Keyboard extends LinearLayout {
                             consumed = true;
                             cursorX += direction * step;
                         }
-                    } else if (event.getY() < -dp(18) || event.getY() > getHeight() + dp(18)) {
-                        setPressed(false);
+                    } else {
+                        // Keep the press only while the finger is near the key, and restart the
+                        // repeat if the finger left and came back during a long delete.
+                        int tolerance = dp(18);
+                        boolean inside = event.getX() >= -tolerance && event.getX() <= getWidth() + tolerance
+                                && event.getY() >= -tolerance && event.getY() <= getHeight() + tolerance;
+                        if (inside && !isPressed()) {
+                            setPressed(true);
+                            if (erase && !armed) {
+                                repeatDelay = 64;
+                                postDelayed(repeat, repeatDelay);
+                                armed = true;
+                            }
+                        } else if (!inside && isPressed()) {
+                            setPressed(false);
+                        }
                     }
                 }
                 case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     boolean click = isPressed() && !consumed && event.getActionMasked() == MotionEvent.ACTION_UP;
                     setPressed(false);
                     removeCallbacks(repeat);
+                    armed = false;
                     if (click) performClick();
                 }
             }
@@ -385,6 +410,7 @@ final class Keyboard extends LinearLayout {
 
         @Override protected void onDetachedFromWindow() {
             removeCallbacks(repeat);
+            armed = false;
             super.onDetachedFromWindow();
         }
     }
