@@ -20,6 +20,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Looper;
 import android.text.Editable;
+import android.text.Selection;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.text.SpannableStringBuilder;
@@ -1116,6 +1117,88 @@ public class KeyboardTest {
         editor.setSelection(4, 6);
         ime.choose("cool");
         assertEquals("A volt here", editor.getText().toString());
+    }
+
+    // The editor reports every selection change, as a phone does. The standalone
+    // editor has no window, so the hardware key events Backspace sends are dropped
+    // before they reach the text; apply the delete the way an editor would.
+    private void installBackspaceKeys() {
+        InputConnection base = (InputConnection) ReflectionHelpers.getField(ime, "mStartedInputConnection");
+        ReflectionHelpers.setField(ime, "mStartedInputConnection", new InputConnectionWrapper(base, true) {
+            @Override public boolean sendKeyEvent(KeyEvent event) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_DEL) {
+                    Editable text = editor.getEditableText();
+                    int start = Selection.getSelectionStart(text), end = Selection.getSelectionEnd(text);
+                    if (start == end && start > 0) text.delete(start - 1, end);
+                    else if (start != end) text.delete(Math.min(start, end), Math.max(start, end));
+                    return true;
+                }
+                return super.sendKeyEvent(event);
+            }
+        });
+    }
+
+    // Deleting the last letter of a near-miss word and retyping it must keep the
+    // tap evidence. Without it the two-substitution correction to "what" is lost.
+    @Test public void backspaceKeepsTheNearMissEvidenceForTheCorrection() {
+        keyboard.applyHeight(130);
+        layOut(keyboard, 580);
+        installBackspaceKeys();
+        String[] keys = {"w", "v", "a", "g"};
+        float[][] spots = {{.5f, .5f}, {.88f, .06f}, {.5f, .5f}, {.5f, .05f}};
+        int cursor = 0;
+        for (int i = 0; i < keys.length; i++) {
+            hit(keys[i], spots[i][0], spots[i][1]);
+            ime.onUpdateSelection(cursor, cursor, ++cursor, cursor, -1, -1);
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertEquals("wvag", editor.getText().toString());
+        assertEquals("what", firstSuggestion());
+        ime.backspace();
+        ime.onUpdateSelection(cursor, cursor, --cursor, cursor, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("wva", editor.getText().toString());
+        hit("g", .5f, .05f);
+        ime.onUpdateSelection(cursor, cursor, ++cursor, cursor, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("wvag", editor.getText().toString());
+        assertEquals("what", firstSuggestion());
+        ime.type(" ");
+        ime.onUpdateSelection(cursor, cursor, ++cursor, cursor, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("what ", editor.getText().toString());
+    }
+
+    // A deletion at the end of a word is still typing, not a visit to an earlier word.
+    @Test public void aDeletionAtTheWordEndIsNotARevisit() {
+        installBackspaceKeys();
+        int cursor = 0;
+        for (char c : "Soor".toCharArray()) {
+            ime.type(String.valueOf(c));
+            ime.onUpdateSelection(cursor, cursor, ++cursor, cursor, -1, -1);
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertEquals("Soorsi", firstSuggestion());
+        ime.backspace();
+        ime.onUpdateSelection(cursor, cursor, --cursor, cursor, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("Soo", editor.getText().toString());
+        assertNull(ReflectionHelpers.getField(ime, "wordEdit"));
+        assertEquals("Soorsi", firstSuggestion());
+    }
+
+    // Deleting inside an earlier word keeps the replacement flow: the cursor stays
+    // inside the word, and the armed wordEdit keeps its both-halves replacement.
+    @Test public void aDeletionInsideAWordStillOffersReplacements() {
+        installBackspaceKeys();
+        editor.setText("Before (Vool), after!");
+        moveTo(10);
+        shadowOf(Looper.getMainLooper()).idle();
+        ime.backspace();
+        ime.onUpdateSelection(10, 10, 9, 9, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("Before (Vol), after!", editor.getText().toString());
+        assertNotNull(ReflectionHelpers.getField(ime, "wordEdit"));
     }
 
     private String suggestionText() {

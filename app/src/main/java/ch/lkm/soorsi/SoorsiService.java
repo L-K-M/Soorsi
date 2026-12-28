@@ -53,7 +53,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if ("haptic".equals(key)) board.setHapticEnabled(prefs.haptic());
     };
     private Vocabulary personal = Vocabulary.EMPTY;
-    private boolean active, predict, multiLine, movingCursor;
+    private boolean active, predict, multiLine, movingCursor, deleting;
     private int action, capsMode;
     private String offeredFor, restoredText;
     private boolean revisiting;
@@ -210,6 +210,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 && (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT;
         spaceContext = null;
         movingCursor = false;
+        deleting = false;
         fieldConnection = ic;
         field = next;
         active = true;
@@ -259,6 +260,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         slip = null;
         field = null;
         movingCursor = false;
+        deleting = false;
         fieldConnection = null;
         learningAllowed = false;
         typedWord = "";
@@ -288,7 +290,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         super.onUpdateSelection(oldStart, oldEnd, start, end, from, to);
         if (movingCursor && start == end) return;
         if (active && capsMode != 0) board.followCursor(shouldCapitalize());
+        // A deletion is not a revisit. The selection update of a Backspace looks
+        // exactly like a deliberate step to the left, but the writer is still
+        // typing the word, so it keeps its completions and its tap evidence.
+        boolean deleted = deleting;
+        deleting = false;
         revisiting = wordEdit != null || start != end || start < oldStart || start > oldStart + 1;
+        if (deleted && start == end && start == oldStart - 1) revisiting = wordEdit != null;
         if (active && start != end) {
             slip = null;
             typedWord = "";
@@ -690,6 +698,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         slip = null;
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
+        deleting = true;
         Undo last = undo;
         undo = null;
         AutoSpace pending = automaticSpace;
