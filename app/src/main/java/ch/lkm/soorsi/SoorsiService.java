@@ -46,6 +46,15 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private String offeredFor, restoredText;
     private AutoSpace automaticSpace;
     private Undo undo;
+    private Field field;
+    private InputConnection fieldConnection;
+    // Compared by value, because Android hands over a new EditorInfo each time.
+    private record Field(int type, int options, int id, String name, String app, String hint) {
+        static Field of(EditorInfo info) {
+            return new Field(info.inputType, info.imeOptions, info.fieldId, info.fieldName, info.packageName,
+                    info.hintText == null ? null : info.hintText.toString());
+        }
+    }
     private record Undo(String before, String inserted, String original, boolean typed) {}
 
     private void reloadVocabulary() {
@@ -96,14 +105,24 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         if (board == null) return;
+        Field next = Field.of(info);
+        // Apps restart input while you type, e.g. after adding a mention. Keep the symbols, Caps Lock and undo.
+        InputConnection ic = getCurrentInputConnection();
+        // Anonymous web inputs can report identical EditorInfo for two different fields.
+        boolean same = restarting && active && board.started() && next.equals(field)
+                && info.fieldId > 0 && ic != null && ic == fieldConnection
+                && (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT;
+        fieldConnection = ic;
+        field = next;
         active = true;
         typedWord = "";
-        InputConnection ic = getCurrentInputConnection();
         // Text left composing by another keyboard would be replaced by our first commitText.
         if (ic != null) ic.finishComposingText();
-        undo = null;
-        restoredText = null;
-        automaticSpace = null;
+        if (!same) {
+            undo = null;
+            restoredText = null;
+            automaticSpace = null;
+        }
         offeredFor = null;
         int type = info.inputType & InputType.TYPE_MASK_CLASS;
         boolean numbers = type == InputType.TYPE_CLASS_NUMBER || type == InputType.TYPE_CLASS_PHONE
@@ -117,7 +136,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         learningAllowed = predict && (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_FILTER
                 && (info.imeOptions & EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_SEARCH;
         multiLine = type == InputType.TYPE_CLASS_TEXT && (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
-        board.start(numbers, predict, action, shouldCapitalize());
+        if (same) board.autoShift(shouldCapitalize());
+        else board.start(numbers, predict, action, shouldCapitalize());
         requestPredictions();
     }
 
@@ -133,6 +153,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     private void reset() {
         active = false;
+        field = null;
+        fieldConnection = null;
         learningAllowed = false;
         typedWord = "";
         undo = null;
@@ -382,8 +404,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         typedWord = "";
         boolean noAction = action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED;
         // Some apps send the message on a hardware Enter, so write the line break as text.
-        boolean handled = noAction ? multiLine && ic.commitText("\n", 1) : ic.performEditorAction(action);
-        if (!handled) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
+        if (noAction || !ic.performEditorAction(action)) {
+            if (multiLine) ic.commitText("\n", 1);
+            else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
+        }
         changed(true);
     }
 

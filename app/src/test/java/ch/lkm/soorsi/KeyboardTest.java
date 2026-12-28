@@ -259,6 +259,43 @@ public class KeyboardTest {
         assertEquals("teh 9", editor.getText().toString());
     }
 
+    @Test public void restartingTheSameFieldKeepsLayerCapsLockAndUndo() {
+        info.fieldId = 77;
+        ime.onStartInputView(info, false);
+        tap(ime.getString(R.string.shift)); tap(ime.getString(R.string.shift));
+        tap("?123");
+        ime.onStartInputView(info, true);
+        tap("@"); tap("ABC"); tap("A");
+        assertEquals("@A", editor.getText().toString());
+
+        ime.onStartInputView(info, false);
+        assertFalse(keyboard.uppercase());
+        editor.setText("");
+        typeKeys("vool ");
+        ime.onStartInputView(info, true);
+        ime.backspace();
+        assertEquals("vool", editor.getText().toString());
+        ime.onStartInputView(info, true);
+        ime.type(" ");
+        assertEquals("vool ", editor.getText().toString());
+    }
+
+    @Test public void anotherFieldStartsFresh() {
+        tap("?123");
+        info.fieldId = 7;
+        ime.onStartInputView(info, true);
+        tap("a");
+        tap("?123");
+        ime.onFinishInputView(false);
+        ime.onStartInputView(info, true);
+        tap("a");
+        typeKeys(" vool ");
+        info.fieldId = 8;
+        ime.onStartInputView(info, true);
+        assertNull(ReflectionHelpers.getField(ime, "undo"));
+        assertEquals("aa cool ", editor.getText().toString());
+    }
+
     @Test public void personalSpellingAndCorrectionSetting() {
         Preferences prefs = new Preferences(ime);
         prefs.change("Teh", true);
