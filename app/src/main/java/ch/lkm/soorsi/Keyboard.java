@@ -212,8 +212,21 @@ final class Keyboard extends LinearLayout {
 
     // Email and web addresses swap the comma with the symbol they need most.
     void start(boolean numbers, boolean predictions, int editorAction, boolean caps, String address) {
+        Layer next = numbers ? Layer.NUMBER : Layer.ABC;
+        // Two fields of the same kind need the same keys. Moving between them is common, and
+        // rebuilding five rows of auto-sized keys for it costs a measure pass for no new layout.
+        boolean rebuild = layer != next || action != editorAction || !comma.equals(address);
         comma = address;
-        start(numbers, predictions, editorAction, caps);
+        predict = predictions;
+        upper = caps;
+        locked = chosenShift = false;
+        lastShift = 0;
+        lastSpace = 0;
+        clearSuggestions();
+        bar.setVisibility(predict ? VISIBLE : GONE);
+        action = editorAction;
+        if (rebuild) show(next);
+        else updateCase();
     }
 
     void start(boolean numbers, boolean predictions, int editorAction, boolean caps) {

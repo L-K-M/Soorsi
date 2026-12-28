@@ -288,6 +288,49 @@ public class KeyboardTest {
         assertEquals("Grüezi zäme", editor.getText().toString());
     }
 
+    @Test public void switchingBetweenTextFieldsKeepsTheKeys() {
+        View before = letter("q");
+        assertNotNull(before);
+        // Ordinary text in both fields: same layer, same return action, same address key.
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE;
+        ime.onStartInputView(info, false);
+        assertSame(before, letter("q"));
+        assertSame(before, ((ViewGroup) keyboard.getChildAt(2)).getChildAt(0));
+    }
+
+    @Test public void aNewReturnActionOrAddressKeyRebuildsTheKeys() {
+        View before = letter("q");
+        info.imeOptions = EditorInfo.IME_ACTION_SEND;
+        ime.onStartInputView(info, false);
+        assertNotSame(before, letter("q"));
+        assertNotNull(find(keyboard, ime.getString(R.string.send)));
+        // The same field again needs nothing, and the redrawn key survives it.
+        View send = find(keyboard, ime.getString(R.string.send));
+        ime.onStartInputView(info, false);
+        assertSame(send, find(keyboard, ime.getString(R.string.send)));
+
+        // An email field swaps the comma for an at sign, so the bottom row has to be rebuilt.
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
+        ime.onStartInputView(info, false);
+        assertNotNull(find(keyboard, "@"));
+        assertNull(find(keyboard, ","));
+    }
+
+    @Test public void aReusedKeyboardStillFollowsTheNewField() {
+        ime.type("Hoi");
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(suggestionText().isEmpty());
+        // Sentence capitalisation arrives with the new field, not with the keys.
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        editor.setText("hoi. ");
+        editor.setSelection(5);
+        ime.onStartInputView(info, false);
+        assertTrue(keyboard.uppercase());
+        assertEquals("Q", ((TextView) letter("Q")).getText().toString());
+        // Suggestions from the previous field never survive into the new one.
+        assertTrue(suggestionText().isEmpty());
+    }
+
     private void deliverBackspaceKey() {
         editor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
         editor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL));
