@@ -709,6 +709,30 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         automaticSpace = null;
         spaceContext = null;
         if (!restored) {
+            // Deleting a word boundary (space or punctuation) undoes the learning
+            // count that the boundary added. Without this, typing a word, pressing
+            // Space, Backspace, Space, Backspace, Space would graduate a word the
+            // user rejected every time. Skip when text is selected: the selection
+            // delete is not a boundary undo, and the char before the cursor may
+            // belong to the selection rather than to a committed word boundary.
+            // Check learning() first so restricted fields pay no extra editor read.
+            if (learning()) {
+                CharSequence selection = ic.getSelectedText(0);
+                boolean hasSelection = selection != null && selection.length() > 0;
+                if (!hasSelection) {
+                    CharSequence before = ic.getTextBeforeCursor(CONTEXT, 0);
+                    if (before != null && before.length() > 0) {
+                        char lastChar = before.charAt(before.length() - 1);
+                        if (Character.isWhitespace(lastChar)
+                                || AutoSpace.punctuation(String.valueOf(lastChar))) {
+                            String text = before.toString();
+                            String word = Prediction.Context.parse(
+                                    text.substring(0, text.length() - 1)).prefix();
+                            if (learner.hasPending(word)) learner.unrecord(word);
+                        }
+                    }
+                }
+            }
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
             if (partialDomain) automaticSpace = pending.shortened();
         }

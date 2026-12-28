@@ -79,4 +79,40 @@ public class WordLearnerTest {
         assertFalse(learner.record(longest));
         assertTrue(learner.record(longest));
     }
+
+    @Test public void unrecordDecrementsPendingCount() {
+        assertFalse(learner.hasPending("hello"));
+        assertFalse(learner.record("hello"));
+        assertTrue(learner.hasPending("hello"));
+        assertFalse(learner.record("hello"));
+        learner.unrecord("hello");
+        assertTrue(learner.hasPending("hello"));
+        learner.unrecord("hello");
+        assertFalse(learner.hasPending("hello"));
+        // After two unrecords the count is back to zero: three fresh records graduate.
+        assertFalse(learner.record("hello"));
+        assertFalse(learner.record("hello"));
+        assertTrue(learner.record("hello"));
+    }
+
+    @Test public void unrecordIgnoresUnknownAndIneligibleWords() {
+        learner.unrecord("hello");
+        assertFalse(learner.hasPending("hello"));
+        learner.unrecord("ab");
+        learner.unrecord("HELLO");
+        learner.unrecord("");
+        // No exception, no state change.
+        assertFalse(learner.record("hello"));
+        assertFalse(learner.record("hello"));
+        assertTrue(learner.record("hello"));
+    }
+
+    @Test public void unrecordDoesNotAffectGraduatedWords() {
+        assertFalse(learner.record("hello"));
+        assertFalse(learner.record("hello"));
+        assertTrue(learner.record("hello"));
+        assertFalse(learner.hasPending("hello"));
+        learner.unrecord("hello");
+        assertFalse(learner.hasPending("hello"));
+    }
 }
