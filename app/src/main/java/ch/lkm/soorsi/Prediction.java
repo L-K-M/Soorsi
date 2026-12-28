@@ -10,8 +10,7 @@ final class Prediction {
     // Local speaker confirmations. These affect ranking, never automatic edits.
     private static final Set<String> CONFIRMED = new HashSet<>(Arrays.asList(
             "ech", "esch", "ned", "lozärn", "soorsi"));
-    private final String[] keys, words;
-    private final byte[] german, english;
+    private final Words dictionary;
     private final Map<String, Seed> seeds = new LinkedHashMap<>();
     private final Map<String, Map<String, Integer>> following = new HashMap<>();
 
@@ -22,19 +21,7 @@ final class Prediction {
     }
 
     Prediction(InputStream index, InputStream de, InputStream en, InputStream lu) throws IOException {
-        try (DataInputStream data = new DataInputStream(new BufferedInputStream(index))) {
-            int n = data.readInt();
-            words = new String[n];
-            keys = new String[n];
-            german = new byte[n];
-            english = new byte[n];
-            for (int i = 0; i < n; i++) {
-                german[i] = data.readByte();
-                english[i] = data.readByte();
-                words[i] = data.readUTF();
-                keys[i] = lower(words[i]);
-            }
-        }
+        dictionary = new Words(index);
         readPhrases(de, DE);
         readPhrases(en, EN);
         readPhrases(lu, LU);
@@ -90,15 +77,15 @@ final class Prediction {
     }
 
     boolean knows(String key) {
-        return seeds.containsKey(key) || Arrays.binarySearch(keys, key) >= 0;
+        return seeds.containsKey(key) || dictionary.find(key) >= 0;
     }
 
     private int language(String key) {
         Seed s = seeds.get(key);
         if (s != null) return s.languages;
-        int i = Arrays.binarySearch(keys, key);
+        int i = dictionary.find(key);
         if (i < 0) return 0;
-        return (german[i] != 0 ? DE : 0) | (english[i] != 0 ? EN : 0);
+        return (dictionary.german(i) != 0 ? DE : 0) | (dictionary.english(i) != 0 ? EN : 0);
     }
 
     private static class Top {
@@ -170,9 +157,9 @@ final class Prediction {
             }
             for (String key : personal.learned().keySet()) {
                 if (!key.startsWith(prefix)) continue;
-                int index = Arrays.binarySearch(keys, key);
+                int index = dictionary.find(key);
                 String display = seeds.containsKey(key) ? seeds.get(key).spelling
-                        : index >= 0 ? words[index] : key;
+                        : index >= 0 ? dictionary.word(index) : key;
                 top.offer(display, 198 + personal.weight(key) + (key.equals(prefix) ? 50 : 0));
             }
             for (Map.Entry<String, Seed> entry : seeds.entrySet()) {
@@ -189,14 +176,15 @@ final class Prediction {
                 if (key.equals(prefix)) score += 55;
                 top.offer(s.spelling, score);
             }
-            int i = Arrays.binarySearch(keys, prefix);
-            if (i < 0) i = -i - 1;
-            for (; i < keys.length && keys[i].startsWith(prefix); i++) {
-                int de = german[i] & 255, en = english[i] & 255;
+            int exact = dictionary.find(prefix);
+            int i = exact < 0 ? -exact - 1 : exact;
+            for (; i < dictionary.size() && dictionary.startsWith(i, prefix); i++) {
+                int de = dictionary.german(i), en = dictionary.english(i);
                 if ((last & DE) != 0) de += 28;
                 if ((last & EN) != 0) en += 28;
-                int score = Math.max(de, en) + (keys[i].equals(prefix) ? 50 : 0);
-                top.offer(words[i], score);
+                int score = Math.max(de, en) + (i == exact ? 50 : 0);
+                // Decode a spelling only when it can still reach the third slot.
+                if (score > top.points[2]) top.offer(dictionary.word(i), score);
             }
             Top edits = corrections(text, personal);
             if (edits != null) {
@@ -277,10 +265,10 @@ final class Prediction {
 
     private void candidate(Top edits, Context text, String key, int proximity) {
         Seed seed = seeds.get(key);
-        int index = Arrays.binarySearch(keys, key);
+        int index = dictionary.find(key);
         if (index < 0 && seed == null) return;
-        int de = index < 0 ? 0 : german[index] & 255;
-        int en = index < 0 ? 0 : english[index] & 255;
+        int de = index < 0 ? 0 : dictionary.german(index);
+        int en = index < 0 ? 0 : dictionary.english(index);
         // Cap frequency so a ubiquitous word cannot overwhelm a plausible local spelling.
         int score = Math.min(155, Math.max(de, en));
         if (seed != null) score = Math.max(score, 100 + Math.min(35, seed.count * 6));
