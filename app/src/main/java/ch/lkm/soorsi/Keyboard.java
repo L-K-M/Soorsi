@@ -43,6 +43,7 @@ final class Keyboard extends LinearLayout {
     private Layer layer;
     private Key shiftKey, held;
     private boolean upper, locked, predict;
+    private boolean haptic;
     private int action;
     private String comma = ",";
     private long lastShift;
@@ -51,6 +52,7 @@ final class Keyboard extends LinearLayout {
         super(context);
         this.listener = listener;
         Preferences prefs = new Preferences(context);
+        haptic = prefs.haptic();
         art = new KeyArt(context, prefs.theme());
         setOrientation(VERTICAL);
         setLayoutDirection(LAYOUT_DIRECTION_LTR);
@@ -89,6 +91,8 @@ final class Keyboard extends LinearLayout {
         requestLayout();
         invalidate();
     }
+
+    void setHapticEnabled(boolean enabled) { haptic = enabled; }
 
     void applyTheme(KeyTheme theme) {
         if (theme == art.theme) return;
@@ -243,7 +247,7 @@ final class Keyboard extends LinearLayout {
         locked = upper = true;
         lastShift = 0;
         updateCase();
-        shiftKey.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        if (haptic) shiftKey.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
     }
 
     void autoShift(boolean enabled) {
@@ -301,7 +305,7 @@ final class Keyboard extends LinearLayout {
                 if (!isPressed() || !isAttachedToWindow()) return;
                 consumed = true;
                 listener.backspace();
-                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                if (haptic) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 // After the initial delay, repeat from 64ms and accelerate towards 28ms.
                 repeatDelay = repeatDelay > 70 ? 64 : Math.max(28, repeatDelay - 6);
                 postDelayed(this, repeatDelay);
@@ -385,7 +389,7 @@ final class Keyboard extends LinearLayout {
                     consumed = false;
                     dragging = false;
                     cursorX = dragFrom = event.getX();
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                    if (haptic) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                     if (erase) {
                         repeatDelay = 380;
                         postDelayed(repeat, repeatDelay);
@@ -407,7 +411,7 @@ final class Keyboard extends LinearLayout {
                         while (dragging && Math.abs(event.getX() - cursorX) >= step) {
                             int direction = event.getX() > cursorX ? 1 : -1;
                             listener.moveCursor(direction);
-                            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                            if (haptic) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                             consumed = true;
                             cursorX += direction * step;
                         }
@@ -487,7 +491,7 @@ final class Keyboard extends LinearLayout {
             owner.consumed = false;
             target.setPressed(true);
             target.consumed = false;
-            target.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            if (haptic) target.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             delegate = target == this ? null : target;
     }
 
