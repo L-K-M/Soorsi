@@ -26,6 +26,8 @@ The original project code and example phrases use the [Unlicense](../LICENSE). T
 
 The binary index is checked in. To reproduce it, run `python3 tools/dictionaries.py` with network access. The script fetches pinned Android word lists, checks their Git blob IDs, filters and merges Latin-script entries, converts ß to ss, and writes the sorted index and notices. Use `python3 tools/dictionaries.py --check` to regenerate and compare both outputs without changing the checkout. Editing the example phrases only requires rebuilding the app.
 
+The 16×16 Skull Club PNG is also checked in. Its text source is [`tools/skull.txt`](../tools/skull.txt). Use `python3 tools/pixeltool.py text render --check tools/skull.txt app/src/main/res/drawable-nodpi/skull.png` to compare it without changing the checkout, or omit `--check` to rewrite the PNG. The renderer uses only the Python standard library; `python3 -m unittest tools.test_pixeltool` runs its offline tests.
+
 ## Release builds
 
 Pull requests and manual runs build and test the release variant. Push a
