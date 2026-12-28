@@ -1,9 +1,27 @@
 package ch.lkm.soorsi;
 
 /** A space that Soorsi inserted and the short, possible domain ending typed after it. */
-record AutoSpace(String before, String suffix) {
+record AutoSpace(String before, String suffix, String local, boolean capitalized) {
     AutoSpace(String before) {
-        this(before, "");
+        this(before, "", null, false);
+    }
+
+    static AutoSpace afterDot(String before, String current, AutoSpace previous) {
+        String local = null;
+        boolean capitalized = false;
+        if (previous != null && previous.local() != null && !previous.capitalized()
+                && current.endsWith(previous.local())) {
+            local = previous.local() + ". ";
+        } else {
+            int start = current.length();
+            while (start > 0 && emailPart(current.charAt(start - 1))) start--;
+            if (start < current.length()) {
+                String fragment = current.substring(start);
+                local = fragment + ". ";
+                capitalized = Character.isUpperCase(fragment.charAt(0));
+            }
+        }
+        return new AutoSpace(before, "", local, capitalized);
     }
 
     static boolean punctuation(String text) {
@@ -48,7 +66,7 @@ record AutoSpace(String before, String suffix) {
         if (!before.endsWith(". ") || before.length() < 3 || text.length() != 1 || suffix.length() >= 64
                 || !Character.isLetterOrDigit(before.charAt(before.length() - 3))
                 || !emailPart(text.charAt(0))) return null;
-        return new AutoSpace(before, suffix + text);
+        return new AutoSpace(before, suffix + text, local == null ? null : local + text, capitalized);
     }
 
     boolean domain() {
