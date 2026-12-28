@@ -2107,17 +2107,63 @@ public class KeyboardTest {
 
     @Test public void backspaceAfterSpaceDecrementsPendingLearnCount() {
         Preferences prefs = new Preferences(ime);
-        // Type an unknown word and press Space: the learner records one use.
-        // Backspace removes the space and must decrement the pending count.
-        // Repeating this three times must NOT graduate the word.
+        // Type the word once, then exercise Space, Backspace, Space on the SAME
+        // word. ime.backspace() runs the IME logic (unrecord); deliverBackspaceKey()
+        // ensures the editor actually deletes the character in Robolectric.
+        typeKeys("soorsiundo");
         for (int i = 0; i < 3; i++) {
-            typeKeys("soorsiundo ");
+            ime.type(" ");
+            assertEquals("soorsiundo ", editor.getText().toString());
             ime.backspace();
+            deliverBackspaceKey();
+            assertEquals("soorsiundo", editor.getText().toString());
         }
         assertTrue("word rejected every time must not be learned", prefs.learned().isEmpty());
-        // Now type it three times and keep each one: it should graduate.
-        for (int i = 0; i < 3; i++) typeKeys("soorsiundo ");
+        // Now keep three completions on a fresh editor: the word should graduate.
+        editor.setText("");
+        editor.setSelection(0);
+        for (int i = 0; i < 3; i++) {
+            typeKeys("soorsiundo ");
+        }
         assertEquals(Map.of("soorsiundo", 3), prefs.learned());
+    }
+
+    @Test public void backspaceOnUnrelatedOldSpaceDoesNotUnrecordOtherWords() {
+        Preferences prefs = new Preferences(ime);
+        // Type two different unknown words, each recorded once.
+        typeKeys("zzalpha ");
+        typeKeys("zzbeta ");
+        assertEquals("zzalpha zzbeta ", editor.getText().toString());
+        // Move cursor to just after "zzalpha " (index 8) and backspace deletes
+        // that space. This unrecords "zzalpha" but must NOT affect "zzbeta".
+        editor.setSelection(8);
+        ime.backspace();
+        deliverBackspaceKey();
+        assertEquals("zzalphazzbeta ", editor.getText().toString());
+        // "zzbeta" still has its original pending count. Two more completions graduate it.
+        editor.setSelection(editor.getText().length());
+        typeKeys("zzbeta ");
+        typeKeys("zzbeta ");
+        assertEquals(Map.of("zzbeta", 3), prefs.learned());
+        // "zzalpha" was unrecorded and never re-typed, so it must not be learned.
+        assertFalse(prefs.learned().containsKey("zzalpha"));
+    }
+
+    @Test public void backspaceWithSelectionDoesNotUnrecord() {
+        Preferences prefs = new Preferences(ime);
+        // Type a word and record it once.
+        typeKeys("selectme ");
+        assertEquals("selectme ", editor.getText().toString());
+        // Select the entire word including the trailing space, then delete.
+        editor.setSelection(0, 9);
+        ime.backspace();
+        deliverBackspaceKey();
+        assertEquals("", editor.getText().toString());
+        // The selection delete must NOT have unrecorded "selectme".
+        // With the fix, the original record is intact: 2 more completions graduate it.
+        typeKeys("selectme ");
+        typeKeys("selectme ");
+        assertEquals(Map.of("selectme", 3), prefs.learned());
     }
 
     @Test public void learnsRejectedCorrectionsOnlyWhenKept() {
