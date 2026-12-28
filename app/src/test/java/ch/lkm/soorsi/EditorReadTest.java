@@ -192,4 +192,38 @@ public class EditorReadTest {
         assertEquals(1, connection.after);
         assertEquals(1, connection.selected);
     }
+
+    // On a phone the editor reports the selection after the keyboard's own refresh
+    // already ran, so every keystroke asked for the same text twice. The repeated
+    // update re-reads the context once to see that nothing changed.
+    @Test public void theSelectionUpdateAfterAKeystrokeDoesNotRepeatTheWork() {
+        int cursor = 0;
+        for (char c : "Soo".toCharArray()) {
+            connection.reset();
+            ime.type(String.valueOf(c));
+            settle();
+            assertOneBoundaryRead();
+            ime.onUpdateSelection(cursor, cursor, ++cursor, cursor, -1, -1);
+            settle();
+            assertEquals(2, connection.before);
+            assertEquals(1, connection.selected);
+            assertEquals(1, connection.after);
+        }
+    }
+
+    // A skipped duplicate must not hide a real change: the cursor jumps into the
+    // word, so the next update still reads and recomputes the strip.
+    @Test public void aCursorJumpStillRefreshesAfterASkippedUpdate() {
+        int cursor = 0;
+        for (char c : "Hoi".toCharArray()) {
+            ime.type(String.valueOf(c));
+            settle();
+            ime.onUpdateSelection(cursor, cursor, ++cursor, cursor, -1, -1);
+            settle();
+        }
+        connection.reset();
+        ime.onUpdateSelection(cursor, cursor, 1, 1, -1, -1);
+        settle();
+        assertOneBoundaryRead();
+    }
 }
