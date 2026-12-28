@@ -50,6 +50,24 @@ Changes implemented in open pull requests, not merged by this review:
   "Shift on" / "Shift off" / "Caps lock on" via `announceForAccessibility()` on user-initiated
   shift toggles, and cache the SKULL theme skull bitmap in a static field so it is decoded
   only once.
+- [#60](https://github.com/L-K-M/Soorsi/pull/60): Split-mode spacebars — the two spacebars
+  shown side by side at widths ≥ 600 dp now carry distinct TalkBack labels ("Left space" /
+  "Right space", "Linke Leertaste" / "Rechte Leertaste" in German) instead of both reading
+  "Space". Labels update in `onMeasure()` when the split state changes; cursor actions are
+  retained on each. Robolectric tests cover English and German at split and phone widths.
+- [#61](https://github.com/L-K-M/Soorsi/pull/61): Focus ring vs pressed face — `Key.onDraw()`
+  no longer passes `isPressed() || isFocused()` as the pressed-state flag, so a D-pad- or
+  TalkBack-focused key no longer renders with the pressed face. A distinct focus ring (rounded
+  outline in the theme's ink color) is drawn when a key is focused but not pressed, across all
+  five themes.
+- [#64](https://github.com/L-K-M/Soorsi/pull/64): Haptic on accessibility activation —
+  `Key.performClick()` (the TalkBack / Switch Access / D-pad path) now emits a `KEYBOARD_TAP`
+  haptic tick when haptic feedback is enabled and the key is not already pressed, matching the
+  feedback a physical touch press gets.
+- [#71](https://github.com/L-K-M/Soorsi/pull/71): Suggestion keys announce as suggestions —
+  suggestion strip keys now set their content description to "Suggestion: [word]"
+  ("Vorschlag: [word]" in German) when they have text, so TalkBack users understand the key's
+  purpose. Empty slots stay INVISIBLE as before.
 
 Remaining future work from this review:
 
@@ -113,6 +131,11 @@ Remaining future work from this review:
   background tint on the active layer's mode key.
 - Spacebar drag-to-move-cursor uses a fixed 14dp step, which feels inconsistent across
   screen densities. Make the step proportional to key width or use velocity-based movement.
+- In split mode, keys are visually redistributed to left and right halves via margin and
+  weight changes, but the view hierarchy order (and thus TalkBack focus order) remains the
+  original left-to-right addition order. Verify that focus traversal matches visual layout
+  in split mode; may need explicit `nextFocusLeft`/`nextFocusRight`/`nextFocusUp`/
+  `nextFocusDown` settings or view reordering.
 
 ### Code quality
 
