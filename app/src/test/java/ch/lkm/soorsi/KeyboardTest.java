@@ -20,6 +20,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Looper;
 import android.text.Editable;
+import android.text.Selection;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.text.SpannableStringBuilder;
@@ -53,6 +54,8 @@ import org.robolectric.android.controller.ServiceController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.util.ReflectionHelpers;
+
+import ch.lkm.soorsi.Preferences.Size;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=31, qualifiers="w360dp-h800dp-mdpi")
@@ -285,6 +288,49 @@ public class KeyboardTest {
         assertEquals("Grüezi zäme", editor.getText().toString());
     }
 
+    @Test public void switchingBetweenTextFieldsKeepsTheKeys() {
+        View before = letter("q");
+        assertNotNull(before);
+        // Ordinary text in both fields: same layer, same return action, same address key.
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE;
+        ime.onStartInputView(info, false);
+        assertSame(before, letter("q"));
+        assertSame(before, ((ViewGroup) keyboard.getChildAt(2)).getChildAt(0));
+    }
+
+    @Test public void aNewReturnActionOrAddressKeyRebuildsTheKeys() {
+        View before = letter("q");
+        info.imeOptions = EditorInfo.IME_ACTION_SEND;
+        ime.onStartInputView(info, false);
+        assertNotSame(before, letter("q"));
+        assertNotNull(find(keyboard, ime.getString(R.string.send)));
+        // The same field again needs nothing, and the redrawn key survives it.
+        View send = find(keyboard, ime.getString(R.string.send));
+        ime.onStartInputView(info, false);
+        assertSame(send, find(keyboard, ime.getString(R.string.send)));
+
+        // An email field swaps the comma for an at sign, so the bottom row has to be rebuilt.
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
+        ime.onStartInputView(info, false);
+        assertNotNull(find(keyboard, "@"));
+        assertNull(find(keyboard, ","));
+    }
+
+    @Test public void aReusedKeyboardStillFollowsTheNewField() {
+        ime.type("Hoi");
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(suggestionText().isEmpty());
+        // Sentence capitalisation arrives with the new field, not with the keys.
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        editor.setText("hoi. ");
+        editor.setSelection(5);
+        ime.onStartInputView(info, false);
+        assertTrue(keyboard.uppercase());
+        assertEquals("Q", ((TextView) letter("Q")).getText().toString());
+        // Suggestions from the previous field never survive into the new one.
+        assertTrue(suggestionText().isEmpty());
+    }
+
     private void deliverBackspaceKey() {
         editor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
         editor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL));
@@ -312,6 +358,91 @@ public class KeyboardTest {
         assertEquals("Hey, ech finds vool Cool. this esch danke; ", editor.getText().toString());
     }
 
+    @Test public void nonLetterSlipsCorrectWholeWordsAndUndoRestoresTheLiteral() {
+        typeKeys("h3llo w9rld Gu5en ch7nsch e,ample ti.e ");
+        assertEquals("hello world Guten chunsch example time ", editor.getText().toString());
+        ime.backspace();
+        assertEquals("hello world Guten chunsch example ti. e", editor.getText().toString());
+        ime.type(" ");
+        assertTrue(editor.getText().toString().endsWith("ti. e "));
+    }
+
+    @Test public void digitSuggestionWorksWithoutAutomaticEditsAndChecksTheFullToken() {
+        Preferences prefs = new Preferences(ime);
+        prefs.setCorrect(false);
+        typeKeys("h3llo");
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("hello", firstSuggestion());
+        find(keyboard.getChildAt(0), "hello").performClick();
+        assertEquals("hello ", editor.getText().toString());
+        typeKeys("h3llo e,ample ");
+        assertEquals("hello h3llo e, ample ", editor.getText().toString());
+        prefs.setCorrect(true);
+        prefs.setAutoSpace(false);
+        typeKeys("e,ample!");
+        assertTrue(editor.getText().toString().endsWith("example!"));
+    }
+
+    @Test public void backspaceUndoesATappedCorrectionButNotACompletion() {
+        typeKeys("h3llo");
+        shadowOf(Looper.getMainLooper()).idle();
+        ime.choose("hello");
+        assertEquals("hello ", editor.getText().toString());
+        ime.backspace();
+        assertEquals("h3llo", editor.getText().toString());
+        // The restored spelling is kept when the word is finished again.
+        ime.type(" ");
+        assertEquals("h3llo ", editor.getText().toString());
+
+        editor.setText("");
+        editor.setSelection(0);
+        ime.onStartInputView(info, false);
+        typeKeys("Ech ha grad s Up");
+        shadowOf(Looper.getMainLooper()).idle();
+        ime.choose("Update");
+        assertEquals("Ech ha grad s Update ", editor.getText().toString());
+        ime.backspace();
+        assertEquals("Ech ha grad s Update", editor.getText().toString());
+    }
+
+    @Test public void nonLetterSlipsRespectExplicitSpacesNumbersAddressesAndPrivateFields() {
+        typeKeys("MP3 a1b2 2026 3.14 e, ample ti. e I'm don't test1 www.h3llo.ch test@h3llo.org ");
+        assertEquals("MP3 a1b2 2026 3.14 e, ample ti. e I'm don't test1 www.h3llo.ch test@h3llo.org ",
+                editor.getText().toString());
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
+        ime.onStartInputView(info, false);
+        typeKeys("h3llo ti.e ");
+        assertTrue(editor.getText().toString().endsWith("h3llo ti.e "));
+    }
+
+    @Test public void punctuationSlipIncludesTheAutomaticallyInsertedSpaceAndCapital() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        ime.onStartInputView(info, false);
+        typeKeys("Ti.E");
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("Ti. E", editor.getText().toString());
+        assertEquals("Time", firstSuggestion());
+        ime.type("!");
+        assertEquals("Time! ", editor.getText().toString());
+        ime.backspace();
+        assertEquals("Ti. E", editor.getText().toString());
+    }
+
+    @Test public void digitAndPunctuationNearMissesUsePhysicalEdges() {
+        layOut(keyboard, 360);
+        tap("h");
+        View digit = find(keyboard.getChildAt(1), "3");
+        touchAt(digit, MotionEvent.ACTION_DOWN, digit.getWidth() * .3f, digit.getHeight() - 1);
+        touchAt(digit, MotionEvent.ACTION_UP, digit.getWidth() * .3f, digit.getHeight() - 1);
+        tap("l"); tap("l"); tap("o"); tap(ime.getString(R.string.space));
+        tap("t"); tap("i");
+        View dot = find(keyboard.getChildAt(5), ".");
+        touchAt(dot, MotionEvent.ACTION_DOWN, 1, 1);
+        touchAt(dot, MotionEvent.ACTION_UP, 1, 1);
+        tap("e"); ime.type("!");
+        assertEquals("hello time! ", editor.getText().toString());
+    }
+
     @Test public void questionAndExclamationOnSymbolLayer() {
         tap("v"); tap("o"); tap("o"); tap("l");
         tap("?123"); tap("?"); tap("!");
@@ -322,12 +453,49 @@ public class KeyboardTest {
         assertEquals("cool?! jo...", editor.getText().toString());
     }
 
+    @Test public void symbolPagesKeepACommaAndAFullStop() {
+        typeKeys("Hoi");
+        tap("?123");
+        assertNull(find(keyboard, "'"));
+        assertNotNull(find(keyboard, ","));
+        tap(".");
+        assertEquals("Hoi. ", editor.getText().toString());
+
+        editor.setText("");
+        editor.setSelection(0);
+        ime.onStartInputView(info, false);
+        typeKeys("Ja");
+        tap("?123");
+        tap("=<");
+        assertNull(find(keyboard, "'"));
+        assertNotNull(find(keyboard, "_"));
+        tap(".");
+        assertEquals("Ja. ", editor.getText().toString());
+    }
+
     @Test public void noExtraSpacesInNumbersLinksOrBeforeClosingMarks() {
         typeKeys("Ziit:12:30, 3.14 4,50 27.12.2026 (echt!) Ja.");
         assertEquals("Ziit: 12:30, 3.14 4,50 27.12.2026 (echt!) Ja. ", editor.getText().toString());
         String addresses = "https://soorsi.ch/a?b=1 www.example.org test@soorsi.ch";
         typeKeys(addresses);
         assertTrue(editor.getText().toString().endsWith(addresses));
+    }
+
+    @Test public void digitSeparatorDoesNotLeaveTransientSpace() {
+        typeKeys("12:");
+        assertEquals("12:", editor.getText().toString());
+        typeKeys("30");
+        assertEquals("12:30", editor.getText().toString());
+        editor.setText("");
+        editor.setSelection(0);
+        typeKeys("4,");
+        assertEquals("4,", editor.getText().toString());
+        typeKeys("50");
+        assertEquals("4,50", editor.getText().toString());
+        editor.setText("");
+        editor.setSelection(0);
+        typeKeys("Note: 12: next");
+        assertEquals("Note: 12: next", editor.getText().toString());
     }
 
     @Test public void dottedEmailLocalPartsStayTogetherInChatFields() {
@@ -373,11 +541,89 @@ public class KeyboardTest {
 
     @Test public void onlyJoinCompletedDomainEndingsAfterAnAutomaticSpace() {
         typeKeys("Hoi.Chunsch hüt?gib soorsi.Ch example.com/docs");
-        assertEquals("Hoi. Chunsch hüt? gib soorsi.ch example.com/docs", editor.getText().toString());
+        assertEquals("Hoi. Chunsch hüt? gib soorsi.Ch example.com/docs", editor.getText().toString());
         typeKeys(" Hoi. Ch de.de Soorsi.ch ");
         assertTrue(editor.getText().toString().endsWith("Hoi. Ch de. de Soorsi.ch "));
         ime.backspace();
         assertTrue(editor.getText().toString().endsWith("Soorsi. ch"));
+    }
+
+    @Test public void domainJoinPreservesTypedCasing() {
+        typeKeys("Example.Ch ");
+        assertEquals("Example.Ch ", editor.getText().toString());
+        typeKeys("Test.COM ");
+        assertTrue(editor.getText().toString().endsWith("Test.COM "));
+        typeKeys("MiXeD.OrG ");
+        assertTrue(editor.getText().toString().endsWith("MiXeD.OrG "));
+    }
+
+    @Test public void completedDomainsJoinBeforeClosingPunctuation() {
+        String[][] cases = {
+                {"soorsi.Ch,", "soorsi.Ch, "},
+                {"soorsi.Ch, ", "soorsi.Ch, "},
+                {"soorsi.Ch.", "soorsi.Ch. "},
+                {"soorsi.Ch!", "soorsi.Ch! "},
+                {"soorsi.Ch;", "soorsi.Ch; "},
+                {"soorsi.Ch…", "soorsi.Ch… "},
+                {"soorsi.Ch)", "soorsi.Ch)"},
+        };
+        for (String[] test : cases) {
+            editor.setText("");
+            editor.setSelection(0);
+            ime.onStartInputView(info, false);
+            typeKeys(test[0]);
+            assertEquals(test[0], test[1], editor.getText().toString());
+        }
+    }
+
+    @Test public void domainColonStaysOpenForPorts() {
+        typeKeys("soorsi.Ch:");
+        assertEquals("soorsi. Ch: ", editor.getText().toString());
+    }
+
+    @Test public void domainPunctuationRespectsAutomaticSpacing() {
+        Preferences prefs = new Preferences(ime);
+        typeKeys("soorsi.Ch");
+        prefs.setAutoSpace(false);
+        try {
+            typeKeys(",");
+            assertEquals("soorsi.Ch,", editor.getText().toString());
+        } finally {
+            prefs.setAutoSpace(true);
+        }
+    }
+
+    @Test public void addressEndingJoinsBeforePunctuation() {
+        typeKeys("Lueg uf soorsi.ch, denn");
+        assertEquals("Lueg uf soorsi.ch, denn", editor.getText().toString());
+        typeKeys(" soorsi.ch!");
+        assertEquals("Lueg uf soorsi.ch, denn soorsi.ch! ", editor.getText().toString());
+        typeKeys("(soorsi.ch) und soorsi.ch.");
+        assertEquals("Lueg uf soorsi.ch, denn soorsi.ch! (soorsi.ch) und soorsi.ch. ",
+                editor.getText().toString());
+        // A slash still continues the address instead of ending it.
+        typeKeys(" soorsi.ch/a");
+        assertTrue(editor.getText().toString().endsWith(" soorsi.ch. soorsi.ch/a"));
+    }
+
+    @Test public void aJoinedEndingUndoesAndFollowsTheSpacingSetting() {
+        typeKeys("Lueg uf soorsi.ch,");
+        assertEquals("Lueg uf soorsi.ch, ", editor.getText().toString());
+        ime.backspace();
+        assertEquals("Lueg uf soorsi. ch", editor.getText().toString());
+        editor.setText("");
+        editor.setSelection(0);
+        new Preferences(ime).setAutoSpace(false);
+        ime.onStartInputView(info, false);
+        typeKeys("Hoi soorsi.ch,denn");
+        assertEquals("Hoi soorsi.ch,denn", editor.getText().toString());
+    }
+
+    @Test public void joiningADomainDoesNotDuplicateAnExistingSpace() {
+        typeKeys(" denn");
+        editor.setSelection(0);
+        typeKeys("soorsi.Ch,");
+        assertEquals("soorsi.Ch, denn", editor.getText().toString());
     }
 
     @Test public void backspaceCanRetryAPartialDomainEnding() {
@@ -399,7 +645,7 @@ public class KeyboardTest {
         assertEquals("soorsi. Ch", connection.getTextBeforeCursor(96, 0).toString());
         assertEquals("", connection.getTextAfterCursor(1, 0).toString());
         ime.type(" ");
-        assertEquals("soorsi.ch ", editor.getText().toString());
+        assertEquals("soorsi.Ch ", editor.getText().toString());
     }
 
     @Test public void backspaceDoesNotRestoreDomainStateAfterCursorMoves() {
@@ -736,6 +982,81 @@ public class KeyboardTest {
         }
     }
 
+    @Test public void customEditorActionShowsAndAnnouncesTheFieldsLabel() {
+        RecordingConnection connection = new RecordingConnection(editor, true);
+        ReflectionHelpers.setField(ime, "mStartedInputConnection", connection);
+        info.actionLabel = "Teile";
+        info.actionId = 77;
+        ime.onStartInputView(info, false);
+        layOut(keyboard, 320);
+        TextView action = (TextView) find(keyboard, "Teile");
+        assertNotNull(action);
+        assertEquals("Teile", action.getContentDescription().toString());
+        assertEquals(android.text.TextUtils.TruncateAt.END, action.getEllipsize());
+        assertEquals(2, action.getMaxLines());
+        action.performClick();
+        assertEquals(77, connection.action);
+        tap("?123");
+        assertNotNull(find(keyboard, "Teile"));
+        tap("ABC");
+        assertNotNull(find(keyboard, "Teile"));
+    }
+
+    @Test public void sameFieldRestartUpdatesTheCustomActionWithoutRebuildingRows() {
+        info.fieldId = 77;
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        info.actionLabel = "Teile";
+        info.actionId = 77;
+        ime.onStartInputView(info, false);
+        tap(ime.getString(R.string.shift));
+        tap(ime.getString(R.string.shift));
+        tap("?123");
+        View digits = keyboard.getChildAt(1);
+
+        info.actionLabel = "Absenden";
+        info.actionId = 78;
+        ime.onStartInputView(info, true);
+
+        assertSame(digits, keyboard.getChildAt(1));
+        assertEquals(Boolean.TRUE, ReflectionHelpers.getField(keyboard, "locked"));
+        assertNotNull(find(keyboard, "ABC"));
+        TextView action = (TextView) find(keyboard, "Absenden");
+        assertNotNull(action);
+        assertEquals("Absenden", action.getContentDescription().toString());
+        assertNull(find(keyboard, "Teile"));
+
+        info.actionLabel = null;
+        info.actionId = 0;
+        ime.onStartInputView(info, true);
+        assertSame(digits, keyboard.getChildAt(1));
+        TextView standard = (TextView) find(keyboard, ime.getString(R.string.enter));
+        assertNotNull(standard);
+        assertEquals("", standard.getText().toString());
+        assertNull(find(keyboard, "Absenden"));
+
+        tap("ABC");
+        tap("A");
+        assertEquals("A", editor.getText().toString());
+    }
+
+    @Test @Config(qualifiers="en-rUS-w320dp-h650dp-mdpi")
+    public void customEditorActionEnglishNarrowPreview() throws IOException {
+        info.actionLabel = "Send message";
+        info.actionId = 77;
+        ime.onStartInputView(info, false);
+        render(keyboard, 320, 0, "custom-action-en-320");
+        assertNotNull(find(keyboard, "Send message"));
+    }
+
+    @Test @Config(qualifiers="de-rCH-w780dp-h650dp-mdpi")
+    public void customEditorActionGermanUnfoldedPreview() throws IOException {
+        info.actionLabel = "Nachricht senden";
+        info.actionId = 77;
+        ime.onStartInputView(info, false);
+        render(keyboard, 780, 0, "custom-action-de-780");
+        assertNotNull(find(keyboard, "Nachricht senden"));
+    }
+
     @Test public void numberPhoneAndDateFieldsNeverPredictOrCorrect() {
         int[] types = {InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_NUMBER,
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL,
@@ -969,14 +1290,227 @@ public class KeyboardTest {
         assertEquals("Soorsi ", editor.getText().toString());
     }
 
-    @Test public void suggestionsWaitForAUsableCursorBoundary() {
+    @Test public void suggestionsReplaceBothHalvesOfATappedWord() {
         ime.type("Soo");
         shadowOf(Looper.getMainLooper()).idle();
         assertFalse(suggestionText().isEmpty());
         editor.setSelection(1);
         ime.onUpdateSelection(2, 2, 1, 1, -1, -1);
         shadowOf(Looper.getMainLooper()).idle();
+        tapSoorsiSuggestion();
+        assertEquals("Soorsi", editor.getText().toString());
+    }
+
+    @Test public void tappedWordKeepsItsPunctuationCaseAndNeighbours() throws Exception {
+        editor.setText("Before (Vool), after!");
+        for (int pos : new int[]{8, 10, 12}) {
+            moveTo(pos);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertNotNull(suggestionText(), find(keyboard.getChildAt(0), "Cool"));
+        }
+        moveTo(10);
+        shadowOf(Looper.getMainLooper()).idle();
+        render(keyboard, 360, 0, "word-replacement");
+        find(keyboard.getChildAt(0), "Cool").performClick();
+        assertEquals("Before (Cool), after!", editor.getText().toString());
+        assertEquals(12, editor.getSelectionStart());
+        moveTo(9);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(suggestionText().isEmpty());
+        assertNull(find(keyboard.getChildAt(0), "Cool"));
+    }
+
+    @Test public void selectedWordCanBeReplacedButPartialSelectionsCannot() {
+        editor.setText("Ech bi z Soors.");
+        editor.setSelection(9, 14);
+        ime.onUpdateSelection(0, 0, 9, 14, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        tapSoorsiSuggestion();
+        assertEquals("Ech bi z Soorsi.", editor.getText().toString());
+        editor.setSelection(10, 13);
+        ime.onUpdateSelection(15, 15, 10, 13, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
         assertTrue(suggestionText().isEmpty());
+    }
+
+    @Test public void collapsingASelectionAtItsStartRefreshesTheReplacementTarget() {
+        editor.setText("Before Vool, after");
+        editor.setSelection(7, 11);
+        ime.onUpdateSelection(0, 0, 7, 11, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNotNull(find(keyboard.getChildAt(0), "Cool"));
+        editor.setSelection(7);
+        ime.onUpdateSelection(7, 11, 7, 7, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        find(keyboard.getChildAt(0), "Cool").performClick();
+        assertEquals("Before Cool, after", editor.getText().toString());
+    }
+
+    @Test public void tappedWordsCanIncludeASingleDigitAndKeepSurroundingQuotes() {
+        editor.setText("Try 'h3llo' or 'vool'!");
+        moveTo(7);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("hello", firstSuggestion());
+        find(keyboard.getChildAt(0), "hello").performClick();
+        assertEquals("Try 'hello' or 'vool'!", editor.getText().toString());
+        moveTo(18);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("cool", firstSuggestion());
+        find(keyboard.getChildAt(0), "cool").performClick();
+        assertEquals("Try 'hello' or 'cool'!", editor.getText().toString());
+    }
+
+    @Test public void tappedWordsOfferPersonalSpellingsAndCaseEvenForUnknownNames() {
+        new Preferences(ime).prefer("isch", "esch");
+        editor.setText("isch flürrixhüüsli");
+        moveTo(1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("esch", firstSuggestion());
+        moveTo(10);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("Flürrixhüüsli", firstSuggestion());
+    }
+
+    // A suggestion tap that shortens the word leaves the expected context shorter than
+    // the editor's 96-unit window. The automatic space it added must still be recognized.
+    @Test public void aShorterSuggestionKeepsJoiningPunctuationAndSpaces() {
+        new Preferences(ime).prefer("issima", "esch");
+        StringBuilder longText = new StringBuilder();
+        while (longText.length() < 120) longText.append("text ");
+        editor.setText(longText.toString());
+        moveTo(editor.getText().length());
+        for (char c : "issima".toCharArray()) {
+            ime.type(String.valueOf(c));
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        View esch = find(keyboard, "esch");
+        assertNotNull("preference suggestion missing", esch);
+        esch.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(editor.getText().toString().endsWith("esch "));
+        ime.type(".");
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(editor.getText().toString().endsWith("esch. "));
+        ime.type("!");
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(editor.getText().toString().endsWith("esch.! "));
+    }
+
+    @Test public void aSpaceTapAfterAShorterSuggestionDoesNotDoubleTheSpace() {
+        new Preferences(ime).prefer("issima", "esch");
+        StringBuilder longText = new StringBuilder();
+        while (longText.length() < 120) longText.append("text ");
+        editor.setText(longText.toString());
+        moveTo(editor.getText().length());
+        for (char c : "issima".toCharArray()) {
+            ime.type(String.valueOf(c));
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        find(keyboard, "esch").performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        ime.type(" ");
+        shadowOf(Looper.getMainLooper()).idle();
+        String text = editor.getText().toString();
+        assertTrue(text, text.endsWith("esch "));
+        assertFalse(text, text.endsWith("esch  "));
+    }
+
+    @Test public void replacementChecksBothSidesAndSelectionAgainOnTap() {
+        editor.setText("A vool here");
+        moveTo(4);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNotNull(find(keyboard.getChildAt(0), "cool"));
+        editor.getText().replace(4, 6, "lt");
+        editor.setSelection(4);
+        ime.choose("cool");
+        assertEquals("A volt here", editor.getText().toString());
+        moveTo(4);
+        shadowOf(Looper.getMainLooper()).idle();
+        editor.setSelection(4, 6);
+        ime.choose("cool");
+        assertEquals("A volt here", editor.getText().toString());
+    }
+
+    // The editor reports every selection change, as a phone does. The standalone
+    // editor has no window, so the hardware key events Backspace sends are dropped
+    // before they reach the text; apply the delete the way an editor would.
+    private void installBackspaceKeys() {
+        InputConnection base = (InputConnection) ReflectionHelpers.getField(ime, "mStartedInputConnection");
+        ReflectionHelpers.setField(ime, "mStartedInputConnection", new InputConnectionWrapper(base, true) {
+            @Override public boolean sendKeyEvent(KeyEvent event) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_DEL) {
+                    Editable text = editor.getEditableText();
+                    int start = Selection.getSelectionStart(text), end = Selection.getSelectionEnd(text);
+                    if (start == end && start > 0) text.delete(start - 1, end);
+                    else if (start != end) text.delete(Math.min(start, end), Math.max(start, end));
+                    return true;
+                }
+                return super.sendKeyEvent(event);
+            }
+        });
+    }
+
+    // Deleting the last letter of a near-miss word and retyping it must keep the
+    // tap evidence. Without it the two-substitution correction to "what" is lost.
+    @Test public void backspaceKeepsTheNearMissEvidenceForTheCorrection() {
+        keyboard.applyHeight(130);
+        layOut(keyboard, 580);
+        installBackspaceKeys();
+        String[] keys = {"w", "v", "a", "g"};
+        float[][] spots = {{.5f, .5f}, {.88f, .06f}, {.5f, .5f}, {.5f, .05f}};
+        int cursor = 0;
+        for (int i = 0; i < keys.length; i++) {
+            hit(keys[i], spots[i][0], spots[i][1]);
+            ime.onUpdateSelection(cursor, cursor, ++cursor, cursor, -1, -1);
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertEquals("wvag", editor.getText().toString());
+        assertEquals("what", firstSuggestion());
+        ime.backspace();
+        ime.onUpdateSelection(cursor, cursor, --cursor, cursor, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("wva", editor.getText().toString());
+        hit("g", .5f, .05f);
+        ime.onUpdateSelection(cursor, cursor, ++cursor, cursor, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("wvag", editor.getText().toString());
+        assertEquals("what", firstSuggestion());
+        ime.type(" ");
+        ime.onUpdateSelection(cursor, cursor, ++cursor, cursor, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("what ", editor.getText().toString());
+    }
+
+    // A deletion at the end of a word is still typing, not a visit to an earlier word.
+    @Test public void aDeletionAtTheWordEndIsNotARevisit() {
+        installBackspaceKeys();
+        int cursor = 0;
+        for (char c : "Soor".toCharArray()) {
+            ime.type(String.valueOf(c));
+            ime.onUpdateSelection(cursor, cursor, ++cursor, cursor, -1, -1);
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertEquals("Soorsi", firstSuggestion());
+        ime.backspace();
+        ime.onUpdateSelection(cursor, cursor, --cursor, cursor, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("Soo", editor.getText().toString());
+        assertNull(ReflectionHelpers.getField(ime, "wordEdit"));
+        assertEquals("Soorsi", firstSuggestion());
+    }
+
+    // Deleting inside an earlier word keeps the replacement flow: the cursor stays
+    // inside the word, and the armed wordEdit keeps its both-halves replacement.
+    @Test public void aDeletionInsideAWordStillOffersReplacements() {
+        installBackspaceKeys();
+        editor.setText("Before (Vool), after!");
+        moveTo(10);
+        shadowOf(Looper.getMainLooper()).idle();
+        ime.backspace();
+        ime.onUpdateSelection(10, 10, 9, 9, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("Before (Vol), after!", editor.getText().toString());
+        assertNotNull(ReflectionHelpers.getField(ime, "wordEdit"));
     }
 
     private String suggestionText() {
@@ -1010,7 +1544,8 @@ public class KeyboardTest {
 
     @Test public void twoCloseTapsCanBeAcceptedOrCorrectedOnSpace() throws IOException {
         new Preferences(ime).setLearning(false);
-        for (int width : new int[]{320, 780}) {
+        // V and H are on opposite halves in the split layout.
+        for (int width : new int[]{320, 580}) {
             editor.setText("");
             ime.onStartInputView(info, false);
             keyboard.applyHeight(width == 320 ? 80 : 130);
@@ -1280,6 +1815,42 @@ public class KeyboardTest {
         assertEquals("ä", editor.getText().toString());
     }
 
+    // A press still held when the field restarts must not commit into the new field.
+    @Test public void fieldRestartCancelsTheHeldKey() {
+        touch(find(keyboard, "a"), MotionEvent.ACTION_DOWN, 5);
+        keyboard.start(false, true, 0, false, ",");
+        touch(find(keyboard, "b"), MotionEvent.ACTION_DOWN, 5);
+        touch(find(keyboard, "b"), MotionEvent.ACTION_UP, 5);
+        assertEquals("b", editor.getText().toString());
+    }
+
+    @Test public void switchingFieldsCancelsASlideEvenWhenKeysAreReused() {
+        layOut(keyboard, 360);
+        View a = letter("a"), s = letter("s");
+        float target = s.getLeft() - a.getLeft() + s.getWidth() / 2f;
+        touchAt(a, MotionEvent.ACTION_DOWN, a.getWidth() / 2f, 15);
+        touchAt(a, MotionEvent.ACTION_MOVE, target, 15);
+        assertTrue(s.isPressed());
+        info.fieldId = 42;
+        ime.onStartInputView(info, false);
+        assertSame(a, letter("a"));
+        assertFalse(s.isPressed());
+        touchAt(a, MotionEvent.ACTION_UP, target, 15);
+        tap("b");
+        assertEquals("b", editor.getText().toString());
+    }
+
+    @Test public void enterOnlyFieldDoesNotAdvertiseACustomAction() {
+        info.actionLabel = "Publish";
+        info.actionId = 77;
+        info.imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION;
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        ime.onStartInputView(info, false);
+        assertNull(find(keyboard, "Publish"));
+        tap(ime.getString(R.string.enter));
+        assertEquals("\n", editor.getText().toString());
+    }
+
     @Test public void backspaceRepeatStopsOnCancel() {
         try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
             activity.get().setContentView(keyboard);
@@ -1397,6 +1968,9 @@ public class KeyboardTest {
         View a = find(keyboard, "a");
         View s = find(keyboard, "s");
         slide(a, s, "s");
+        // Lifting the finger must not send a second tap after the slide tick.
+        assertEquals(android.view.HapticFeedbackConstants.CLOCK_TICK,
+                shadowOf(s).lastHapticFeedbackPerformed());
         slide(s, a, "sa");
     }
 
@@ -1640,6 +2214,124 @@ public class KeyboardTest {
         }
     }
 
+    @Test public void splitFollowsActualWidthAndBothSpacebarsWork() throws Exception {
+        layOut(keyboard, 599);
+        ViewGroup bottom = (ViewGroup) keyboard.getChildAt(5);
+        View left = bottom.getChildAt(3), right = bottom.getChildAt(4);
+        assertEquals(View.GONE, right.getVisibility());
+        tap(ime.getString(R.string.shift));
+        layOut(keyboard, 600);
+        assertTrue(keyboard.uppercase());
+        assertEquals(View.VISIBLE, right.getVisibility());
+        assertTrue(right.getLeft() - left.getRight() >= 48);
+        for (int i = 1; i <= 5; i++) {
+            ViewGroup row = (ViewGroup) keyboard.getChildAt(i);
+            int cut = i == 5 ? 4 : 5;
+            assertEquals(left.getRight(), row.getChildAt(cut - 1).getRight(), 2);
+            assertEquals(right.getLeft(), row.getChildAt(cut).getLeft(), 2);
+        }
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, 300, bottom.getTop() + 15);
+        touchAt(keyboard, MotionEvent.ACTION_UP, 300, bottom.getTop() + 15);
+        assertEquals("", editor.getText().toString());
+        for (View key : new View[]{letter("A"), left, letter("P"), right}) {
+            fingers(MotionEvent.ACTION_DOWN, key);
+            fingers(MotionEvent.ACTION_UP, key);
+        }
+        assertEquals("A p ", editor.getText().toString());
+        tap("?123");
+        render(keyboard, 780, 0, "split-symbols");
+        tap("=<");
+        render(keyboard, 780, 0, "split-more");
+        layOut(keyboard, 380);
+        assertNotNull(find(keyboard, "123"));
+        tap("ABC");
+        layOut(keyboard, 380);
+        assertEquals(letter("t").getRight(), letter("z").getLeft());
+        info.inputType = InputType.TYPE_CLASS_NUMBER;
+        ime.onStartInputView(info, false);
+        render(keyboard, 780, 0, "split-number");
+        tap("7"); tap("0");
+        assertEquals("A p 70", editor.getText().toString());
+    }
+
+    @Test public void splitGapIsNotAKeyNeighbour() {
+        layOut(keyboard, 780);
+        hit("w", .5f, .5f);
+        hit("v", .88f, .06f);
+        WordTaps taps = ReflectionHelpers.getField(ime, "taps");
+        assertFalse(taps.alternatives("wv").containsKey("wh"));
+        hit("a", .5f, .5f);
+        hit("g", .5f, .05f);
+        ime.type(" ");
+        assertEquals("wvag ", editor.getText().toString());
+    }
+
+    @Test public void splitKeyboardUsesItsOwnNeighboursAndRespectsSpacing() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        prefs.setSize(Size.LEFT, 28);
+        prefs.setSize(Size.RIGHT, 10);
+        prefs.setSize(Size.BOTTOM, 16);
+        shadowOf(Looper.getMainLooper()).idle();
+        render(keyboard, 712, 0, "split-spacing");
+        assertSpacing(28, 10, 16);
+        assertTrue(keyboard.nearbyLetters('5', List.of()).stream().noneMatch(n -> n.letter() == 'z'));
+        typeKeys("h3llo ti.e ");
+        assertEquals("hello time ", editor.getText().toString());
+        keyboard.measure(makeMeasureSpec(720, AT_MOST), makeMeasureSpec(0, UNSPECIFIED));
+        keyboard.layout(0, 0, keyboard.getMeasuredWidth(), keyboard.getMeasuredHeight());
+        assertTrue(keyboard.split());
+        assertEquals(720, keyboard.getWidth());
+    }
+
+    @Test public void numberPadSplitBottomRowKeepsDigitsAndControlsReachable() {
+        info.inputType = InputType.TYPE_CLASS_NUMBER;
+        ime.onStartInputView(info, false);
+        layOut(keyboard, 780);
+        assertTrue(keyboard.split());
+        // NUMBER layer has 4 rows (indices 1-4); bottom row is index 4.
+        ViewGroup bottom = (ViewGroup) keyboard.getChildAt(4);
+        assertEquals(6, bottom.getChildCount());
+        // cut=3: left half is [., 0, :], right half is [globe, erase, enter].
+        View leftLast = bottom.getChildAt(2);   // ':'
+        View rightFirst = bottom.getChildAt(3); // globe
+        assertTrue("gap between number pad halves", rightFirst.getLeft() - leftLast.getRight() >= 48);
+        // Both halves align with the digit rows above (cut=3 on 5-key rows).
+        for (int i = 1; i <= 3; i++) {
+            ViewGroup row = (ViewGroup) keyboard.getChildAt(i);
+            assertEquals(leftLast.getRight(), row.getChildAt(2).getRight(), 2);
+            assertEquals(rightFirst.getLeft(), row.getChildAt(3).getLeft(), 2);
+        }
+        // Tapping keys on both halves types the expected characters.
+        tap("0"); tap(".");
+        assertEquals("0.", editor.getText().toString());
+        // The globe key is present on the right half.
+        assertNotNull(find(bottom, ime.getString(R.string.choose)));
+    }
+
+    @Test public void foldUnfoldDuringHeldKeyStillTypesTheKey() {
+        // Start unfolded (split), press a key, fold to narrow, release.
+        layOut(keyboard, 800);
+        assertTrue(keyboard.split());
+        View key = letter("g");
+        touchAt(key, MotionEvent.ACTION_DOWN, key.getWidth() / 2f, key.getHeight() / 2f);
+        // Fold: re-layout at 500dp (below the 600dp threshold).
+        layOut(keyboard, 500);
+        assertFalse(keyboard.split());
+        touchAt(key, MotionEvent.ACTION_UP, key.getWidth() / 2f, key.getHeight() / 2f);
+        assertEquals("g", editor.getText().toString());
+
+        // Reverse: start folded, press, unfold, release.
+        editor.setText("");
+        layOut(keyboard, 500);
+        assertFalse(keyboard.split());
+        View key2 = letter("h");
+        touchAt(key2, MotionEvent.ACTION_DOWN, key2.getWidth() / 2f, key2.getHeight() / 2f);
+        layOut(keyboard, 800);
+        assertTrue(keyboard.split());
+        touchAt(key2, MotionEvent.ACTION_UP, key2.getWidth() / 2f, key2.getHeight() / 2f);
+        assertEquals("h", editor.getText().toString());
+    }
+
     @Test public void addressFieldsSwapTheCommaWithTheirOwnSymbol() throws Exception {
         info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
         ime.onStartInputView(info, false);
@@ -1649,7 +2341,10 @@ public class KeyboardTest {
         assertNull(find(keyboard, ","));
         tap("?123");
         render(keyboard,320,0,"email-symbols");
-        assertNull(find(keyboard, "@"));
+        // The address key stays on the symbol page, with the comma on the row above it.
+        assertNotNull(find(keyboard, "@"));
+        assertNotNull(find(keyboard, ","));
+        assertNull(find(keyboard, "_"));
         tap(","); tap("ABC");
         info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI;
         ime.onStartInputView(info, false);
@@ -1659,7 +2354,9 @@ public class KeyboardTest {
         info.inputType = InputType.TYPE_CLASS_TEXT;
         ime.onStartInputView(info, false);
         tap(","); tap("?123"); tap("@"); tap("/");
-        assertNull(find(keyboard, ","));
+        // A chat field keeps the comma and the at sign on the symbol page.
+        assertNotNull(find(keyboard, ","));
+        assertNotNull(find(keyboard, "@"));
     }
 
     @Test @Config(qualifiers="de-rCH-w360dp-h750dp-night-mdpi")
@@ -1896,6 +2593,127 @@ public class KeyboardTest {
         assertEquals(Map.of("soorsilüt", 3), new Preferences(ime).learned());
     }
 
+    @Test public void rememberReadsFreshLearnedCountNotStaleSnapshot() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        // Graduate a word through the normal flow.
+        for (int i = 0; i < 3; i++) typeKeys("soorsilearn ");
+        assertEquals(Map.of("soorsilearn", 3), prefs.learned());
+        // Simulate the real-device condition where the preference listener has not
+        // yet fired: the personal snapshot still shows the word as unknown.
+        ReflectionHelpers.setField(ime, "personal", Vocabulary.EMPTY);
+        ReflectionHelpers.setField(ime, "typedWord", "soorsilearn");
+        // remember() must read fresh from prefs and increment the existing count.
+        ReflectionHelpers.callInstanceMethod(ime, "remember");
+        assertEquals(Map.of("soorsilearn", 4), prefs.learned());
+        // A second call increments again, proving the fresh read is consistent.
+        ReflectionHelpers.callInstanceMethod(ime, "remember");
+        assertEquals(Map.of("soorsilearn", 5), prefs.learned());
+    }
+
+    private void renderSavedWords(AlertDialog dialog, int width, String name) throws IOException {
+        View decor = dialog.getWindow().getDecorView();
+        // Let the dialog lay out the button bar after its labels have changed.
+        shadowOf(Looper.getMainLooper()).idle();
+        render(decor, width, 600, name);
+        for (int which : new int[]{AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_NEGATIVE,
+                AlertDialog.BUTTON_POSITIVE}) {
+            View button = dialog.getButton(which);
+            android.graphics.Rect visible = new android.graphics.Rect();
+            assertTrue(name + " action " + which, button.isShown() && button.getGlobalVisibleRect(visible));
+            assertEquals(name, button.getHeight(), visible.height());
+        }
+    }
+
+    @Test @Config(qualifiers="en-rUS-w320dp-h650dp-mdpi")
+    public void savedWordsPreviewEnglishNarrow() throws Exception { checkSavedWords(false, 320); }
+
+    @Test @Config(qualifiers="en-rUS-w780dp-h650dp-mdpi")
+    public void savedWordsPreviewEnglishUnfolded() throws Exception { checkSavedWords(false, 780); }
+
+    @Test @Config(qualifiers="de-rCH-w320dp-h650dp-mdpi")
+    public void savedWordsPreviewGermanNarrow() throws Exception { checkSavedWords(true, 320); }
+
+    @Test @Config(qualifiers="de-rCH-w780dp-h650dp-mdpi")
+    public void savedWordsPreviewGermanUnfolded() throws Exception { checkSavedWords(true, 780); }
+
+    private void checkSavedWords(boolean german, int width) throws IOException {
+        new Preferences(ime).saveLearned(Map.of("soorsiblick", 3, "soorsiland", 8,
+                "schnööggezzöögli", 12, "ä", 1));
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            View content = activity.findViewById(android.R.id.content);
+            find(content, activity.getString(R.string.review_saved, 4)).performClick();
+            AlertDialog manage = (AlertDialog) ShadowDialog.getLatestDialog();
+            assertNotNull(manage);
+            View row = manage.getListView().getAdapter().getView(0, null, manage.getListView());
+            String desc = row.getContentDescription().toString();
+            assertTrue(desc, desc.contains(german ? "verwendet" : "used"));
+            assertFalse(desc, desc.contains(german ? "Nachricht" : "message"));
+            renderSavedWords(manage, width, (german ? "saved-words-de-" : "saved-words-") + width);
+        }
+    }
+
+    @Test public void backspaceAfterSpaceDecrementsPendingLearnCount() {
+        Preferences prefs = new Preferences(ime);
+        // Type the word once, then exercise Space, Backspace, Space on the SAME
+        // word. ime.backspace() runs the IME logic (unrecord); deliverBackspaceKey()
+        // ensures the editor actually deletes the character in Robolectric.
+        typeKeys("soorsiundo");
+        for (int i = 0; i < 3; i++) {
+            ime.type(" ");
+            assertEquals("soorsiundo ", editor.getText().toString());
+            ime.backspace();
+            deliverBackspaceKey();
+            assertEquals("soorsiundo", editor.getText().toString());
+        }
+        assertTrue("word rejected every time must not be learned", prefs.learned().isEmpty());
+        // Now keep three completions on a fresh editor: the word should graduate.
+        editor.setText("");
+        editor.setSelection(0);
+        for (int i = 0; i < 3; i++) {
+            typeKeys("soorsiundo ");
+        }
+        assertEquals(Map.of("soorsiundo", 3), prefs.learned());
+    }
+
+    @Test public void backspaceOnUnrelatedOldSpaceDoesNotUnrecordOtherWords() {
+        Preferences prefs = new Preferences(ime);
+        // Type two different unknown words, each recorded once.
+        typeKeys("zzalpha ");
+        typeKeys("zzbeta ");
+        assertEquals("zzalpha zzbeta ", editor.getText().toString());
+        // Move cursor to just after "zzalpha " (index 8) and backspace deletes
+        // that space. This unrecords "zzalpha" but must NOT affect "zzbeta".
+        editor.setSelection(8);
+        ime.backspace();
+        deliverBackspaceKey();
+        assertEquals("zzalphazzbeta ", editor.getText().toString());
+        // "zzbeta" still has its original pending count. Two more completions graduate it.
+        editor.setSelection(editor.getText().length());
+        typeKeys("zzbeta ");
+        typeKeys("zzbeta ");
+        assertEquals(Map.of("zzbeta", 3), prefs.learned());
+        // "zzalpha" was unrecorded and never re-typed, so it must not be learned.
+        assertFalse(prefs.learned().containsKey("zzalpha"));
+    }
+
+    @Test public void backspaceWithSelectionDoesNotUnrecord() {
+        Preferences prefs = new Preferences(ime);
+        // Type a word and record it once.
+        typeKeys("selectme ");
+        assertEquals("selectme ", editor.getText().toString());
+        // Select the entire word including the trailing space, then delete.
+        editor.setSelection(0, 9);
+        ime.backspace();
+        deliverBackspaceKey();
+        assertEquals("", editor.getText().toString());
+        // The selection delete must NOT have unrecorded "selectme".
+        // With the fix, the original record is intact: 2 more completions graduate it.
+        typeKeys("selectme ");
+        typeKeys("selectme ");
+        assertEquals(Map.of("selectme", 3), prefs.learned());
+    }
+
     @Test public void learnsRejectedCorrectionsOnlyWhenKept() {
         Preferences prefs = new Preferences(ime);
         for (int i = 0; i < 3; i++) typeKeys("vool ");
@@ -1997,7 +2815,7 @@ public class KeyboardTest {
             find(content, activity.getString(R.string.review_saved, 2)).performClick();
             AlertDialog manage = (AlertDialog) ShadowDialog.getLatestDialog();
             var rows = manage.getListView();
-            assertEquals("soorsiblick", rows.getItemAtPosition(0));
+            assertEquals("soorsiblick   ·   3", rows.getItemAtPosition(0));
             rows.performItemClick(null, 0, 0);
             shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS);
             render(manage.getWindow().getDecorView(),320,600,"learned-words");
@@ -2126,6 +2944,134 @@ public class KeyboardTest {
         View bottom = keyboard.getChildAt(keyboard.getChildCount() - 1);
         assertTrue(bottom.getHeight() > 0);
         assertEquals(keyboard.getHeight() - keyboard.getPaddingBottom(), bottom.getBottom());
+    }
+
+    private void assertSpacing(int left, int right, int bottom) {
+        for (int i = 0; i < keyboard.getChildCount(); ++i) {
+            View row = keyboard.getChildAt(i);
+            if (row.getVisibility() == View.GONE) continue;
+            assertEquals(left, row.getLeft());
+            assertEquals(right, keyboard.getWidth() - row.getRight());
+        }
+        assertEquals(bottom, keyboard.getPaddingBottom());
+        assertBottomRowFits();
+    }
+
+    @Test public void spacingSlidersUpdateLiveAndResetIndependently() throws Exception {
+        try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity main = activity.get();
+            Slider left = main.findViewById(R.id.left_spacing_slider);
+            Slider right = main.findViewById(R.id.right_spacing_slider);
+            Slider bottom = main.findViewById(R.id.bottom_spacing_slider);
+            layOut(keyboard, 360);
+            assertSpacing(2, 2, 4);
+            int keyHeight = keyboard.getChildAt(2).getHeight();
+            tap(ime.getString(R.string.shift));
+            shadowOf(Looper.getMainLooper()).idle();
+            keyboard.suggest(new String[]{"Ech", "Soorsi", "Lozärn"});
+            left.setValue(32);
+            right.setValue(8);
+            bottom.setValue(24);
+            shadowOf(Looper.getMainLooper()).idle();
+            render(keyboard, 360, 0, "spacing");
+            render(main.findViewById(android.R.id.content), 360, 800, "spacing-settings");
+            assertSpacing(32, 8, 24);
+            assertEquals(keyHeight, keyboard.getChildAt(2).getHeight());
+            assertTrue(keyboard.uppercase());
+            assertNotNull(find(keyboard, "Lozärn"));
+            // Dispatch through the keyboard, including the new offset of the row.
+            for (String name : new String[]{"Q", "ü", ime.getString(R.string.space)}) {
+                View key = find(keyboard, name);
+                fingers(MotionEvent.ACTION_DOWN, key);
+                fingers(MotionEvent.ACTION_UP, key);
+            }
+            assertEquals("Qü ", editor.getText().toString());
+
+            tap("?123");
+            main.findViewById(R.id.reset_right_spacing).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            layOut(keyboard, 360);
+            assertSpacing(32, 2, 24);
+            assertNotNull(find(keyboard, "ABC"));
+            assertFalse(main.findViewById(R.id.reset_right_spacing).isEnabled());
+            assertTrue(main.findViewById(R.id.reset_left_spacing).isEnabled());
+
+            keyboard = (Keyboard) ime.onCreateInputView();
+            info.inputType = InputType.TYPE_CLASS_NUMBER;
+            ime.onStartInputView(info, false);
+            layOut(keyboard, 360);
+            assertSpacing(32, 2, 24);
+            main.findViewById(R.id.reset_bottom_spacing).performClick();
+            main.findViewById(R.id.reset_left_spacing).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            layOut(keyboard, 360);
+            assertSpacing(2, 2, 4);
+        }
+    }
+
+    @Test public void limitedWindowsReduceSpacingOnlyUntilThereIsRoomAgain() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        prefs.setSize(Size.LEFT, 48);
+        prefs.setSize(Size.RIGHT, 16);
+        prefs.setSize(Size.BOTTOM, 64);
+        shadowOf(Looper.getMainLooper()).idle();
+        keyboard.applyTheme(KeyTheme.SKULL);
+        keyboard.suggest(new String[]{"Ech", "Soorsi", "Lozärn"});
+        render(keyboard, 320, 190, "spacing-limited");
+        assertSpacing(42, 14, 16);
+        assertTrue(find(keyboard, "q").getWidth() >= 24);
+        assertTrue(find(keyboard, ime.getString(R.string.space)).getHeight() >= 28);
+        layOut(keyboard, 712);
+        assertSpacing(48, 16, 64);
+        assertEquals(314 + 64, keyboard.getHeight());
+    }
+
+    @Test @Config(qualifiers="w712dp-h739dp-460dpi")
+    public void webFieldWithSpacingKeepsBottomKeysReachableInShortWindow() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        prefs.setSize(Size.HEIGHT, 80);
+        prefs.setSize(Size.LEFT, 32);
+        prefs.setSize(Size.RIGHT, 8);
+        prefs.setSize(Size.BOTTOM, 64);
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        ime.onStartInputView(info, false);
+        shadowOf(Looper.getMainLooper()).idle();
+        render(keyboard, 2048, 618, "spacing-short-window");
+        assertBottomRowFits();
+        assertTrue(keyboard.getPaddingBottom() < 184);
+        TextView g = (TextView) letter("g");
+        float compactTextSize = g.getTextSize();
+        // Find the spacebar by its visible text, not its content description, which
+        // differs between single ("Space") and split ("Left space") modes.
+        for (String label : new String[]{"Soorsi", ime.getString(R.string.enter)}) {
+            View key = find(keyboard, label);
+            fingers(MotionEvent.ACTION_DOWN, key);
+            fingers(MotionEvent.ACTION_UP, key);
+        }
+        assertEquals(" \n", editor.getText().toString());
+        layOut(keyboard, 2048);
+        assertSpacing(92, 23, 184);
+        assertEquals(721 + 184, keyboard.getHeight());
+        assertTrue(g.getTextSize() > compactTextSize);
+    }
+
+    @Test @Config(qualifiers="w720dp-h360dp-land-xhdpi")
+    public void spacingScalesWithDensityAndLeavesRoomForTheEditor() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        prefs.setSize(Size.LEFT, 0);
+        prefs.setSize(Size.RIGHT, 32);
+        prefs.setSize(Size.BOTTOM, 64);
+        prefs.setSize(Size.HEIGHT, 130);
+        shadowOf(Looper.getMainLooper()).idle();
+        render(keyboard, 1440, 0, "spacing-land");
+        assertSpacing(0, 64, 128);
+        assertEquals(504, keyboard.getHeight());
+        prefs.setSize(Size.BOTTOM, 0);
+        shadowOf(Looper.getMainLooper()).idle();
+        layOut(keyboard, 1440);
+        assertSpacing(0, 64, 0);
     }
 
     @Test @Config(qualifiers="w720dp-h360dp-land-xhdpi")

@@ -24,6 +24,8 @@
     <string name="state_on">Ein</string>
     <string name="state_off">Aus</string>
     <string name="space">Leerschlag</string>
+    <string name="space_left">Linke Leertaste</string>
+    <string name="space_right">Rechte Leertaste</string>
     <string name="cursor_left">Cursor nach links</string>
     <string name="cursor_right">Cursor nach rechts</string>
     <string name="enter">Eingabe</string>
@@ -36,6 +38,7 @@
     <string name="symbols">Zahlen und Zeichen</string>
     <string name="more">Weitere Zeichen</string>
     <string name="letters">Buchstaben</string>
+    <string name="suggestion">Vorschlag</string>
     <string name="prefer">Schreibweise bevorzugen</string>
     <string name="prefer_title">Wie schreibst du das Wort?</string>
     <string name="prefer_hint">Zum Beispiel esch vorschlagen, wenn isch auftaucht. Der Text bleibt unverändert, bis du den Vorschlag antippst.</string>
@@ -67,11 +70,21 @@
         <item quantity="one">%1$s, %2$d Nachricht</item>
         <item quantity="other">%1$s, %2$d Nachrichten</item>
     </plurals>
+    <plurals name="saved_word_count">
+        <item quantity="one">%1$s, %2$d-mal verwendet</item>
+        <item quantity="other">%1$s, %2$d-mal verwendet</item>
+    </plurals>
     <string name="review_help">Die Zahl zeigt, in wie vielen deiner Nachrichten das Wort vorkam. Nur ausgewählte Wörter und ihre Häufigkeiten werden gespeichert.</string>
     <string name="learn_count">Lernen (%1$d)</string>
     <string name="keyboard_theme">Tastaturdesign</string>
     <string name="current_theme">Tastaturdesign, %1$s</string>
     <string name="keyboard_height">Tastaturhöhe</string>
     <string name="height_percent">%1$d%%</string>
-    <string name="reset_height">Zurücksetzen</string>
+    <string name="reset_height">Tastaturhöhe zurücksetzen</string>
+    <string name="left_spacing">Abstand links</string>
+    <string name="right_spacing">Abstand rechts</string>
+    <string name="bottom_spacing">Abstand unten</string>
+    <string name="reset_left_spacing">Linken Abstand zurücksetzen</string>
+    <string name="reset_right_spacing">Rechten Abstand zurücksetzen</string>
+    <string name="reset_bottom_spacing">Unteren Abstand zurücksetzen</string>
 </resources>

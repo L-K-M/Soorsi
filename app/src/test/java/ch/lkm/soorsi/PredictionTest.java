@@ -51,6 +51,24 @@ public class PredictionTest {
         contains("keybaord", "keyboard");
     }
 
+    @Test public void aKnownWordWithoutAlternativesIsNotOfferedBackInAnotherCase() {
+        // Tapping a word asks for a better spelling. When Soorsi knows the word and has no
+        // other spelling to offer, an invented capitalisation is not one.
+        String[] choices = engine.replacements(
+                new Prediction.Context("Ech ha grad", "s", "gschribe"), Vocabulary.EMPTY);
+        assertEquals(Arrays.toString(choices), "", String.join("", choices));
+        // An alternative spelling still brings its case twin along.
+        assertTrue(Arrays.asList(engine.replacements(new Prediction.Context("de", "vo", "Update"),
+                Vocabulary.EMPTY)).contains("update"));
+    }
+
+    @Test public void anUnknownNameCanStillBeCapitalisedByTapping() {
+        // The counterpart of the guard above: a word Soorsi has never seen may be recased.
+        String[] choices = engine.replacements(
+                new Prediction.Context("Ech ha grad", "s", "flürrixhüüsli"), Vocabulary.EMPTY);
+        assertTrue(Arrays.toString(choices), Arrays.asList(choices).contains("Flürrixhüüsli"));
+    }
+
     @Test public void nextWordsKeepTheLanguageOfTheSentence() {
         List<String> german = Arrays.asList(engine.suggest(Prediction.Context.parse("Ich habe das "), false, Set.of()));
         assertTrue(german.toString(), german.contains("ist"));
@@ -288,6 +306,60 @@ public class PredictionTest {
             assertNull(fix(typed, profile));
         }
         assertNull(fix("eschdoch", profile));
+    }
+
+    @Test public void umlautLessSpellingsCompleteToUmlautWords() {
+        // Sursee spellings complete from un-umlauted typing and rank first.
+        assertEquals("Lozärn", engine.suggest(Prediction.Context.parse("Lozarn"), false, Set.of())[0]);
+        assertEquals("Lozärn", engine.suggest(Prediction.Context.parse("z Lozarn"), false, Set.of())[0]);
+        assertEquals("grüezi", engine.suggest(Prediction.Context.parse("gruezi"), false, Set.of())[0]);
+        assertEquals("GRÜEZI", engine.suggest(Prediction.Context.parse("GRUEZI"), false, Set.of())[0]);
+        assertEquals("nüele", engine.suggest(Prediction.Context.parse("nuele"), false, Set.of())[0]);
+        assertEquals("spöter", engine.suggest(Prediction.Context.parse("spoeter"), false, Set.of())[0]);
+        assertEquals("öppis", engine.suggest(Prediction.Context.parse("oppis"), false, Set.of())[0]);
+        contains("schon", "schön");
+        // The exact spelling still leads when both exist.
+        assertEquals("schon", engine.suggest(Prediction.Context.parse("schon"), false, Set.of())[0]);
+        assertEquals("Lozärn", engine.suggest(Prediction.Context.parse("Lozär"), false, Set.of())[0]);
+        // Phrase context follows an umlaut-less previous word.
+        contains("gruezi mit", "mitenand");
+        contains("gruezi ", "mitenand");
+        contains("Lozarn uf ", "Soorsi");
+        // Replacements inherit the folded completions.
+        assertEquals("Lozärn", engine.replacements(Prediction.Context.parse("Lozarn"), Vocabulary.EMPTY)[0]);
+        // Corrections and protection stay exact: umlaut-less words are still unfamiliar.
+        assertNull(fix("Lozarn"));
+        assertNull(fix("gruezi"));
+        assertNull(fix("spoeter"));
+        assertFalse(engine.knows("lozarn"));
+        assertFalse(engine.knows("gruezi"));
+        assertTrue(engine.knows("lozärn"));
+    }
+
+    @Test public void oneMissingOrExtraLetterCorrectsOnlyWhenConfident() {
+        assertEquals("Rechnung", fix("Rechung"));
+        assertEquals("rechnung", fix("rechung"));
+        assertEquals("Rechnung", fix("Rechnug"));
+        assertEquals("installiert", fix("instaliert"));
+        assertEquals("funktioniert", fix("funcktioniert"));
+        assertEquals("Funktioniert", fix("Funtioniert"));
+        assertEquals("update", fix("updte"));
+        assertEquals("update", fix("the updte"));
+        assertEquals("chunsch", fix("chunsh"));
+        // Existing slip corrections are unchanged.
+        assertEquals("help", fix("helo"));
+        assertEquals("hello", fix("helllo"));
+        assertEquals("The", fix("Teh"));
+        assertEquals("update", fix("updaet"));
+        assertEquals("world", fix("wprld"));
+        // Emphasis and dialect spellings stay alone: one edit away, but below the floor.
+        for (String token : List.of("mercii", "soorsii", "Soorsii", "zobee", "hoii", "güet", "wvag",
+                "verspoetig", "mercy", "margrit")) {
+            assertNull(token, fix(token));
+        }
+        // A saved spelling is protected from the deep probes as well.
+        assertNull(fix("Rechung", new Vocabulary(Set.of(), Map.of(), Map.of("rechung", 4))));
+        assertNull(fix("Rechung", new Vocabulary(Set.of("Rechung"), Map.of(), Map.of())));
     }
 
     @Test public void preferencesAndImports() {

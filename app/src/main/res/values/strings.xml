@@ -27,6 +27,8 @@
     <string name="backspace">Backspace</string>
     <string name="delete_word">Delete word</string>
     <string name="space">Space</string>
+    <string name="space_left">Left space</string>
+    <string name="space_right">Right space</string>
     <string name="cursor_left">Move cursor left</string>
     <string name="cursor_right">Move cursor right</string>
     <string name="enter">Return</string>
@@ -39,6 +41,7 @@
     <string name="symbols">Numbers and symbols</string>
     <string name="more">More symbols</string>
     <string name="letters">Letters</string>
+    <string name="suggestion">Suggestion</string>
     <string name="prefer">Prefer a spelling</string>
     <string name="prefer_title">Which spelling do you use?</string>
     <string name="prefer_hint">For example, suggest esch when isch comes up. This never replaces text automatically.</string>
@@ -70,11 +73,22 @@
         <item quantity="one">%1$s, %2$d message</item>
         <item quantity="other">%1$s, %2$d messages</item>
     </plurals>
+    <plurals name="saved_word_count">
+        <item quantity="one">%1$s, used %2$d time</item>
+        <item quantity="other">%1$s, used %2$d times</item>
+    </plurals>
     <string name="review_help">Each count shows how many of your messages used that word. Only checked words and their counts are saved.</string>
     <string name="learn_count">Learn (%1$d)</string>
     <string name="keyboard_theme">Keyboard theme</string>
     <string name="current_theme">Keyboard theme, %1$s</string>
     <string name="keyboard_height">Keyboard height</string>
     <string name="height_percent">%1$d%%</string>
-    <string name="reset_height">Reset</string>
+    <string name="reset_height">Reset keyboard height</string>
+    <string name="left_spacing">Left spacing</string>
+    <string name="right_spacing">Right spacing</string>
+    <string name="bottom_spacing">Bottom spacing</string>
+    <string name="spacing_dp" translatable="false">%1$d\u00a0dp</string>
+    <string name="reset_left_spacing">Reset left spacing</string>
+    <string name="reset_right_spacing">Reset right spacing</string>
+    <string name="reset_bottom_spacing">Reset bottom spacing</string>
 </resources>

@@ -3,6 +3,7 @@ package ch.lkm.soorsi;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Build;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Locale;
 
 import ch.lkm.soorsi.KeyArt.Face;
+import ch.lkm.soorsi.Preferences.Size;
 
 final class Keyboard extends LinearLayout {
     interface Listener {
@@ -43,25 +45,37 @@ final class Keyboard extends LinearLayout {
     }
 
     private enum Layer { ABC, SYMBOLS, MORE, NUMBER }
+    private static final int SPLIT_WIDTH_DP = 600, HALF_WIDTH_DP = 264;
+    private static final int MIN_ROW_DP = 28, MIN_DIGIT_DP = 26, MIN_SUGGESTION_DP = 36;
     private final Listener listener;
+    private final Paint focusRing = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Key[] suggestions = new Key[3];
     private final List<Key> letters = new ArrayList<>();
-    private int rowHeight, digitHeight, suggestionHeight;
+    private int rowHeight, digitHeight, suggestionHeight, maxHeight;
+    private int leftSpacing, rightSpacing, bottomSpacing;
     private KeyArt art;
     private final LinearLayout bar;
     private Layer layer;
-    private Key shiftKey, held;
+    private Key shiftKey, enterKey, firstSpace, secondSpace, held;
     // Latest point of the held finger, in case another key commits it before ACTION_UP.
     private float heldX, heldY;
     private boolean upper, locked, predict, chosenShift;
     private boolean haptic;
+    private boolean split;
+    // Cache the last applied split geometry so onMeasure can skip redundant
+    // splitRow and setVisibility calls when neither the gap nor the layer changed.
+    private int lastSplitGap = -1;
+    private Layer lastSplitLayer;
     private int action;
+    private String actionLabel;
     private String comma = ",";
     private long lastShift, lastSpace;
 
     Keyboard(Context context, Listener listener) {
         super(context);
         this.listener = listener;
+        focusRing.setStyle(Paint.Style.STROKE);
+        focusRing.setStrokeWidth(dp(2));
         Preferences prefs = new Preferences(context);
         haptic = prefs.haptic();
         art = new KeyArt(context, prefs.theme());
@@ -69,7 +83,7 @@ final class Keyboard extends LinearLayout {
         setLayoutDirection(LAYOUT_DIRECTION_LTR);
         setBackgroundColor(art.background);
         setWillNotDraw(false);
-        setPadding(dp(2), 0, dp(2), dp(4));
+        applySpacing(prefs);
         bar = row(0);
         applyHeight(prefs.heightPercent());
         styleBar();
@@ -90,18 +104,28 @@ final class Keyboard extends LinearLayout {
         clearSuggestions();
     }
 
+    void applySpacing(Preferences prefs) {
+        leftSpacing = dp(prefs.size(Size.LEFT));
+        rightSpacing = dp(prefs.size(Size.RIGHT));
+        bottomSpacing = dp(prefs.size(Size.BOTTOM));
+        requestLayout();
+        invalidate();
+    }
+
     // Resize the existing rows so changing height preserves shift, layer and predictions.
     void applyHeight(int percent) {
         int h = getResources().getConfiguration().screenHeightDp;
         int letters = h < 400 ? 35 : h < 500 ? 40 : h < 650 ? 48 : 54;
         int digits = h < 400 ? 32 : h < 500 ? 36 : 48;
         int suggestions = h < 500 ? 38 : 50;
-        float scale = Math.max(Preferences.MIN_HEIGHT, Math.min(percent, Preferences.MAX_HEIGHT)) / 100f;
+        float scale = Size.HEIGHT.clamp(percent) / 100f;
         // Keep space for the editor in landscape and short split-screen windows.
-        if (h > 0) scale = Math.min(scale, (h * .70f - 6) / (4 * letters + digits + suggestions));
-        rowHeight = dp(Math.max(28, letters * scale));
-        digitHeight = dp(Math.max(26, digits * scale));
-        suggestionHeight = dp(Math.max(36, suggestions * scale));
+        float limit = h * .70f;
+        maxHeight = h > 0 ? dp(limit) : Integer.MAX_VALUE;
+        if (h > 0) scale = Math.min(scale, (limit - 6) / (4 * letters + digits + suggestions));
+        rowHeight = dp(Math.max(MIN_ROW_DP, letters * scale));
+        digitHeight = dp(Math.max(MIN_DIGIT_DP, digits * scale));
+        suggestionHeight = dp(Math.max(MIN_SUGGESTION_DP, suggestions * scale));
         ((LayoutParams) bar.getLayoutParams()).weight = suggestionHeight;
         for (int i = 1; i < getChildCount(); i++) {
             ((LayoutParams) getChildAt(i).getLayoutParams()).weight =
@@ -115,10 +139,56 @@ final class Keyboard extends LinearLayout {
         // A host can keep the previous IME bounds while switching editors. Request the
         // same height even without suggestions or on the number pad. Weighted rows
         // share the actual space, so a shorter window never pushes Enter off screen.
-        int preferred = suggestionHeight + digitHeight + 4 * rowHeight
-                + getPaddingTop() + getPaddingBottom();
-        int height = resolveSize(preferred, heightSpec);
+        int rows = suggestionHeight + digitHeight + 4 * rowHeight;
+        int height = resolveSize(Math.min(rows + bottomSpacing, maxHeight), heightSpec);
+
+        // Limit the gaps only for this measurement. Keep 24 dp per letter where
+        // possible and preserve the requested left/right balance when folding.
+        int left = leftSpacing, right = rightSpacing;
+        if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
+            int room = Math.max(0, MeasureSpec.getSize(widthSpec) - dp(SwissKeys.TOP.length() * 24));
+            if (left + right > room) {
+                left = Math.round((float) room * left / (left + right));
+                right = room - left;
+            }
+        }
+        // Give up bottom spacing before shrinking below the minimum row heights.
+        int minRows = 4 * dp(MIN_ROW_DP) + dp(MIN_DIGIT_DP) + dp(MIN_SUGGESTION_DP);
+        int bottom = Math.min(bottomSpacing, Math.max(0, height - minRows));
+        setPadding(left, 0, right, bottom);
+        int width = MeasureSpec.getSize(widthSpec);
+        split = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && width >= dp(SPLIT_WIDTH_DP);
+        if (split) widthSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
+        int gap = split ? Math.max(dp(48), width - left - right - 2 * dp(HALF_WIDTH_DP)) : 0;
+        if (gap != lastSplitGap || layer != lastSplitLayer) {
+            lastSplitGap = gap;
+            lastSplitLayer = layer;
+            if (secondSpace != null) secondSpace.setVisibility(split ? VISIBLE : GONE);
+            updateSpacebarLabels();
+            for (int i = 1; i < getChildCount(); i++) {
+                LinearLayout row = (LinearLayout) getChildAt(i);
+                int cut = layer == Layer.NUMBER ? 3 : i == 5 ? 4 : 5;
+                splitRow(row, cut, gap);
+            }
+        }
         super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+    }
+
+    // Keep one set of keys when a fold or window resize crosses the threshold.
+    // Each half gets equal width even on rows with an odd number of keys.
+    private void splitRow(LinearLayout row, int cut, int gap) {
+        float left = 0, right = 0;
+        for (int i = 0; i < row.getChildCount(); i++) {
+            Key key = (Key) row.getChildAt(i);
+            if (i < cut) left += key.weight;
+            else right += key.weight;
+        }
+        for (int i = 0; i < row.getChildCount(); i++) {
+            Key key = (Key) row.getChildAt(i);
+            LayoutParams params = (LayoutParams) key.getLayoutParams();
+            params.leftMargin = i == cut ? gap : 0;
+            params.weight = gap == 0 ? key.weight : key.weight / (i < cut ? left : right);
+        }
     }
 
     void setHapticEnabled(boolean enabled) {
@@ -146,29 +216,114 @@ final class Keyboard extends LinearLayout {
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (bar.getVisibility() == VISIBLE) art.banner(canvas, getWidth(), bar.getHeight(), false);
+        if (bar.getVisibility() == VISIBLE) {
+            canvas.save();
+            canvas.translate(bar.getLeft(), bar.getTop());
+            art.banner(canvas, bar.getWidth(), bar.getHeight(), false);
+            canvas.restore();
+        }
     }
 
     // Email and web addresses swap the comma with the symbol they need most.
     void start(boolean numbers, boolean predictions, int editorAction, boolean caps, String address) {
+        cancelGesture();
+        Layer next = numbers ? Layer.NUMBER : Layer.ABC;
+        // Prediction access also determines which actions Backspace advertises.
+        boolean rebuild = layer != next || action != editorAction || predict != predictions
+                || !comma.equals(address);
         comma = address;
-        start(numbers, predictions, editorAction, caps);
-    }
-
-    void start(boolean numbers, boolean predictions, int editorAction, boolean caps) {
         predict = predictions;
-        action = editorAction;
         upper = caps;
         locked = chosenShift = false;
         lastShift = 0;
         lastSpace = 0;
         clearSuggestions();
-        show(numbers ? Layer.NUMBER : Layer.ABC);
+        action = editorAction;
+        actionLabel = null;
+        if (rebuild) show(next);
+        else updateCase();
+    }
+
+    void start(boolean numbers, boolean predictions, int editorAction, boolean caps) {
+        start(numbers, predictions, editorAction, caps, ",");
+    }
+
+    // Reused keys must release their old gesture before the next field can receive input.
+    void cancelGesture() {
+        if (held == null) return;
+        held.cancelGesture();
+        held = null;
+        heldX = heldY = 0;
     }
 
     boolean started() { return layer != null; }
+    boolean split() { return split; }
     boolean wantsSuggestions() { return predict && layer == Layer.ABC; }
     boolean uppercase() { return upper; }
+
+    // A same-field restart can change a custom action label without changing the
+    // field identity. Keep the rows and their state, but rebind the action itself.
+    void updateAction(int editorAction, CharSequence label) {
+        action = editorAction;
+        actionLabel = label == null || label.length() == 0 ? null : label.toString();
+        if (enterKey == null) return;
+        int icon = R.drawable.enter, desc = R.string.enter;
+        if (actionLabel == null) {
+            switch (action) {
+                case EditorInfo.IME_ACTION_NEXT -> { icon = R.drawable.next; desc = R.string.next; }
+                case EditorInfo.IME_ACTION_PREVIOUS -> { icon = R.drawable.previous; desc = R.string.previous; }
+                case EditorInfo.IME_ACTION_SEARCH -> { icon = R.drawable.search; desc = R.string.search; }
+                case EditorInfo.IME_ACTION_SEND -> { icon = R.drawable.send; desc = R.string.send; }
+                case EditorInfo.IME_ACTION_DONE -> { icon = R.drawable.done; desc = R.string.done; }
+                case EditorInfo.IME_ACTION_GO -> { icon = R.drawable.go; desc = R.string.go; }
+            }
+        }
+        enterKey.setText(actionLabel == null ? "" : actionLabel);
+        enterKey.setMaxLines(actionLabel == null ? 1 : 2);
+        enterKey.setEllipsize(actionLabel == null ? TextUtils.TruncateAt.MIDDLE : TextUtils.TruncateAt.END);
+        enterKey.setContentDescription(actionLabel == null ? getContext().getString(desc) : actionLabel);
+        if (actionLabel == null) enterKey.icon(icon);
+        else enterKey.icon = null;
+        enterKey.invalidate();
+    }
+
+    // Project the non-letter onto adjacent letter rows using the very same key
+    // weights as the layout. This works for accessibility clicks with no coordinates.
+    List<SwissKeys.Neighbour> nearbyLetters(char hit, List<SwissKeys.Neighbour> edges) {
+        var result = new ArrayList<SwissKeys.Neighbour>();
+        for (var edge : edges) result.add(new SwissKeys.Neighbour(edge.letter(), edge.penalty() - 36));
+        if (!wantsSuggestions()) return result;
+        int source = Character.isDigit(hit) ? 1 : hit == '\'' ? 4 : 5;
+        LinearLayout row = (LinearLayout) getChildAt(source);
+        float centre = -1, sum = 0;
+        for (int i = 0; i < row.getChildCount(); ++i) {
+            Key k = (Key) row.getChildAt(i);
+            if (k.getVisibility() == GONE) continue;
+            float weight = ((LayoutParams) k.getLayoutParams()).weight;
+            if (k.value.equals(String.valueOf(hit))) centre = sum + weight / 2;
+            sum += weight;
+        }
+        if (centre < 0) return result;
+        float x = centre / sum;
+        for (int r = Math.max(2, source - 1); r <= Math.min(4, source + 1); ++r) {
+            LinearLayout target = (LinearLayout) getChildAt(r);
+            float total = 0;
+            for (int i = 0; i < target.getChildCount(); ++i) {
+                total += ((LayoutParams) target.getChildAt(i).getLayoutParams()).weight;
+            }
+            float start = 0;
+            for (int i = 0; i < target.getChildCount(); ++i) {
+                Key k = (Key) target.getChildAt(i);
+                float width = ((LayoutParams) k.getLayoutParams()).weight / total;
+                float mid = start + width / 2;
+                start += width;
+                if (!letters.contains(k) || split && (x < .5f) != (mid < .5f)) continue;
+                float distance = Math.abs(x - mid) / width;
+                if (distance <= 1.05f) result.add(new SwissKeys.Neighbour(k.value.charAt(0), Math.round(distance * 12)));
+            }
+        }
+        return result;
+    }
 
     void clearSuggestions() { suggest(new String[]{"", "", ""}); }
 
@@ -187,6 +342,9 @@ final class Keyboard extends LinearLayout {
                 key.setPressed(false);
             }
             key.setText(words[i]);
+            // Tell TalkBack this is a suggestion, not just bare text.
+            key.setContentDescription(words[i].isEmpty() ? null
+                    : getContext().getString(R.string.suggestion) + ": " + words[i]);
             suggestions[i].setVisibility(words[i].isEmpty() ? INVISIBLE : VISIBLE);
         }
     }
@@ -194,8 +352,13 @@ final class Keyboard extends LinearLayout {
     private void show(Layer next) {
         layer = next;
         lastSpace = 0;
+        lastSplitGap = -1;
+        lastSplitLayer = null;
         letters.clear();
         shiftKey = null;
+        enterKey = null;
+        firstSpace = null;
+        secondSpace = null;
         removeViews(1, getChildCount() - 1);
         bar.setVisibility(predict ? VISIBLE : GONE);
         if (!wantsSuggestions()) clearSuggestions();
@@ -216,7 +379,7 @@ final class Keyboard extends LinearLayout {
         LinearLayout digits = row(digitHeight);
         for (char digit : "1234567890".toCharArray()) {
             Key key = key(digits, String.valueOf(digit), 1, Face.DIGIT, 18);
-            key.setOnClickListener(v -> type(key.value));
+            key.setOnClickListener(v -> type(key.value, key.nearby));
         }
         chars(row(rowHeight), abc ? SwissKeys.TOP : more ? "~`|•√π÷×=∆" : "éèàâêîôûçß");
         chars(row(rowHeight), abc ? SwissKeys.HOME : more ? "£¥¢°^{}\\©®" : "@#%&-+()!?".replace(comma, ","));
@@ -242,8 +405,20 @@ final class Keyboard extends LinearLayout {
         Key globe = key(bottom, "", 1.2f, Face.CONTROL, 16);
         globe.icon(R.drawable.world);
         globe.command(R.string.choose, listener::switchKeyboard);
-        chars(bottom, abc ? comma : "_");
-        Key space = key(bottom, "Soorsi", 4.4f, Face.SPACE, 15);
+        // The symbols page carries the comma (or the address key) and both pages a full
+        // stop, so a clause mark never needs a trip back to the letters. The underscore
+        // moves to the second page.
+        chars(bottom, more ? "_" : comma);
+        firstSpace = spacebar(bottom, 4.4f);
+        secondSpace = spacebar(bottom, 3.4f);
+        secondSpace.setVisibility(GONE);
+        chars(bottom, ".");
+        enter(bottom, 1.8f);
+        updateCase();
+    }
+
+    private Key spacebar(LinearLayout bottom, float weight) {
+        Key space = key(bottom, "Soorsi", weight, Face.SPACE, 15);
         space.space = true;
         space.command(R.string.space, () -> {
             if (layer == Layer.ABC && predict) {
@@ -259,9 +434,19 @@ final class Keyboard extends LinearLayout {
         });
         space.action(R.id.cursor_left, R.string.cursor_left, () -> stepCursor(-1));
         space.action(R.id.cursor_right, R.string.cursor_right, () -> stepCursor(1));
-        chars(bottom, abc ? "." : "'");
-        enter(bottom, 1.8f);
-        updateCase();
+        return space;
+    }
+
+    // In split mode the two spacebars need distinct TalkBack labels so users can tell
+    // them apart. In single spacebar mode the first keeps the plain "Space" label.
+    private void updateSpacebarLabels() {
+        if (firstSpace == null) return;
+        firstSpace.setContentDescription(getContext().getString(
+                split ? R.string.space_left : R.string.space));
+        if (secondSpace != null) {
+            secondSpace.setContentDescription(getContext().getString(
+                    split ? R.string.space_right : R.string.space));
+        }
     }
 
     private void stepCursor(int direction) {
@@ -270,18 +455,9 @@ final class Keyboard extends LinearLayout {
     }
 
     private void enter(LinearLayout row, float weight) {
-        Key k = key(row, "", weight, Face.ACTION, 16);
-        int icon = R.drawable.enter, desc = R.string.enter;
-        switch (action) {
-            case EditorInfo.IME_ACTION_NEXT -> { icon = R.drawable.next; desc = R.string.next; }
-            case EditorInfo.IME_ACTION_PREVIOUS -> { icon = R.drawable.previous; desc = R.string.previous; }
-            case EditorInfo.IME_ACTION_SEARCH -> { icon = R.drawable.search; desc = R.string.search; }
-            case EditorInfo.IME_ACTION_SEND -> { icon = R.drawable.send; desc = R.string.send; }
-            case EditorInfo.IME_ACTION_DONE -> { icon = R.drawable.done; desc = R.string.done; }
-            case EditorInfo.IME_ACTION_GO -> { icon = R.drawable.go; desc = R.string.go; }
-        }
-        k.icon(icon);
-        k.command(desc, listener::enter);
+        enterKey = key(row, "", weight, Face.ACTION, 16);
+        enterKey.command(R.string.enter, listener::enter);
+        updateAction(action, actionLabel);
     }
 
     private void erase(LinearLayout row, float weight) {
@@ -374,7 +550,7 @@ final class Keyboard extends LinearLayout {
     }
 
     private Key key(LinearLayout row, String value, float weight, Face face, int size) {
-        Key k = new Key(value, face, size);
+        Key k = new Key(value, face, size, weight);
         row.addView(k, new LayoutParams(0, -1, weight));
         return k;
     }
@@ -386,9 +562,10 @@ final class Keyboard extends LinearLayout {
     @android.annotation.SuppressLint("AppCompatCustomView")
     private final class Key extends TextView {
         final String value;
+        final float weight;
         Face face;
         private Drawable icon;
-        private boolean space, erase, shift, consumed, armed, dragging;
+        private boolean space, erase, shift, consumed, armed, dragging, touchClick;
         private int repeatDelay;
         private float cursorX, dragFrom;
         private List<SwissKeys.Neighbour> nearby = Collections.emptyList();
@@ -430,9 +607,10 @@ final class Keyboard extends LinearLayout {
             }
         };
 
-        Key(String value, Face face, int size) {
+        Key(String value, Face face, int size, float weight) {
             super(Keyboard.this.getContext());
             this.value = value;
+            this.weight = weight;
             this.face = face;
             setText(value);
             setTextSize(size);
@@ -465,7 +643,13 @@ final class Keyboard extends LinearLayout {
         @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             if (value.length() == 1 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
                 int room = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
-                fit(Math.min(max, Math.round(room / .95f)));
+                int upper = Math.min(max, Math.round(room / .95f));
+                // Leave room for descenders above the keycap shadow on compressed rows.
+                int height = MeasureSpec.getSize(heightMeasureSpec);
+                if (MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && height < dp(36)) {
+                    upper = Math.min(upper, Math.round(height * .6f));
+                }
+                fit(upper);
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
@@ -521,13 +705,25 @@ final class Keyboard extends LinearLayout {
 
         @Override protected void onDraw(Canvas canvas) {
             int index = face == Face.DIGIT ? (value.charAt(0) - '0' + 9) % 10 : 0;
-            art.cap(canvas, getWidth(), getHeight(), face, index, isPressed() || isFocused(),
-                    bar.getVisibility() == VISIBLE);
+            // The space bar keeps its stickers only while the label leaves room beside them.
+            boolean room = !space || KeyArt.roomForStickers(getWidth(),
+                    Math.round(getPaint().measureText(getText().toString())),
+                    getResources().getDisplayMetrics().density);
+            art.cap(canvas, getWidth(), getHeight(), face, index, isPressed(),
+                    bar.getVisibility() == VISIBLE, room);
             if (icon == null) super.onDraw(canvas);
             else {
-                int x = getWidth()/2, y = getHeight()/2, r = Math.min(dp(12), x - dp(2));
+                int x = getWidth()/2, y = getHeight()/2;
+                int r = Math.max(0, Math.min(dp(12), Math.min(x - dp(2), y - dp(6))));
                 icon.setBounds(x-r, y-r, x+r, y+r);
                 icon.draw(canvas);
+            }
+            // A focused key gets a distinct ring, not the pressed face.
+            if (isFocused() && !isPressed()) {
+                focusRing.setColor(art.ink(face));
+                float inset = dp(1);
+                canvas.drawRoundRect(inset, inset, getWidth() - inset, getHeight() - inset,
+                        dp(6), dp(6), focusRing);
             }
         }
 
@@ -602,7 +798,7 @@ final class Keyboard extends LinearLayout {
                     if (dragging && consumed) listener.cursorSettled();
                     dragging = false;
                     if (click) {
-                        locateTap(owner, event.getX(), event.getY());
+                        prepareTouchClick(owner, event.getX(), event.getY());
                         owner.performClick();
                     }
                 }
@@ -630,7 +826,8 @@ final class Keyboard extends LinearLayout {
                     LinearLayout row = (LinearLayout) getParent();
                     for (int i = 0; i < row.getChildCount(); i++) {
                         Key sibling = (Key) row.getChildAt(i);
-                        if (sibling == owner || rowX < sibling.getLeft() || rowX >= sibling.getRight()) {
+                        if (sibling == owner || sibling.getVisibility() != VISIBLE
+                                || rowX < sibling.getLeft() || rowX >= sibling.getRight()) {
                             continue;
                         }
                         // Only typing keys accept a transferred gesture, so actions and
@@ -669,11 +866,24 @@ final class Keyboard extends LinearLayout {
             target.consumed = false;
             if (haptic) target.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             delegate = target == this ? null : target;
-    }
+        }
 
         // Punctuation on the number pad is styled like a control but still types.
         private boolean typesCharacter() {
             return value.length() == 1 && face != Face.WORD;
+        }
+
+        // Drop a gesture that was still in flight when the field restarted, so a
+        // stale pressed key cannot commit its character into the new field.
+        void cancelGesture() {
+            if (delegate != null) delegate.setPressed(false);
+            setPressed(false);
+            armed = false;
+            dragging = false;
+            delegate = null;
+            removeCallbacks(repeat);
+            removeCallbacks(capsLock);
+            removeCallbacks(save);
         }
 
         // Finish a sliding or overlapping character before starting the next one.
@@ -692,15 +902,16 @@ final class Keyboard extends LinearLayout {
             delegate = null;
             consumed = true;
             if (click) {
-                locateTap(owner, heldX, heldY);
+                prepareTouchClick(owner, heldX, heldY);
                 owner.performClick();
             }
         }
 
         // The event belongs to the original key even after sliding. Measure the finger
         // against the laid-out letter centres, in units of each key's width and height.
-        private void locateTap(Key owner, float x, float y) {
-            if (!wantsSuggestions() || !letters.contains(owner)) return;
+        private void prepareTouchClick(Key owner, float x, float y) {
+            owner.touchClick = true;
+            if (!wantsSuggestions() || !owner.typesCharacter()) return;
             float rowX = getLeft() + x;
             float boardY = ((LinearLayout) getParent()).getTop() + y;
             for (Key other : letters) {
@@ -717,6 +928,9 @@ final class Keyboard extends LinearLayout {
         }
 
         @Override public boolean performClick() {
+            // The touch path has already given feedback on ACTION_DOWN.
+            if (haptic && !touchClick) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            touchClick = false;
             try {
                 return super.performClick();
             } finally {

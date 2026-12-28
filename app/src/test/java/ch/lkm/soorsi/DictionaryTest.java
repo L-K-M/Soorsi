@@ -23,6 +23,7 @@ public class DictionaryTest {
     private static final Path ASSETS = Path.of("src/main/assets");
     private static final int WORD_COUNT = 120462;
     private static final String WORDS_SHA256 = "5bbe664e565d6e8c7a6ed3877dfd87290ec8e716fc0544cc8ef21e007b7ed029";
+    private static final String NOTICE_SHA256 = "33e22d31cddb62f3b63ad0594924efdee0247c17a2fbaf8f24d95162ade4be41";
 
     private record Entry(String word, String key, int german, int english) {}
 
@@ -47,6 +48,12 @@ public class DictionaryTest {
         byte[] bytes = Files.readAllBytes(ASSETS.resolve("words.bin"));
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
         assertEquals("run python3 tools/dictionaries.py and update this pin deliberately", WORDS_SHA256, digest);
+    }
+
+    @Test public void dictionaryNoticeMatchesTheReviewedReproducibleBuild() throws Exception {
+        byte[] bytes = Files.readAllBytes(ASSETS.resolve("NOTICE.txt"));
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        assertEquals("run python3 tools/dictionaries.py and update this pin deliberately", NOTICE_SHA256, digest);
     }
 
     @Test public void binaryIndexIsCompleteSortedAndUnicodeAware() throws Exception {

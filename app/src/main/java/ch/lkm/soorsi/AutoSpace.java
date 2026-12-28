@@ -26,6 +26,11 @@ record AutoSpace(String before, String suffix, String local) {
         return text.length() == 1 && ".,!?;:…".contains(text);
     }
 
+    // A question mark or colon can still start a query or a port number.
+    static boolean closesDomain(String text) {
+        return text.length() == 1 && ",.!;…".contains(text);
+    }
+
     static boolean shouldAdd(String current, String mark) {
         int end = current.length();
         if (end == 0 || Character.isWhitespace(current.charAt(end - 1))) return false;
@@ -35,6 +40,10 @@ record AutoSpace(String before, String suffix, String local) {
         if (token.contains("@") || token.contains("://") || token.startsWith("www.")
                 || token.startsWith("mailto:")) return false;
         if (mark.equals(".") && token.equals("www")) return false;
+        // A bare digit token before a comma or colon is a numeric separator (3,14 / 12:30),
+        // not sentence punctuation. Skip the space so the intermediate state stays clean;
+        // a following digit just extends the number and an explicit space still works.
+        if ((mark.equals(",") || mark.equals(":")) && token.chars().allMatch(Character::isDigit)) return false;
         if (mark.equals(":")) {
             return switch (token) {
                 case "http", "https", "ftp", "mailto" -> false;
@@ -74,6 +83,10 @@ record AutoSpace(String before, String suffix, String local) {
     }
 
     boolean domain() {
+        return domainEnding(suffix);
+    }
+
+    static boolean domainEnding(String suffix) {
         for (String ending : ENDINGS) if (ending.equalsIgnoreCase(suffix)) return true;
         return false;
     }

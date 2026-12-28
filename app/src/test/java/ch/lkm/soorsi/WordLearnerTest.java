@@ -57,6 +57,18 @@ public class WordLearnerTest {
         assertTrue(learner.record("hello"));
     }
 
+    @Test public void acceptsCamelCaseBrandNames() {
+        assertFalse(learner.record("iPhone"));
+        assertFalse(learner.record("iPhone"));
+        assertTrue(learner.record("iPhone"));
+        assertFalse(learner.record("eBay"));
+        assertFalse(learner.record("eBay"));
+        assertTrue(learner.record("eBay"));
+        assertFalse(learner.record("MacBook"));
+        assertFalse(learner.record("MacBook"));
+        assertTrue(learner.record("MacBook"));
+    }
+
     @Test public void acceptsLengthLimitsAndLatinVariants() {
         String shortest = "äöü";
         String longest = "abcdefghijklmnopqrstuvwxyzéàöüäè";
@@ -66,5 +78,41 @@ public class WordLearnerTest {
         assertFalse(learner.record(longest));
         assertFalse(learner.record(longest));
         assertTrue(learner.record(longest));
+    }
+
+    @Test public void unrecordDecrementsPendingCount() {
+        assertFalse(learner.hasPending("hello"));
+        assertFalse(learner.record("hello"));
+        assertTrue(learner.hasPending("hello"));
+        assertFalse(learner.record("hello"));
+        learner.unrecord("hello");
+        assertTrue(learner.hasPending("hello"));
+        learner.unrecord("hello");
+        assertFalse(learner.hasPending("hello"));
+        // After two unrecords the count is back to zero: three fresh records graduate.
+        assertFalse(learner.record("hello"));
+        assertFalse(learner.record("hello"));
+        assertTrue(learner.record("hello"));
+    }
+
+    @Test public void unrecordIgnoresUnknownAndIneligibleWords() {
+        learner.unrecord("hello");
+        assertFalse(learner.hasPending("hello"));
+        learner.unrecord("ab");
+        learner.unrecord("HELLO");
+        learner.unrecord("");
+        // No exception, no state change.
+        assertFalse(learner.record("hello"));
+        assertFalse(learner.record("hello"));
+        assertTrue(learner.record("hello"));
+    }
+
+    @Test public void unrecordDoesNotAffectGraduatedWords() {
+        assertFalse(learner.record("hello"));
+        assertFalse(learner.record("hello"));
+        assertTrue(learner.record("hello"));
+        assertFalse(learner.hasPending("hello"));
+        learner.unrecord("hello");
+        assertFalse(learner.hasPending("hello"));
     }
 }

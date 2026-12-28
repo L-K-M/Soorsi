@@ -139,12 +139,52 @@ public class LargeFontTest {
         open(1.3f);
         render(320, "font-1.3-320");
         // All letters keep one size, chosen so the widest glyph still fits a 320 dp key.
+        // The bottom row now matches the other rows' width (SIDE = 1.5), so "m" is wider.
         assertEquals(25f, key("a").getTextSize(), 0);
-        assertEquals(25f, key("m").getTextSize(), 0);
+        assertEquals(26f, key("m").getTextSize(), 0);
         assertGlyphsFit();
         render(360, "font-1.3-360");
         assertEquals(28f, key("m").getTextSize(), 0);
         assertGlyphsFit();
+    }
+
+    @Test public void wideSpacingKeepsNarrowKeysLegible() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        prefs.setSize(Preferences.Size.LEFT, 64);
+        prefs.setSize(Preferences.Size.RIGHT, 64);
+        open(2.0f);
+        tap(ime.getString(R.string.shift));
+        keyboard.suggest(new String[]{"Eifach", "Schnäggezögli", "Lozärn"});
+        render(320, "spacing-2.0-320");
+        assertEquals(28, keyboard.getPaddingLeft());
+        assertEquals(28, keyboard.getPaddingRight());
+        assertGlyphsFit();
+        assertTrue(fits(key("?123")));
+        assertTrue(fits(key("Soorsi")));
+        render(712, "spacing-2.0-712");
+        assertEquals(64, keyboard.getPaddingLeft());
+        assertEquals(64, keyboard.getPaddingRight());
+    }
+
+    @Test public void spaceBarStickersGiveWayToAWideLabel() throws Exception {
+        open(1.0f);
+        render(320, "stickers-1.0-320");
+        TextView space = key("Soorsi");
+        int label = Math.round(space.getPaint().measureText("Soorsi"));
+        assertTrue("the default label leaves room for the stickers",
+                KeyArt.roomForStickers(space.getWidth(), label, 1f));
+        open(1.3f);
+        render(320, "stickers-1.3-320");
+        space = key("Soorsi");
+        label = Math.round(space.getPaint().measureText("Soorsi"));
+        assertTrue("1.3 still leaves a gap", KeyArt.roomForStickers(space.getWidth(), label, 1f));
+        open(2.0f);
+        render(320, "stickers-2.0-320");
+        space = key("Soorsi");
+        label = Math.round(space.getPaint().measureText("Soorsi"));
+        assertFalse("the label fills the key, so the cap stays plain",
+                KeyArt.roomForStickers(space.getWidth(), label, 1f));
+        render(780, "stickers-2.0-780");
     }
 
     @Test public void suggestionsStayReadableAndEllipsizeInTheMiddle() throws Exception {

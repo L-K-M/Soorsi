@@ -1,4 +1,4 @@
-# Skull Club, 16 x 16. Render with pixeltool.py text render.
+# Skull Club, 16 x 16. Render with python3 tools/pixeltool.py text render tools/skull.txt app/src/main/res/drawable-nodpi/skull.png.
 k = #180E2F
 b = #FFFADE
 l = #C0A4FA

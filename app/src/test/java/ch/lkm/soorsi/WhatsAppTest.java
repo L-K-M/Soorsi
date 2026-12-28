@@ -67,6 +67,14 @@ public class WhatsAppTest {
         assertEquals(Map.of("soor", 3), WhatsApp.read(plain(other.repeat(3)), "Alex").words());
     }
 
+    @Test public void malformedUtf8IsRejected() {
+        byte[] valid = CHAT.getBytes(StandardCharsets.UTF_8);
+        byte[] broken = new byte[valid.length + 1];
+        broken[0] = (byte) 0xff;
+        System.arraycopy(valid, 0, broken, 1, valid.length);
+        assertThrows(IOException.class, () -> WhatsApp.read(new ByteArrayInputStream(broken), "Alex"));
+    }
+
     @Test public void compressed() throws Exception {
         assertEquals(WhatsApp.read(plain(CHAT), "Alex"),
                 WhatsApp.read(zip("photo.jpg", "_chat.txt", "another.jpg"), "Alex"));
@@ -96,14 +104,27 @@ public class WhatsAppTest {
         assertEquals(Map.of("grüezi", 3, "mitenand", 3), WhatsApp.read(plain(text), "Alex Müller").words());
     }
 
-    @Test public void inflatedLimitAppliesToNonTextToo() throws Exception {
+    @Test public void mediaBesideTheChatStillImports() throws Exception {
         var bytes = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry("media/photo.jpg"));
+            byte[] blank = new byte[65536];
+            for (int i = 0; i < WhatsApp.MEDIA_LIMIT / blank.length; i++) zip.write(blank);
             zip.putNextEntry(new ZipEntry("_chat.txt"));
             zip.write(CHAT.getBytes(StandardCharsets.UTF_8));
-            zip.putNextEntry(new ZipEntry("media.jpg"));
+        }
+        var words = WhatsApp.read(new ByteArrayInputStream(bytes.toByteArray()), "Alex").words();
+        assertEquals(Map.of("ech", 3, "öppis", 3), words);
+    }
+
+    @Test public void mediaBeyondItsBudgetFailsTheImport() throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry("media/photo.jpg"));
             byte[] blank = new byte[65536];
-            for (int i = 0; i < 256; i++) zip.write(blank);
+            for (int i = 0; i <= WhatsApp.MEDIA_LIMIT / blank.length; i++) zip.write(blank);
+            zip.putNextEntry(new ZipEntry("_chat.txt"));
+            zip.write(CHAT.getBytes(StandardCharsets.UTF_8));
         }
         assertThrows(IOException.class,
                 () -> WhatsApp.read(new ByteArrayInputStream(bytes.toByteArray()), "Alex"));

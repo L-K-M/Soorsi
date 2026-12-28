@@ -310,6 +310,18 @@ public class AccessibilityActionsTest {
         }
     }
 
+    @Test public void sameActionSwitchingToAndFromPasswordRefreshesBackspace() {
+        int text = InputType.TYPE_CLASS_TEXT;
+        int action = EditorInfo.IME_ACTION_DONE;
+        String erase = ime.getString(R.string.backspace);
+        start(text, action);
+        assertEquals(List.of(R.id.delete_word), appActions(key(erase)));
+        start(text | InputType.TYPE_TEXT_VARIATION_PASSWORD, action);
+        assertEquals(List.of(), appActions(key(erase)));
+        start(text, action);
+        assertEquals(List.of(R.id.delete_word), appActions(key(erase)));
+    }
+
     @Test public void theNumberPadAdvertisesOnlyBackspace() {
         start(InputType.TYPE_CLASS_NUMBER, 0);
         assertEquals(List.of(), appActions(key(ime.getString(R.string.backspace))));
@@ -363,6 +375,99 @@ public class AccessibilityActionsTest {
         assertEquals("Cursor nach links", label(space, R.id.cursor_left));
         assertEquals("Cursor nach rechts", label(space, R.id.cursor_right));
         assertEquals(ime.getString(R.string.caps), label(key(ime.getString(R.string.shift)), R.id.caps_lock));
+    }
+
+    @Test public void splitSpacebarsHaveDistinctLabels() {
+        // At 780dp the keyboard splits and shows two spacebars.
+        keyboard.measure(View.MeasureSpec.makeMeasureSpec(780, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        keyboard.layout(0, 0, 780, keyboard.getMeasuredHeight());
+        assertTrue(keyboard.split());
+        View leftSpace = key(ime.getString(R.string.space_left));
+        View rightSpace = key(ime.getString(R.string.space_right));
+        assertNotNull(leftSpace);
+        assertNotNull(rightSpace);
+        assertEquals(ime.getString(R.string.space_left), leftSpace.getContentDescription());
+        assertEquals(ime.getString(R.string.space_right), rightSpace.getContentDescription());
+        // Both retain their cursor actions.
+        assertEquals(List.of(R.id.cursor_left, R.id.cursor_right), appActions(leftSpace));
+        assertEquals(List.of(R.id.cursor_left, R.id.cursor_right), appActions(rightSpace));
+
+        // At phone width there is a single spacebar with the plain label.
+        keyboard.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        keyboard.layout(0, 0, 360, keyboard.getMeasuredHeight());
+        assertFalse(keyboard.split());
+        View space = key(ime.getString(R.string.space));
+        assertNotNull(space);
+        assertEquals(ime.getString(R.string.space), space.getContentDescription());
+    }
+
+    @Test @Config(qualifiers="de-rCH-w360dp-h800dp-mdpi")
+    public void germanSplitSpacebarLabels() {
+        keyboard.measure(View.MeasureSpec.makeMeasureSpec(780, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        keyboard.layout(0, 0, 780, keyboard.getMeasuredHeight());
+        assertEquals("Linke Leertaste", key("Linke Leertaste").getContentDescription());
+        assertEquals("Rechte Leertaste", key("Rechte Leertaste").getContentDescription());
+    }
+
+    @Test public void focusIsIndependentFromPressedState() {
+        View letter = key("a");
+        assertFalse(letter.isFocused());
+        assertFalse(letter.isPressed());
+        // Request focus: the key should become focused without becoming pressed.
+        letter.requestFocus();
+        assertTrue(letter.isFocused());
+        assertFalse(letter.isPressed());
+        // A pressed key that also has focus should still report both states.
+        letter.setPressed(true);
+        assertTrue(letter.isFocused());
+        assertTrue(letter.isPressed());
+        letter.setPressed(false);
+        assertTrue(letter.isFocused());
+        assertFalse(letter.isPressed());
+        // Clicking still works regardless of focus.
+        assertTrue(letter.performClick());
+        assertEquals("a", editor.getText().toString());
+    }
+
+    @Test public void accessibilityClickStillTypesAfterHaptic() {
+        View letter = key("b");
+        assertFalse(letter.isPressed());
+        // performClick (as TalkBack or D-pad would trigger) should still type the letter.
+        assertTrue(letter.performClick());
+        assertEquals(android.view.HapticFeedbackConstants.KEYBOARD_TAP,
+                shadowOf(letter).lastHapticFeedbackPerformed());
+        assertEquals("b", editor.getText().toString());
+        // A second click types again.
+        assertTrue(letter.performClick());
+        assertEquals("bb", editor.getText().toString());
+    }
+
+    @Test public void suggestionKeysAnnounceAsSuggestions() {
+        // Type a prefix that produces suggestions.
+        ime.type("Soo");
+        shadowOf(Looper.getMainLooper()).idle();
+        // Find a suggestion key with text.
+        View suggestion = null;
+        for (int i = 0; i < keyboard.getChildCount(); i++) {
+            View bar = keyboard.getChildAt(i);
+            if (bar instanceof ViewGroup group) {
+                for (int j = 0; j < group.getChildCount(); j++) {
+                    View child = group.getChildAt(j);
+                    if (child instanceof TextView tv && tv.getVisibility() == View.VISIBLE
+                            && tv.getText().length() > 0 && tv.getText().toString().matches("[A-Za-zäöüÄÖÜ]+")) {
+                        suggestion = child;
+                        break;
+                    }
+                }
+            }
+            if (suggestion != null) break;
+        }
+        assertNotNull("Expected a visible suggestion key", suggestion);
+        String desc = suggestion.getContentDescription().toString();
+        assertTrue(desc, desc.startsWith(ime.getString(R.string.suggestion) + ": "));
     }
 
     private void typeKeys(String keys) {
