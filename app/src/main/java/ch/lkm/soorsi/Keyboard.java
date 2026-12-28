@@ -140,9 +140,9 @@ final class Keyboard extends LinearLayout {
         bar.setVisibility(predict ? VISIBLE : GONE);
         if (!wantsSuggestions()) clearSuggestions();
         if (layer == Layer.NUMBER) {
-            for (String values : new String[]{"123+*", "456-#", "789,/"}) chars(row(rowHeight), values);
+            for (String values : new String[]{"123+*", "456-#", "789,/"}) chars(row(rowHeight), values, true);
             LinearLayout bottom = row(rowHeight);
-            chars(bottom, ".0:");
+            chars(bottom, ".0:", true);
             erase(bottom, 1);
             enter(bottom, 1);
             return;
@@ -208,8 +208,13 @@ final class Keyboard extends LinearLayout {
     }
 
     private void chars(LinearLayout row, String values) {
+        chars(row, values, false);
+    }
+
+    private void chars(LinearLayout row, String values, boolean keypad) {
         for (char c : values.toCharArray()) {
-            Key k = key(row, String.valueOf(c), 1, Face.LETTER, 22);
+            Face face = keypad && !Character.isDigit(c) ? Face.CONTROL : Face.LETTER;
+            Key k = key(row, String.valueOf(c), 1, face, 22);
             if (layer == Layer.ABC && Character.isLetter(c)) letters.add(k);
             k.setOnClickListener(v -> type(k.getText().toString()));
         }
