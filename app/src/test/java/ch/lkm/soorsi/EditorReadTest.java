@@ -117,6 +117,35 @@ public class EditorReadTest {
         event.recycle();
     }
 
+    @Test public void choosingASuggestionReplacesTheWholeAccentedWord() {
+        editor.setText("im cafe\u0301");
+        editor.setSelection(editor.length());
+        ime.requestPredictions();
+        settle();
+        ime.choose("Caféhaus");
+        assertEquals("im Caféhaus ", editor.getText().toString());
+    }
+
+    @Test public void editingInsideAWordIncludesItsMarksAndSupplementaryLetters() {
+        for (String rest : new String[] {"\u0301", "\u0301s", "\uD801\uDC00", "s"}) {
+            editor.setText("cafe" + rest + "!");
+            editor.setSelection(4);
+            ime.requestPredictions();
+            settle();
+            ime.choose("Kaffee");
+            assertEquals("Kaffee!", editor.getText().toString());
+        }
+    }
+
+    @Test public void selectingAnAccentedWordKeepsThePrecedingEmoji() {
+        editor.setText("☕\uFE0Fcafe\u0301!");
+        editor.setSelection(2, editor.length() - 1);
+        ime.requestPredictions();
+        settle();
+        ime.choose("Kaffee");
+        assertEquals("☕\uFE0FKaffee!", editor.getText().toString());
+    }
+
     @Test public void backspaceSkipsLearningQueriesWithNoPendingWords() {
         ime.type("a");
         settle();

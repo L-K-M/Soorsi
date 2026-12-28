@@ -420,17 +420,23 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         String window = text + selected + after;
         int cursor = text.length(), anchor = cursor + selected.length();
         int start = cursor, end = anchor;
-        while (start > 0 && wordPart(window.codePointBefore(start))) {
-            start -= Character.charCount(window.codePointBefore(start));
+        while (start > 0) {
+            int base = Prediction.Context.baseStart(window, start);
+            if (!wordPart(window.codePointAt(base))) break;
+            start = base;
         }
-        while (end < window.length() && wordPart(window.codePointAt(end))) {
-            end += Character.charCount(window.codePointAt(end));
+        while (end < window.length()) {
+            int c = window.codePointAt(end);
+            if (!wordPart(c) && !(end > start && Prediction.Context.mark(c))) break;
+            end += Character.charCount(c);
         }
         // Keep quotation marks around a word, but include apostrophes inside it.
         while (start < end && quote(window.charAt(start))) start++;
         while (end > start && quote(window.charAt(end - 1))) end--;
         if (start >= end || end - start > MAX_WORD || start > cursor || end < anchor) return false;
-        if (!selected.isEmpty() && (start != cursor || end != anchor || !selected.codePoints().allMatch(SoorsiService::wordPart))) {
+        if (!selected.isEmpty() && (start != cursor || end != anchor
+                || !wordPart(selected.codePointAt(0))
+                || !selected.codePoints().allMatch(c -> wordPart(c) || Prediction.Context.mark(c)))) {
             return false;
         }
         String word = window.substring(start, end);
@@ -471,13 +477,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private static CharSequence following(InputConnection ic) {
         CharSequence selection = ic.getSelectedText(0);
         if (selection != null && selection.length() != 0) return null;
-        return ic.getTextAfterCursor(1, 0);
+        return ic.getTextAfterCursor(2, 0); // one code point can span two UTF-16 units
     }
 
     private static boolean continuesWord(CharSequence next) {
         if (next.length() == 0) return false;
-        char c = next.charAt(0);
-        return Character.isLetterOrDigit(c) || c == '\'' || c == '’';
+        int c = Character.codePointAt(next, 0);
+        return Character.isLetterOrDigit(c) || Prediction.Context.mark(c) || c == '\'' || c == '’';
     }
 
     // Also null when the next character isn't whitespace.

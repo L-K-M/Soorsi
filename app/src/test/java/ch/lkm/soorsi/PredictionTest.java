@@ -259,6 +259,19 @@ public class PredictionTest {
         }
     }
 
+    @Test public void suggestionsKeepTheOriginalSpanOfAccentedWords() {
+        var context = Prediction.Context.parse("eins cafe\u0301");
+        assertEquals("cafe\u0301", context.prefix());
+        assertEquals("eins", context.previous());
+        assertTrue(Arrays.asList(engine.suggest(context, false, Set.of("caféhaus"))).contains("caféhaus"));
+        assertEquals("e\u0301cole", Prediction.Context.parse("e\u0301cole").prefix());
+        assertEquals("a\u0308\u0301", Prediction.Context.parse("a\u0308\u0301").prefix());
+        assertEquals("कि", Prediction.Context.parse("कि").prefix());
+        assertEquals("café", Prediction.Context.parse("café").prefix());
+        assertEquals("test", Prediction.Context.parse("test ☀\uFE0F ").previous());
+        assertEquals("tag", Prediction.Context.parse("☀\uFE0Ftag").prefix());
+    }
+
     @Test public void boundaries() {
         assertEquals("dä", Prediction.Context.parse("hallo! dä").prefix());
         assertEquals("", Prediction.Context.parse("hüt ").prefix());
