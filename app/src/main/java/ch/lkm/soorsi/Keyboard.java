@@ -211,7 +211,8 @@ final class Keyboard extends LinearLayout {
         k.icon(R.drawable.erase);
         k.erase = true;
         k.command(R.string.backspace, listener::backspace);
-        k.action(R.id.delete_word, R.string.delete_word, listener::deleteWord);
+        // Word deletion reads the text before the cursor, so it stays out of restricted fields.
+        if (predict) k.action(R.id.delete_word, R.string.delete_word, listener::deleteWord);
     }
 
     private void chars(LinearLayout row, String values) {

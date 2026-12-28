@@ -13,7 +13,7 @@ Soorsi is an offline Android keyboard for people who mix Swiss German, Swiss Sta
 
 Tap a suggestion to complete a word and add a space. If you type punctuation next, it goes before that space. Hold backspace to delete repeatedly, double-tap shift for caps lock, or drag sideways on the spacebar to move the cursor. The globe opens Android’s keyboard picker.
 
-With TalkBack or Switch Access, the same gestures are available as actions: **Delete word** on Backspace, **Move cursor left** and **Move cursor right** on the spacebar, and **Caps lock** on Shift.
+With TalkBack or Switch Access, the same gestures are available as actions: **Delete word** on Backspace (in fields that offer suggestions), **Move cursor left** and **Move cursor right** on the spacebar, and **Caps lock** on Shift.
 
 ## Typing settings
 

@@ -4,13 +4,19 @@ import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
 import android.widget.EditText;
 import android.widget.TextView;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -35,6 +41,44 @@ public class AccessibilityActionsTest {
     private Keyboard keyboard;
     private EditText editor;
     private final EditorInfo info = new EditorInfo();
+    private Recording connection;
+
+    // Robolectric drops key events sent to an unattached editor, so count them and apply
+    // what the editor would do for Delete. Context reads are counted the same way.
+    private static final class Recording implements InvocationHandler {
+        final InputConnection real;
+        final EditText editor;
+        int deletes, reads;
+
+        Recording(InputConnection real, EditText editor) {
+            this.real = real;
+            this.editor = editor;
+        }
+
+        InputConnection proxy() {
+            return (InputConnection) Proxy.newProxyInstance(InputConnection.class.getClassLoader(),
+                    new Class<?>[]{InputConnection.class}, this);
+        }
+
+        @Override public Object invoke(Object proxy, java.lang.reflect.Method method, Object[] args) throws Throwable {
+            String name = method.getName();
+            if (name.equals("getTextBeforeCursor") || name.equals("getTextAfterCursor")
+                    || name.equals("getSelectedText") || name.equals("getCursorCapsMode")) reads++;
+            if (name.equals("sendKeyEvent") && ((KeyEvent) args[0]).getKeyCode() == KeyEvent.KEYCODE_DEL
+                    && ((KeyEvent) args[0]).getAction() == KeyEvent.ACTION_DOWN) {
+                deletes++;
+                Editable text = editor.getText();
+                int a = Math.min(editor.getSelectionStart(), editor.getSelectionEnd());
+                int b = Math.max(editor.getSelectionStart(), editor.getSelectionEnd());
+                text.delete(a == b && a > 0 ? a - 1 : a, b);
+            }
+            try {
+                return method.invoke(real, args);
+            } catch (InvocationTargetException e) {
+                throw e.getCause();
+            }
+        }
+    }
 
     @Before public void setUp() throws Exception {
         controller = Robolectric.buildService(SoorsiService.class).create();
@@ -45,11 +89,18 @@ public class AccessibilityActionsTest {
         keyboard = (Keyboard) ime.onCreateInputView();
         editor = new EditText(ime);
         editor.setInputType(InputType.TYPE_CLASS_TEXT);
-        ReflectionHelpers.setField(ime, "mStartedInputConnection", editor.onCreateInputConnection(info));
+        connection = new Recording(editor.onCreateInputConnection(info), editor);
+        ReflectionHelpers.setField(ime, "mStartedInputConnection", connection.proxy());
         ime.onStartInputView(info, false);
     }
 
     @After public void stop() { controller.destroy(); }
+
+    private void start(int inputType, int imeOptions) {
+        info.inputType = inputType;
+        info.imeOptions = imeOptions;
+        ime.onStartInputView(info, true);
+    }
 
     private static View find(View root, String title) {
         if (title.equals(root.getContentDescription())) return root;
@@ -99,7 +150,11 @@ public class AccessibilityActionsTest {
         assertEquals(ime.getString(R.string.delete_word), label(backspace, R.id.delete_word));
         assertEquals(List.of(R.id.delete_word), appActions(backspace));
         ime.type("Ech bi grad z Lozärn ");
+        connection.reads = 0;
         deleteWord();
+        // One look for a selection, one 96-unit window; never more in a field that shows suggestions.
+        assertEquals(2, connection.reads);
+        assertEquals(0, connection.deletes);
         assertEquals("Ech bi grad z ", editor.getText().toString());
         deleteWord();
         deleteWord();
@@ -208,7 +263,7 @@ public class AccessibilityActionsTest {
         assertEquals("a Soorsi ", editor.getText().toString());
     }
 
-    @Test public void symbolLayersAndTheNumberPadKeepTheActions() {
+    @Test public void symbolLayersKeepTheAction() {
         assertTrue(key("?123").performClick());
         editor.setText("12 34");
         editor.setSelection(5);
@@ -220,13 +275,82 @@ public class AccessibilityActionsTest {
         deleteWord();
         assertEquals("", editor.getText().toString());
         assertTrue(key("ABC").performClick());
-        info.inputType = InputType.TYPE_CLASS_NUMBER;
-        ime.onStartInputView(info, true);
-        editor.setText("079 12");
-        editor.setSelection(6);
-        deleteWord();
-        assertEquals("079 ", editor.getText().toString());
+        assertEquals(List.of(R.id.delete_word), appActions(key(ime.getString(R.string.backspace))));
+    }
+
+    @Test public void restrictedFieldsKeepOrdinaryBackspaceAndReadNothing() {
+        int text = InputType.TYPE_CLASS_TEXT;
+        int[][] fields = {
+                {text | InputType.TYPE_TEXT_VARIATION_PASSWORD, 0},
+                {text | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, 0},
+                {text | InputType.TYPE_TEXT_VARIATION_URI, 0},
+                {text | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0},
+                {text | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 0},
+                {text, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING},
+                {InputType.TYPE_CLASS_NUMBER, 0},
+                {InputType.TYPE_CLASS_PHONE, 0}};
+        for (int[] field : fields) {
+            start(field[0], field[1]);
+            View backspace = key(ime.getString(R.string.backspace));
+            assertEquals("inputType " + field[0] + " options " + field[1], List.of(), appActions(backspace));
+            assertFalse(backspace.performAccessibilityAction(R.id.delete_word, null));
+            editor.setText("ech ha ");
+            editor.setSelection(7);
+            connection.reads = 0;
+            connection.deletes = 0;
+            // A cached TalkBack node could still reach the service; it then behaves like Backspace.
+            ime.deleteWord();
+            assertEquals("inputType " + field[0], 0, connection.reads);
+            assertEquals("inputType " + field[0], 1, connection.deletes);
+            assertEquals("inputType " + field[0], "ech ha", editor.getText().toString());
+            editor.setText("");
+        }
+    }
+
+    @Test public void theNumberPadAdvertisesOnlyBackspace() {
+        start(InputType.TYPE_CLASS_NUMBER, 0);
+        assertEquals(List.of(), appActions(key(ime.getString(R.string.backspace))));
         assertFalse(keyboard.wantsSuggestions());
+        start(InputType.TYPE_CLASS_TEXT, 0);
+        assertEquals(List.of(R.id.delete_word), appActions(key(ime.getString(R.string.backspace))));
+    }
+
+    @Test public void aSelectionIsDeletedWithoutThePrecedingWord() {
+        editor.setText("ech ha hüt");
+        editor.setSelection(4, 6);
+        deleteWord();
+        assertEquals("ech  hüt", editor.getText().toString());
+        assertEquals(1, connection.deletes);
+        editor.setText("ech ha hüt");
+        editor.setSelection(6, 4);
+        deleteWord();
+        assertEquals("ech  hüt", editor.getText().toString());
+        // With nothing selected the word goes, as before.
+        editor.setText("ech ha ");
+        editor.setSelection(7);
+        deleteWord();
+        assertEquals("ech ", editor.getText().toString());
+    }
+
+    @Test public void aTokenLongerThanTheWindowKeepsTheEmojiWhole() {
+        String token = "b".repeat(95);
+        // The 96-unit window starts on the low surrogate of the emoji.
+        editor.setText("z😀" + token);
+        editor.setSelection(editor.length());
+        deleteWord();
+        assertEquals("z😀", editor.getText().toString());
+        deleteWord();
+        assertEquals("", editor.getText().toString());
+        // A window that starts inside the emoji but holds a word boundary deletes only the last word.
+        editor.setText("z😀 " + "b".repeat(90) + " ha ");
+        editor.setSelection(editor.length());
+        deleteWord();
+        assertEquals("z😀 " + "b".repeat(90) + " ", editor.getText().toString());
+        // An emoji before the cursor counts as one chunk with its neighbours.
+        editor.setText("ech 😀 ");
+        editor.setSelection(editor.length());
+        deleteWord();
+        assertEquals("ech ", editor.getText().toString());
     }
 
     @Test @Config(qualifiers="de-rCH-w360dp-h800dp-mdpi")
