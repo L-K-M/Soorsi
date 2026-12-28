@@ -24,6 +24,20 @@ final class WhatsApp {
     private static final String EDGES = ".,!?;:()«»„“”\"…'’‘‚";
     // Latin letters, including ß and accented forms, plus the apostrophes used inside words.
     private static final Pattern WORD = Pattern.compile("[\\p{IsLatin}'’]{3,32}");
+    // Media placeholders such as "image omitted" carry no vocabulary of the writer.
+    private static final Pattern OMITTED = Pattern.compile("[\\p{IsLatin} ]{1,24} omitted");
+    // Notices WhatsApp writes as ordinary message text: deletions and unanswered calls.
+    private static final Set<String> NOTICES = Set.of(
+            "this message was deleted", "you deleted this message",
+            "diese nachricht wurde gelöscht", "du hast diese nachricht gelöscht",
+            "nachricht gelöscht", "null",
+            "missed voice call", "missed video call", "verpasster anruf", "verpasster videoanruf");
+    // A group notice names an action instead of a sender, such as "Alex added Bob: +41 79 4…"
+    // or "Alex hat Bob hinzugefügt: +41 79 4…". Only a label with a space can be one of these.
+    private static final Pattern ACTION = Pattern.compile(
+            "\\b(added|removed|changed|joined|left|created|pinned|unpinned|deleted|invited|promoted|demoted|archived"
+            + "|hinzugefügt|entfernt|geändert|beigetreten|verlassen|erstellt|angeheftet|gelöscht|eingeladen"
+            + "|befördert|herabgestuft|archiviert)\\b");
 
     // Two passes: discover sender labels first. Only count an explicitly chosen sender.
     static Result read(InputStream input, String sender) throws IOException {
@@ -96,13 +110,13 @@ final class WhatsApp {
         Matcher m = HEADER.matcher(line);
         if (!m.find()) return; // Skip continuations, notices and unrecognized formats.
         String sender = m.group(1).trim();
-        if (sender.isEmpty()) return;
+        if (sender.isEmpty() || groupNotice(sender)) return;
         senders.add(sender);
         if (senders.size() > 2048) throw new IOException("Too many senders");
         if (!sender.equals(selected)) return;
         String body = line.substring(m.end()).trim();
         if (body.startsWith("<") || body.startsWith(">") || body.contains("attached:")
-                || body.contains("angehängt") || body.contains("weggelassen")) return;
+                || body.contains("angehängt") || body.contains("weggelassen") || notice(body)) return;
         Set<String> seen = new HashSet<>();
         for (String part : SPACE.split(body)) {
             if (part.length() > 48) continue;
@@ -127,6 +141,17 @@ final class WhatsApp {
             if (Character.toLowerCase(letter) != letter) return word.toLowerCase(Locale.ROOT);
         }
         return word;
+    }
+
+    /** Media, call and deletion placeholders that WhatsApp writes as message text. */
+    private static boolean notice(String body) {
+        String text = body.toLowerCase(Locale.ROOT);
+        return NOTICES.contains(text) || (text.length() <= 32 && OMITTED.matcher(text).matches());
+    }
+
+    /** A notice names an action after a name, so it is not a label anyone can choose. */
+    private static boolean groupNotice(String sender) {
+        return sender.indexOf(' ') >= 0 && ACTION.matcher(sender).find();
     }
 
     private static final class Limited extends FilterInputStream {
