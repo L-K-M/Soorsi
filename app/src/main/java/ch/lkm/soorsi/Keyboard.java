@@ -230,7 +230,8 @@ final class Keyboard extends LinearLayout {
 
     private void chars(LinearLayout row, float weight, String values) {
         for (char c : values.toCharArray()) {
-            Key k = key(row, String.valueOf(c), weight, Face.LETTER, 22);
+            Face face = layer == Layer.NUMBER && !Character.isDigit(c) ? Face.CONTROL : Face.LETTER;
+            Key k = key(row, String.valueOf(c), weight, face, 22);
             if (layer == Layer.ABC && Character.isLetter(c)) letters.add(k);
             k.setOnClickListener(v -> type(k.getText().toString()));
         }

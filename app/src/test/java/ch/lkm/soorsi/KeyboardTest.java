@@ -1067,6 +1067,14 @@ public class KeyboardTest {
         fingers(MotionEvent.ACTION_UP, a);
     }
 
+    @Test public void overlappingNumberPadPunctuationStillTypes() throws Exception {
+        info.inputType = InputType.TYPE_CLASS_PHONE;
+        ime.onStartInputView(info, false);
+        layOut(keyboard, 320);
+        overlap("+", "4");
+        assertEquals("+4", editor.getText().toString());
+    }
+
     @Test public void overlappingTouchesKeepTheirOrder() throws Exception {
         render(keyboard, 360, 0, "rollover");
         overlap("s", "o"); // different rows

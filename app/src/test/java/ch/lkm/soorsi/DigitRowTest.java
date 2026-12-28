@@ -15,6 +15,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=31, qualifiers="w360dp-h800dp-mdpi")
@@ -57,6 +58,16 @@ public class DigitRowTest {
         assertEquals(1, listener.pickerRequests);
         tap("0");
         assertEquals("0", listener.typed.toString());
+    }
+
+    @Test public void numberPadPunctuationUsesControlStyling() {
+        keyboard.start(true, false, EditorInfo.IME_ACTION_DONE, false);
+        for (String digit : new String[]{"1", "5", "0"}) {
+            assertEquals(digit, KeyArt.Face.LETTER, ReflectionHelpers.getField(find(keyboard, digit), "face"));
+        }
+        for (String mark : new String[]{"+", "*", "-", "#", ",", "/", ".", ":"}) {
+            assertEquals(mark, KeyArt.Face.CONTROL, ReflectionHelpers.getField(find(keyboard, mark), "face"));
+        }
     }
 
     @Test public void symbolsAndNumericViewsContainExactlyOneDigitSet() {
