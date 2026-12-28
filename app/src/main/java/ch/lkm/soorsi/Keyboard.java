@@ -223,6 +223,12 @@ final class Keyboard extends LinearLayout {
         locked = chosenShift = false;
         lastShift = 0;
         lastSpace = 0;
+        // A gesture still in flight belongs to the old field's rows; drop it so a
+        // stale pressed key cannot commit its character into the new field.
+        if (held != null) {
+            held.cancelGesture();
+            held = null;
+        }
         clearSuggestions();
         show(numbers ? Layer.NUMBER : Layer.ABC);
     }
@@ -792,6 +798,18 @@ final class Keyboard extends LinearLayout {
         // Punctuation on the number pad is styled like a control but still types.
         private boolean typesCharacter() {
             return value.length() == 1 && face != Face.WORD;
+        }
+
+        // Drop a gesture that was still in flight when the field restarted, so a
+        // stale pressed key cannot commit its character into the new field.
+        void cancelGesture() {
+            setPressed(false);
+            armed = false;
+            dragging = false;
+            delegate = null;
+            removeCallbacks(repeat);
+            removeCallbacks(capsLock);
+            removeCallbacks(save);
         }
 
         // Finish a sliding or overlapping character before starting the next one.
