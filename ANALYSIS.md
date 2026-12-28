@@ -920,10 +920,9 @@ Remaining ideas from this review, after removing duplicates already covered abov
 - **Opt-in personal phrases.** Some writers expect next-word learning beyond imported frequency
   boosts. Any personal phrase model must be explicitly opt-in, visibly separate from the current
   no-typing-history promise, capped, reviewable/erasable and never enabled in restricted fields.
-- **Privacy and asset invariants.** Add automated checks that the manifest keeps the keyboard
-  offline, backup/extraction rules stay restrictive, sender names/message bodies are not persisted,
-  and the shipped binary/notice pair remains paired. These complement #48 rather than replacing
-  device-independent behavior tests.
+- **Import privacy invariants.** #86 and #88 now pin the offline/backup boundary and the
+  binary/notice pair. The remaining piece is behavioral proof that sender names and message
+  bodies are not persisted beyond the selected word counts.
 - **Golden layout checks and CI.** The generated previews are still write-only artifacts unless a
   human inspects them. Add either structured pixel/geometry assertions or small-permutation golden
   comparisons, then wire the documented offline Gradle verification into CI when release automation
@@ -1507,6 +1506,87 @@ Checked and ruled out again: `?!`, `...`, closing quotes and brackets, the secon
 swallowed, `Hoi` + `"` + `,`, sentence case from the app's `getCursorCapsMode`, and the contrast of
 the settings palette (light 14.7 / 7.2 / 6.2 / 6.4 / 3.1:1, night 16.7 / 9.9 / 11.2 / 8.2 /
 3.8:1 for ink, muted, lake, on-lake and the slider track).
+
+## Swe-2-1 dictionary validation review: artifacts, privacy boundary and addresses
+
+Focus: reproducibility and consistency of the dictionaries, phrase/source data, artwork,
+packaged privacy boundary, validation and missing automated checks, then the rest of the
+keyboard. The offline/privacy rules and the Sursee spellings were preserved; all text input was
+synthetic. The starting baseline was `745c895` with 225 tests green, no failures/errors/skips
+and six known lint warnings; `main` advanced while the review ran, and the implementation
+branches are independent rather than stacked.
+
+Reproduced before implementation:
+
+- `python3 tools/dictionaries.py --check` exactly reproduces `words.bin` and `NOTICE.txt` from
+  the pinned AOSP blobs: 120 462 words, SHA-256
+  `5bbe664e565d6e8c7a6ed3877dfd87290ec8e716fc0544cc8ef21e007b7ed029`.
+- The unsigned release APK is about 5.3 MB. `aapt` reports only the self-scoped
+  `ch.lkm.soorsi.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, no Internet permission; the merged
+  manifest keeps backup disabled and data-extraction rules present.
+- The shipped index consumes exactly, has sorted unique lowercase keys, no `ß`, NFC Latin text
+  and representative accented entries. Phrase assets remain small (96 German, 88 English and
+  391 dialect lines; 556 unique lowercase words), portable UTF-8/NFC and apostrophe-consistent.
+- Robolectric previews were inspected in English and German at 320 dp and unfolded widths,
+  including large-font keyboard and settings states. Most interface and performance notes from
+  this pass duplicated entries already above and are not repeated here.
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#86](https://github.com/L-K-M/Soorsi/pull/86) pins privacy and notice invariants in unit
+  tests: no Internet permission in the source manifest, backup and broad extraction stay off,
+  and the generated notice has a deliberate SHA-256 pin beside the existing `words.bin` pin.
+- [#87](https://github.com/L-K-M/Soorsi/pull/87) runs `python3 tools/dictionaries.py --check`
+  in the release workflow before the Gradle build, so the pinned upstream lists, binary index
+  and notice cannot drift silently.
+- [#88](https://github.com/L-K-M/Soorsi/pull/88) inspects the merged release APK with the
+  build-tools `aapt` after `assembleRelease` and fails if `android.permission.INTERNET` appears
+  or the compiled backup/data-extraction boundary disappears.
+- [#89](https://github.com/L-K-M/Soorsi/pull/89) restores reproducibility of the Skull Club
+  artwork. `tools/skull.txt` referenced a missing `pixeltool.py`; the branch adds a small
+  stdlib-only renderer with validation, atomic output and `--check`, plus Python/Robolectric
+  coverage, documentation and CI. The checked-in PNG matches byte-for-byte, SHA-256
+  `904b308f1fa9e0c4297d474d56eab7b7d1ee0133e91f71b32fcc48f5b1e224f3`.
+- [#90](https://github.com/L-K-M/Soorsi/pull/90) joins a completed `.ch`/`.com`/`.net`/`.org`
+  domain before ordinary closing punctuation (`soorsi.ch,` no longer stays `soorsi. Ch,`),
+  while keeping `/` and `?` available for paths and queries and leaving `:` open for ports. It
+  preserves the explicit-space escape and the automatic-spacing setting and updates the guide.
+  This is an independent implementation of the same item already recorded for #78; treat them
+  as alternatives, not additive work.
+- [#91](https://github.com/L-K-M/Soorsi/pull/91) pins malformed-UTF-8 rejection in WhatsApp
+  imports. The suspected silent replacement turned out to be wrong — `CharsetDecoder` already
+  reports malformed input — so this is regression coverage for the documented UTF-8 boundary,
+  not an importer behavior change.
+
+Verification: #86, #90 and #91 each ran the shared offline wrapper green with 228/228/226 tests
+respectively and no lint errors (the same six known warnings); #89 ran 226 tests plus four
+Python renderer tests and the byte-exact artwork check; #87 was workflow-only and the local
+networked dictionary check matched exactly; #88's extracted shell check passed against the
+locally assembled release APK. GitHub Actions is green on all six pull requests. Two first runs failed before
+executing the changed behavior because Robolectric's runtime Maven artifact download hit an
+`IOException`; a retry was green, and no review comments arrived. Not verified on a device or
+emulator; no real messages, accounts or user data were used.
+
+Remaining ideas from this review:
+
+- **Dictionary generator edge cases.** Normalize NFC before the Latin filter, fold uppercase
+  `ẞ` as well as lowercase `ß`, validate frequency-byte and encoded-length limits, and cover
+  lowercase-expanding characters with synthetic in-memory rows. Python string lowercase, Java
+  `String.toLowerCase` and the runtime's per-character `Character.toLowerCase` are not identical
+  in that corner, even though the shipped corpus currently sorts correctly. Add a small stdlib
+  `unittest` harness rather than networking in tests.
+- **Index validation depth.** `DictionaryTest` catches trailing bytes, duplicate keys and
+  ordering faults in the shipped asset, while the runtime loader trusts ordering after record
+  parsing. Decide deliberately whether runtime defense-in-depth is worth its cost; do not add a
+  per-keystroke validation pass.
+- **CI stability for Robolectric.** Pin or cache the instrumented Android runtime artifacts
+  Robolectric fetches at test time. The transient Maven `IOException` above cost otherwise green
+  runs and is unrelated to Soorsi's offline application boundary.
+- **README screenshot freshness.** `docs/completion.png` and `docs/autocorrection.png` are the
+  documented copy targets, but fresh same-size previews are not pixel-identical; differences are
+  confined to the suggestion-strip rows. Determine whether this is stale artwork or host font
+  rendering noise before copying new binary screenshots, and prefer structured geometry/pixel
+  assertions over fragile whole-image goldens.
 
 ## Release boundary
 
