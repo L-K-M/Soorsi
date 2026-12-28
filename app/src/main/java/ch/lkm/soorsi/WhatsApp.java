@@ -10,9 +10,10 @@ import java.util.zip.ZipInputStream;
 
 /** Streaming reader for the Android and iOS plaintext export formats. */
 final class WhatsApp {
-    record Result(Set<String> senders, Map<String, Integer> words) {}
+    record Result(Set<String> senders, Map<String, Integer> words, boolean truncated) {}
     private static final int LIMIT = 16 * 1024 * 1024;
     private static final int MAX_WORDS = 50000;
+    private static final int MAX_SENDERS = 2048;
     static final int MAX_DISPLAY = 300;
     private static final Pattern MARKS = Pattern.compile("[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]");
     private static final Pattern HEADER = Pattern.compile(
@@ -59,9 +60,10 @@ final class WhatsApp {
             if (entry.getValue() < 3 || words.size() >= MAX_DISPLAY) break;
             words.put(entry.getKey(), entry.getValue());
         }
-        return new Result(chat.senders, words);
+        return new Result(chat.senders, words, chat.truncated);
     }
 
+    private boolean truncated;
     private final String selected;
     private final Set<String> senders = new TreeSet<>();
     private final Map<String, Integer> counts = new HashMap<>();
@@ -111,8 +113,8 @@ final class WhatsApp {
         if (!m.find()) return; // Skip continuations, notices and unrecognized formats.
         String sender = m.group(1).trim();
         if (sender.isEmpty() || groupNotice(sender)) return;
-        senders.add(sender);
-        if (senders.size() > 2048) throw new IOException("Too many senders");
+        if (senders.size() < MAX_SENDERS) senders.add(sender);
+        else if (!senders.contains(sender)) truncated = true;
         if (!sender.equals(selected)) return;
         String body = line.substring(m.end()).trim();
         if (body.startsWith("<") || body.startsWith(">") || body.contains("attached:")
@@ -122,8 +124,10 @@ final class WhatsApp {
             if (part.length() > 48) continue;
             String word = word(part);
             if (word != null && seen.add(word)) {
-                counts.merge(word, 1, Integer::sum);
-                if (counts.size() > MAX_WORDS) throw new IOException("Too many words");
+                Integer count = counts.get(word);
+                if (count != null) counts.put(word, count + 1);
+                else if (counts.size() < MAX_WORDS) counts.put(word, 1);
+                else truncated = true;
             }
         }
     }

@@ -26,7 +26,7 @@ final class ChatImport {
     static final int PICK = 104;
 
     /** What a configuration change must carry over so no selection is lost. */
-    record Pending(Uri uri, String sender, Map<String, Integer> words, boolean editing, boolean[] checked) {}
+    record Pending(Uri uri, String sender, Map<String, Integer> words, boolean editing, boolean[] checked, boolean truncated) {}
 
     private final Activity activity;
     private final Preferences prefs;
@@ -35,7 +35,7 @@ final class ChatImport {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private AlertDialog dialog;
     private AlertDialog confirmation;
-    private boolean closed, reading, editing;
+    private boolean closed, reading, editing, truncated;
     private Uri uri;
     private String sender;
     private Map<String, Integer> words;
@@ -117,10 +117,11 @@ final class ChatImport {
                 activity.runOnUiThread(() -> {
                     if (closed || activity.isFinishing()) return;
                     finishReading();
+                    truncated = result.truncated();
                     if (sender == null) {
                         String[] names = result.senders().toArray(new String[0]);
                         dialog = new MaterialAlertDialogBuilder(activity)
-                                .setTitle(R.string.sender)
+                                .setTitle(truncated ? R.string.sender_limit : R.string.sender)
                                 .setItems(names, (d, i) -> read(uri, names[i]))
                                 .setNegativeButton(android.R.string.cancel, null).show();
                         dialog.setOnDismissListener(d -> {
@@ -155,12 +156,12 @@ final class ChatImport {
             ListView rows = dialog.getListView();
             boolean[] checked = new boolean[rows.getCount()];
             for (int i = 0; i < checked.length; i++) checked[i] = rows.isItemChecked(i);
-            return new Pending(uri, sender, words, editing, checked);
+            return new Pending(uri, sender, words, editing, checked, truncated);
         }
         // Only a live read or an open sender picker is pending; a failed or finished
         // import has released its state and must not be retried after rotation.
         if (reading || (dialog != null && uri != null && words == null)) {
-            return new Pending(uri, sender, null, false, null);
+            return new Pending(uri, sender, null, false, null, false);
         }
         return null;
     }
@@ -171,6 +172,7 @@ final class ChatImport {
         sender = null;
         words = null;
         editing = false;
+        truncated = false;
     }
 
     void restore(Pending pending) {
@@ -178,6 +180,7 @@ final class ChatImport {
         if (pending.words() != null) {
             uri = pending.uri();
             sender = pending.sender();
+            truncated = pending.truncated();
             review(pending.words(), pending.editing());
             ListView rows = dialog.getListView();
             boolean[] checked = pending.checked();
@@ -214,6 +217,7 @@ final class ChatImport {
         heading.addView(title);
         TextView help = new TextView(activity);
         help.setText(editing ? R.string.saved_help : R.string.review_help);
+        if (!editing && truncated) help.append(" " + activity.getString(R.string.import_limit));
         help.setTextColor(activity.getColor(R.color.muted));
         help.setPadding(0, dp(8), 0, 0);
         heading.addView(help);

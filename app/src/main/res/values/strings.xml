@@ -50,6 +50,8 @@
     <string name="chat_help">Export one chat without media. Choose your name, then pick the words you want Soorsi to learn.</string>
     <string name="pick_chat">Choose a .txt or .zip file</string>
     <string name="reading">Reading on this device…</string>
+    <string name="sender_limit">Choose from the first 2,048 senders</string>
+    <string name="import_limit">This chat exceeded the import limit. Only part of it is shown.</string>
     <string name="sender">Which sender are you?</string>
     <string name="no_chat">Couldn’t read this chat. Choose a WhatsApp export without media, up to 16 MB, with one UTF-8 text file.</string>
     <string name="no_picker">No file picker is available on this device.</string>
