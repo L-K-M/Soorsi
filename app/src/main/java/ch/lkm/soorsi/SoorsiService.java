@@ -247,6 +247,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         multiLine = type == InputType.TYPE_CLASS_TEXT && (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
         if (same) board.autoShift(shouldCapitalize());
         else board.start(numbers, predict, action, shouldCapitalize(), addressKey(info));
+        board.updateAction(action, info.actionLabel);
         requestPredictions();
     }
 
