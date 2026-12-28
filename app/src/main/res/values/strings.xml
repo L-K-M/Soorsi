@@ -19,7 +19,10 @@
     <string name="shift">Shift</string>
     <string name="caps">Caps lock</string>
     <string name="backspace">Backspace</string>
+    <string name="delete_word">Delete word</string>
     <string name="space">Space</string>
+    <string name="cursor_left">Move cursor left</string>
+    <string name="cursor_right">Move cursor right</string>
     <string name="enter">Return</string>
     <string name="next">Next</string>
     <string name="done">Done</string>

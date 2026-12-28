@@ -150,6 +150,7 @@ public class DigitRowTest {
         final StringBuilder typed = new StringBuilder();
         @Override public void type(String text) { typed.append(text); }
         @Override public void backspace() {}
+        @Override public void deleteWord() {}
         @Override public void enter() {}
         @Override public void choose(String word) {}
         @Override public void switchKeyboard() {}

@@ -171,7 +171,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (active && board.wantsSuggestions() && model != null) main.post(refresh);
     }
 
-    private static final int CONTEXT = 96;
+    private static final int CONTEXT = 96, WORD = 100;
 
     private static String tail(String text) {
         return text.substring(Math.max(0, text.length() - CONTEXT));
@@ -361,6 +361,33 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         else if (!typedWord.isEmpty()) typedWord = typedWord.substring(0, typedWord.length() - 1);
         automaticSpace = null;
         if (!restored) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+        changed(true);
+    }
+
+    private static boolean blank(char c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c);
+    }
+
+    // One step for TalkBack and Switch Access users, who cannot hold Backspace.
+    // Removes the whitespace before the cursor together with the chunk of text before it.
+    @Override public void deleteWord() {
+        InputConnection ic = getCurrentInputConnection();
+        if (!active || ic == null) return;
+        undo = null;
+        restoredText = null;
+        automaticSpace = null;
+        typedWord = "";
+        CharSequence text = ic.getTextBeforeCursor(WORD, 0);
+        if (text == null) {
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+        } else {
+            int start = text.length();
+            while (start > 0 && blank(text.charAt(start - 1))) start--;
+            while (start > 0 && !blank(text.charAt(start - 1))) start--;
+            if (start < text.length() && !ic.deleteSurroundingText(text.length() - start, 0)) {
+                sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+            }
+        }
         changed(true);
     }
 

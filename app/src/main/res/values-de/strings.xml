@@ -16,7 +16,10 @@
     <string name="shift">Umschalttaste</string>
     <string name="caps">Feststelltaste</string>
     <string name="backspace">Löschen</string>
+    <string name="delete_word">Wort löschen</string>
     <string name="space">Leerschlag</string>
+    <string name="cursor_left">Cursor nach links</string>
+    <string name="cursor_right">Cursor nach rechts</string>
     <string name="enter">Zeilenumbruch</string>
     <string name="next">Weiter</string>
     <string name="done">Fertig</string>

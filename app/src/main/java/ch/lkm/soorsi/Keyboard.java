@@ -4,12 +4,14 @@ import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.util.TypedValue;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -25,6 +27,7 @@ final class Keyboard extends LinearLayout {
     interface Listener {
         void type(String text);
         void backspace();
+        void deleteWord();
         void enter();
         void choose(String word);
         void switchKeyboard();
@@ -161,6 +164,7 @@ final class Keyboard extends LinearLayout {
         if (abc) {
             shiftKey = key(third, "", SwissKeys.SIDE, Face.CONTROL, 16);
             shiftKey.setOnClickListener(v -> shift());
+            shiftKey.action(R.id.caps_lock, R.string.caps, this::capsLock);
         } else {
             key(third, more ? "123" : "=<", 1.6f, Face.CONTROL, 16)
                     .command(more ? R.string.symbols : R.string.more, () -> show(more ? Layer.SYMBOLS : Layer.MORE));
@@ -180,6 +184,8 @@ final class Keyboard extends LinearLayout {
         Key space = key(bottom, "Soorsi", 4.4f, Face.SPACE, 15);
         space.space = true;
         space.command(R.string.space, () -> type(" "));
+        space.action(R.id.cursor_left, R.string.cursor_left, () -> listener.moveCursor(-1));
+        space.action(R.id.cursor_right, R.string.cursor_right, () -> listener.moveCursor(1));
         chars(bottom, abc ? "." : "'");
         enter(bottom, 1.8f);
         updateCase();
@@ -205,6 +211,7 @@ final class Keyboard extends LinearLayout {
         k.icon(R.drawable.erase);
         k.erase = true;
         k.command(R.string.backspace, listener::backspace);
+        k.action(R.id.delete_word, R.string.delete_word, listener::deleteWord);
     }
 
     private void chars(LinearLayout row, String values) {
@@ -225,6 +232,15 @@ final class Keyboard extends LinearLayout {
             locked = false;
             lastShift = now;
         }
+        updateCase();
+        listener.requestPredictions();
+    }
+
+    // TalkBack, Switch Access and D-pad users cannot double-tap a key in time for caps lock.
+    private void capsLock() {
+        locked = !locked;
+        upper = locked;
+        lastShift = 0;
         updateCase();
         listener.requestPredictions();
     }
@@ -274,6 +290,8 @@ final class Keyboard extends LinearLayout {
         private Drawable icon;
         private boolean space, erase, consumed;
         private float cursorX;
+        private List<Access> access;
+        private record Access(int id, CharSequence label, Runnable run) {}
         private final Runnable repeat = new Runnable() {
             @Override public void run() {
                 if (!isPressed() || !isAttachedToWindow()) return;
@@ -316,6 +334,28 @@ final class Keyboard extends LinearLayout {
         void command(int desc, Runnable callback) {
             setContentDescription(getContext().getString(desc));
             setOnClickListener(v -> callback.run());
+        }
+
+        // A named alternative for a gesture that touch exploration cannot perform.
+        void action(int id, int label, Runnable callback) {
+            if (access == null) access = new ArrayList<>(2);
+            access.add(new Access(id, getContext().getString(label), callback));
+        }
+
+        @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            if (access == null) return;
+            for (Access extra : access) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(extra.id(), extra.label()));
+        }
+
+        @Override public boolean performAccessibilityAction(int action, Bundle arguments) {
+            if (access != null) for (Access extra : access) {
+                if (extra.id() == action) {
+                    extra.run().run();
+                    return true;
+                }
+            }
+            return super.performAccessibilityAction(action, arguments);
         }
 
         void icon(int id) {
