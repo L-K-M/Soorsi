@@ -560,9 +560,12 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     private void remember() {
         String key = Prediction.lower(typedWord);
-        boolean learned = personal.learned().containsKey(key);
-        if (!learned && !learner.record(typedWord)) return;
+        // Read fresh from prefs, not the personal snapshot, which is only refreshed
+        // asynchronously when the preference listener fires. Within one typing session
+        // the snapshot can lag behind saves made by this very method.
         Map<String, Integer> saved = prefs.learned();
+        boolean learned = saved.containsKey(key);
+        if (!learned && !learner.record(typedWord)) return;
         saved.merge(key, learned ? 1 : WordLearner.USES, Integer::sum);
         prefs.saveLearned(saved);
     }
