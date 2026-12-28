@@ -159,6 +159,11 @@ public class PredictionTest {
         assertEquals("hello", Prediction.Context.parse("hello…").previous());
         assertEquals("morning", Prediction.Context.parse("good morning 🌄 ").previous());
         assertEquals("GUTEN", Prediction.matchCase("guten", "GU", false));
+        assertEquals("I'm", Prediction.matchCase("I'm", "I'", false));
+        assertEquals("I'M", Prediction.matchCase("I'm", "I'M", false));
+        for (String word : engine.suggest(Prediction.Context.parse("I'"), false, Set.of())) {
+            assertEquals("I" + Prediction.lower(word).substring(1), word);
+        }
     }
 
     @Test public void confirmedAndRegionalForms() {

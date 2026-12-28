@@ -93,7 +93,8 @@ final class Prediction {
     }
 
     static String matchCase(String word, String typed, boolean upper) {
-        if (typed.length() > 1 && typed.equals(typed.toUpperCase(Locale.ROOT))) {
+        // "I'" is the start of "I'm", not a word in capitals.
+        if (typed.chars().filter(Character::isLetter).count() > 1 && typed.equals(typed.toUpperCase(Locale.ROOT))) {
             return word.toUpperCase(Locale.ROOT);
         }
         if (typed.isEmpty() ? upper : Character.isUpperCase(typed.charAt(0))) {
