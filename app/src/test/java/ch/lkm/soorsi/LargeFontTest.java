@@ -139,8 +139,9 @@ public class LargeFontTest {
         open(1.3f);
         render(320, "font-1.3-320");
         // All letters keep one size, chosen so the widest glyph still fits a 320 dp key.
+        // The bottom row now matches the other rows' width (SIDE = 1.5), so "m" is wider.
         assertEquals(25f, key("a").getTextSize(), 0);
-        assertEquals(25f, key("m").getTextSize(), 0);
+        assertEquals(26f, key("m").getTextSize(), 0);
         assertGlyphsFit();
         render(360, "font-1.3-360");
         assertEquals(28f, key("m").getTextSize(), 0);
