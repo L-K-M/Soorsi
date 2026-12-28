@@ -18,6 +18,8 @@
     <string name="add">Add</string>
     <string name="shift">Shift</string>
     <string name="caps">Caps lock</string>
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
     <string name="backspace">Backspace</string>
     <string name="space">Space</string>
     <string name="enter">Return</string>

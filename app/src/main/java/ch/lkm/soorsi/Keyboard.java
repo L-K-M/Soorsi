@@ -4,12 +4,14 @@ import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.util.TypedValue;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -125,6 +127,12 @@ final class Keyboard extends LinearLayout {
 
     void clearSuggestions() { suggest(new String[]{"", "", ""}); }
 
+    // Tell touch-exploration users which keys replaced the ones they knew.
+    private void show(Layer next, int announcement) {
+        show(next);
+        announceForAccessibility(getContext().getString(announcement));
+    }
+
     void suggest(String[] words) {
         for (int i = 0; i < suggestions.length; i++) {
             suggestions[i].setText(words[i]);
@@ -163,14 +171,15 @@ final class Keyboard extends LinearLayout {
             shiftKey.setOnClickListener(v -> shift());
         } else {
             key(third, more ? "123" : "=<", 1.6f, Face.CONTROL, 16)
-                    .command(more ? R.string.symbols : R.string.more, () -> show(more ? Layer.SYMBOLS : Layer.MORE));
+                    .command(more ? R.string.symbols : R.string.more,
+                            () -> show(more ? Layer.SYMBOLS : Layer.MORE, more ? R.string.symbols : R.string.more));
         }
         chars(third, abc ? SwissKeys.BOTTOM : more ? "[]<>«»§" : "*/:;$€\"");
         erase(third, SwissKeys.SIDE);
         LinearLayout bottom = row(rowHeight);
         key(bottom, abc ? "?123" : "ABC", 1.6f, Face.CONTROL, 15)
                 .command(abc ? R.string.symbols : R.string.letters, () -> {
-                    show(abc ? Layer.SYMBOLS : Layer.ABC);
+                    show(abc ? Layer.SYMBOLS : Layer.ABC, abc ? R.string.symbols : R.string.letters);
                     listener.requestPredictions();
                 });
         Key globe = key(bottom, "", 1.2f, Face.CONTROL, 16);
@@ -242,12 +251,18 @@ final class Keyboard extends LinearLayout {
         shiftKey.face = upper ? Face.ACTION : Face.CONTROL;
         shiftKey.icon(locked ? R.drawable.caps : R.drawable.shift);
         shiftKey.setContentDescription(getContext().getString(locked ? R.string.caps : R.string.shift));
+        // Read as "Shift, on" or "Shift, off" instead of the same label in every state.
+        shiftKey.checkable = true;
+        shiftKey.checked = upper;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            shiftKey.setStateDescription(getContext().getString(upper ? R.string.state_on : R.string.state_off));
+        }
         for (Key key : letters) key.setText(upper ? key.value.toUpperCase(Locale.ROOT) : key.value);
     }
 
     private void type(String text) {
         if (layer == Layer.ABC) autoShift(false);
-        if (text.equals(" ") && layer != Layer.NUMBER && layer != Layer.ABC) show(Layer.ABC);
+        if (text.equals(" ") && layer != Layer.NUMBER && layer != Layer.ABC) show(Layer.ABC, R.string.letters);
         listener.type(text);
     }
 
@@ -274,6 +289,7 @@ final class Keyboard extends LinearLayout {
         private Drawable icon;
         private boolean space, erase, consumed;
         private float cursorX;
+        private boolean checkable, checked;
         private final Runnable repeat = new Runnable() {
             @Override public void run() {
                 if (!isPressed() || !isAttachedToWindow()) return;
@@ -312,6 +328,14 @@ final class Keyboard extends LinearLayout {
         }
 
         @Override public CharSequence getAccessibilityClassName() { return Button.class.getName(); }
+
+        @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            if (checkable && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                info.setCheckable(true);
+                info.setChecked(checked);
+            }
+        }
 
         void command(int desc, Runnable callback) {
             setContentDescription(getContext().getString(desc));
