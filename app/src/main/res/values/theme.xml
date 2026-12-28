@@ -19,4 +19,5 @@
     <color name="key">#FFFFFF</color>
     <color name="control">#BFCFD5</color>
     <color name="pressed">#92DCD9</color>
+    <color name="slider_track">#73959D</color>
 </resources>
