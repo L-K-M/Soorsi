@@ -41,7 +41,7 @@ final class Keyboard extends LinearLayout {
     private KeyArt art;
     private final LinearLayout bar;
     private Layer layer;
-    private Key shiftKey;
+    private Key shiftKey, held;
     private boolean upper, locked, predict;
     private int action;
     private String comma = ",";
@@ -379,6 +379,8 @@ final class Keyboard extends LinearLayout {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN -> {
                     delegate = null;
+                    if (held != null && held != this) held.rollOver();
+                    held = this;
                     setPressed(true);
                     consumed = false;
                     dragging = false;
@@ -392,6 +394,7 @@ final class Keyboard extends LinearLayout {
                     if (shift) postDelayed(capsLock, 500);
                 }
                 case MotionEvent.ACTION_MOVE -> {
+                    if (held != this) return true;
                     if (space) {
                         // A drag past the touch slop moves the cursor; a shorter wiggle still
                         // counts as a tap and commits a space on release.
@@ -413,6 +416,7 @@ final class Keyboard extends LinearLayout {
                     }
                 }
                 case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (held == this) held = null;
                     Key owner = delegate != null ? delegate : this;
                     delegate = null;
                     boolean click = owner.isPressed() && !owner.consumed
@@ -453,9 +457,7 @@ final class Keyboard extends LinearLayout {
                         // Only typing keys accept a transferred gesture, so actions and
                         // controls answer to a deliberate press alone; sliding onto one
                         // cancels instead.
-                        boolean typing = sibling.face == Face.LETTER || sibling.face == Face.DIGIT
-                                || sibling.face == Face.SPACE;
-                        if (typing) transferTo(sibling);
+                        if (sibling.typesCharacter() || sibling.space) transferTo(sibling);
                         else if (owner.isPressed()) owner.setPressed(false);
                         return;
                     }
@@ -486,12 +488,27 @@ final class Keyboard extends LinearLayout {
             target.setPressed(true);
             target.consumed = false;
             target.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-            if (target.erase) {
-                target.repeatDelay = 380;
-                target.postDelayed(target.repeat, target.repeatDelay);
-                target.armed = true;
-            }
             delegate = target == this ? null : target;
+    }
+
+        // Punctuation on the number pad is styled like a control but still types.
+        private boolean typesCharacter() {
+            return value.length() == 1 && face != Face.WORD;
+        }
+
+        // Finish a sliding or overlapping character before starting the next one.
+        private void rollOver() {
+            Key owner = delegate != null ? delegate : this;
+            boolean type = owner.typesCharacter() || owner.shift || owner.space && layer == Layer.ABC;
+            if (!type && !owner.erase && owner.face != Face.WORD) return;
+            boolean click = type && owner.isPressed() && !owner.consumed;
+            owner.removeCallbacks(owner.repeat);
+            owner.removeCallbacks(owner.capsLock);
+            owner.setPressed(false);
+            owner.consumed = true;
+            delegate = null;
+            consumed = true;
+            if (click) owner.performClick();
         }
 
         @Override public boolean performClick() { return super.performClick(); }
@@ -500,6 +517,7 @@ final class Keyboard extends LinearLayout {
             removeCallbacks(repeat);
             removeCallbacks(capsLock);
             armed = false;
+            if (held == this) held = null;
             super.onDetachedFromWindow();
         }
     }
