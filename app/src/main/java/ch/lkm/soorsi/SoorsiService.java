@@ -240,14 +240,15 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         personal = predict ? prefs.vocabulary() : Vocabulary.EMPTY;
         capsMode = capsAllowed(info) ? info.inputType & (InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                 | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_CAP_WORDS) : 0;
-        action = (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-                ? EditorInfo.IME_ACTION_NONE : info.actionLabel != null ? info.actionId : info.imeOptions & EditorInfo.IME_MASK_ACTION;
+        boolean enterOnly = (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0;
+        action = enterOnly ? EditorInfo.IME_ACTION_NONE
+                : info.actionLabel != null ? info.actionId : info.imeOptions & EditorInfo.IME_MASK_ACTION;
         learningAllowed = predict && (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_FILTER
                 && (info.imeOptions & EditorInfo.IME_MASK_ACTION) != EditorInfo.IME_ACTION_SEARCH;
         multiLine = type == InputType.TYPE_CLASS_TEXT && (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
         if (same) board.autoShift(shouldCapitalize());
         else board.start(numbers, predict, action, shouldCapitalize(), addressKey(info));
-        board.updateAction(action, info.actionLabel);
+        board.updateAction(action, enterOnly ? null : info.actionLabel);
         requestPredictions();
     }
 
@@ -281,7 +282,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         revisiting = false;
         personal = Vocabulary.EMPTY;
         main.removeCallbacks(refresh);
-        if (board != null) board.clearSuggestions();
+        if (board != null) {
+            board.cancelGesture();
+            board.clearSuggestions();
+        }
     }
 
     @Override public void onDestroy() {
@@ -364,11 +368,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (!active || !board.wantsSuggestions() || model == null) return;
         InputConnection ic = getCurrentInputConnection();
         String text = ic == null ? null : before(ic);
-        // The context, the case, the layout, the vocabulary and the model are all
-        // the strip depends on. When nothing moved, the revisiting flag cannot
-        // change the outcome either: it only selects between completions and
-        // replacements while a prefix is being typed.
-        if (text != null && text.equals(offeredFor) && board.uppercase() == offeredUpper
+        // Completions often get a duplicate selection callback after typing. A
+        // replacement also depends on the selection and the text to the right:
+        // collapsing a selection at its start leaves all the left context intact.
+        if (wordEdit == null && text != null && text.equals(offeredFor) && board.uppercase() == offeredUpper
                 && board.split() == offeredSplit && personal == offeredVocabulary && model == offeredModel
                 && (revisiting == offeredRevisiting
                 || Prediction.Context.parse(text).prefix().isEmpty())) return;
@@ -737,6 +740,18 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         } else requestPredictions();
     }
 
+    // A selection deletion does not undo a word boundary before the selection.
+    private void undoBoundaryLearning(InputConnection ic) {
+        CharSequence selection = ic.getSelectedText(0);
+        if (selection != null && selection.length() != 0) return;
+        String text = before(ic);
+        if (text == null || text.isEmpty()) return;
+        int end = text.length() - 1;
+        if (Character.isWhitespace(text.charAt(end)) || AutoSpace.punctuation(text.substring(end))) {
+            learner.unrecord(Prediction.Context.parse(text.substring(0, end)).prefix());
+        }
+    }
+
     @Override public void backspace() {
         slip = null;
         InputConnection ic = getCurrentInputConnection();
@@ -758,30 +773,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         automaticSpace = null;
         spaceContext = null;
         if (!restored) {
-            // Deleting a word boundary (space or punctuation) undoes the learning
-            // count that the boundary added. Without this, typing a word, pressing
-            // Space, Backspace, Space, Backspace, Space would graduate a word the
-            // user rejected every time. Skip when text is selected: the selection
-            // delete is not a boundary undo, and the char before the cursor may
-            // belong to the selection rather than to a committed word boundary.
-            // Check learning() first so restricted fields pay no extra editor read.
-            if (learning()) {
-                CharSequence selection = ic.getSelectedText(0);
-                boolean hasSelection = selection != null && selection.length() > 0;
-                if (!hasSelection) {
-                    CharSequence before = ic.getTextBeforeCursor(CONTEXT, 0);
-                    if (before != null && before.length() > 0) {
-                        char lastChar = before.charAt(before.length() - 1);
-                        if (Character.isWhitespace(lastChar)
-                                || AutoSpace.punctuation(String.valueOf(lastChar))) {
-                            String text = before.toString();
-                            String word = Prediction.Context.parse(
-                                    text.substring(0, text.length() - 1)).prefix();
-                            if (learner.hasPending(word)) learner.unrecord(word);
-                        }
-                    }
-                }
-            }
+            if (learning() && learner.hasPendingWords()) undoBoundaryLearning(ic);
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
             if (partialDomain) automaticSpace = pending.shortened();
         }

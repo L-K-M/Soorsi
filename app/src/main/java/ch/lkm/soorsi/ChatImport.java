@@ -232,8 +232,10 @@ final class ChatImport {
                 return row;
             }
         };
-        AlertDialog list = new MaterialAlertDialogBuilder(activity).setCustomTitle(heading)
-                .setAdapter(words, null)
+        // On narrow screens Material stacks the three actions below the word list.
+        AlertDialog list = new MaterialAlertDialogBuilder(activity)
+                .setBackgroundInsetTop(dp(24)).setBackgroundInsetBottom(dp(24))
+                .setCustomTitle(heading).setAdapter(words, null)
                 .setNeutralButton(R.string.choose_all, null)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.save, null).show();

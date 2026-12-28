@@ -310,6 +310,18 @@ public class AccessibilityActionsTest {
         }
     }
 
+    @Test public void sameActionSwitchingToAndFromPasswordRefreshesBackspace() {
+        int text = InputType.TYPE_CLASS_TEXT;
+        int action = EditorInfo.IME_ACTION_DONE;
+        String erase = ime.getString(R.string.backspace);
+        start(text, action);
+        assertEquals(List.of(R.id.delete_word), appActions(key(erase)));
+        start(text | InputType.TYPE_TEXT_VARIATION_PASSWORD, action);
+        assertEquals(List.of(), appActions(key(erase)));
+        start(text, action);
+        assertEquals(List.of(R.id.delete_word), appActions(key(erase)));
+    }
+
     @Test public void theNumberPadAdvertisesOnlyBackspace() {
         start(InputType.TYPE_CLASS_NUMBER, 0);
         assertEquals(List.of(), appActions(key(ime.getString(R.string.backspace))));
@@ -425,6 +437,8 @@ public class AccessibilityActionsTest {
         assertFalse(letter.isPressed());
         // performClick (as TalkBack or D-pad would trigger) should still type the letter.
         assertTrue(letter.performClick());
+        assertEquals(android.view.HapticFeedbackConstants.KEYBOARD_TAP,
+                shadowOf(letter).lastHapticFeedbackPerformed());
         assertEquals("b", editor.getText().toString());
         // A second click types again.
         assertTrue(letter.performClick());

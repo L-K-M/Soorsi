@@ -56,5 +56,7 @@ final class WordLearner {
         return pending.containsKey(Prediction.lower(word));
     }
 
+    boolean hasPendingWords() { return !pending.isEmpty(); }
+
     void clear() { pending.clear(); }
 }

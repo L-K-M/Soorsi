@@ -1333,6 +1333,19 @@ public class KeyboardTest {
         assertTrue(suggestionText().isEmpty());
     }
 
+    @Test public void collapsingASelectionAtItsStartRefreshesTheReplacementTarget() {
+        editor.setText("Before Vool, after");
+        editor.setSelection(7, 11);
+        ime.onUpdateSelection(0, 0, 7, 11, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNotNull(find(keyboard.getChildAt(0), "Cool"));
+        editor.setSelection(7);
+        ime.onUpdateSelection(7, 11, 7, 7, -1, -1);
+        shadowOf(Looper.getMainLooper()).idle();
+        find(keyboard.getChildAt(0), "Cool").performClick();
+        assertEquals("Before Cool, after", editor.getText().toString());
+    }
+
     @Test public void tappedWordsCanIncludeASingleDigitAndKeepSurroundingQuotes() {
         editor.setText("Try 'h3llo' or 'vool'!");
         moveTo(7);
@@ -1811,6 +1824,33 @@ public class KeyboardTest {
         assertEquals("b", editor.getText().toString());
     }
 
+    @Test public void switchingFieldsCancelsASlideEvenWhenKeysAreReused() {
+        layOut(keyboard, 360);
+        View a = letter("a"), s = letter("s");
+        float target = s.getLeft() - a.getLeft() + s.getWidth() / 2f;
+        touchAt(a, MotionEvent.ACTION_DOWN, a.getWidth() / 2f, 15);
+        touchAt(a, MotionEvent.ACTION_MOVE, target, 15);
+        assertTrue(s.isPressed());
+        info.fieldId = 42;
+        ime.onStartInputView(info, false);
+        assertSame(a, letter("a"));
+        assertFalse(s.isPressed());
+        touchAt(a, MotionEvent.ACTION_UP, target, 15);
+        tap("b");
+        assertEquals("b", editor.getText().toString());
+    }
+
+    @Test public void enterOnlyFieldDoesNotAdvertiseACustomAction() {
+        info.actionLabel = "Publish";
+        info.actionId = 77;
+        info.imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION;
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        ime.onStartInputView(info, false);
+        assertNull(find(keyboard, "Publish"));
+        tap(ime.getString(R.string.enter));
+        assertEquals("\n", editor.getText().toString());
+    }
+
     @Test public void backspaceRepeatStopsOnCancel() {
         try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
             activity.get().setContentView(keyboard);
@@ -1928,6 +1968,9 @@ public class KeyboardTest {
         View a = find(keyboard, "a");
         View s = find(keyboard, "s");
         slide(a, s, "s");
+        // Lifting the finger must not send a second tap after the slide tick.
+        assertEquals(android.view.HapticFeedbackConstants.CLOCK_TICK,
+                shadowOf(s).lastHapticFeedbackPerformed());
         slide(s, a, "sa");
     }
 
@@ -2567,30 +2610,34 @@ public class KeyboardTest {
         assertEquals(Map.of("soorsilearn", 5), prefs.learned());
     }
 
-    @Test public void savedWordsPreviewNarrowAndUnfolded() throws Exception {
-        Preferences prefs = new Preferences(ime);
-        prefs.saveLearned(Map.of("soorsiblick", 3, "soorsiland", 8,
-                "schnööggezzöögli", 12, "ä", 1));
-        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
-            var activity = controller.get();
-            View content = activity.findViewById(android.R.id.content);
-            find(content, activity.getString(R.string.review_saved, 4)).performClick();
-            AlertDialog manage = (AlertDialog) ShadowDialog.getLatestDialog();
-            assertNotNull(manage);
-            // Verify the TalkBack description uses the neutral "used N times" format.
-            View row = manage.getListView().getAdapter().getView(0, null, manage.getListView());
-            String desc = row.getContentDescription().toString();
-            assertTrue("expected neutral count, got: " + desc,
-                    desc.contains("used") && !desc.contains("message"));
-            render(manage.getWindow().getDecorView(), 320, 600, "saved-words-320");
-            render(manage.getWindow().getDecorView(), 780, 600, "saved-words-780");
+    private void renderSavedWords(AlertDialog dialog, int width, String name) throws IOException {
+        View decor = dialog.getWindow().getDecorView();
+        // Let the dialog lay out the button bar after its labels have changed.
+        shadowOf(Looper.getMainLooper()).idle();
+        render(decor, width, 600, name);
+        for (int which : new int[]{AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_NEGATIVE,
+                AlertDialog.BUTTON_POSITIVE}) {
+            View button = dialog.getButton(which);
+            android.graphics.Rect visible = new android.graphics.Rect();
+            assertTrue(name + " action " + which, button.isShown() && button.getGlobalVisibleRect(visible));
+            assertEquals(name, button.getHeight(), visible.height());
         }
     }
 
-    @Test @Config(qualifiers = "de-rCH-w320dp-h650dp-mdpi")
-    public void savedWordsPreviewGerman() throws Exception {
-        Preferences prefs = new Preferences(ime);
-        prefs.saveLearned(Map.of("soorsiblick", 3, "soorsiland", 8,
+    @Test @Config(qualifiers="en-rUS-w320dp-h650dp-mdpi")
+    public void savedWordsPreviewEnglishNarrow() throws Exception { checkSavedWords(false, 320); }
+
+    @Test @Config(qualifiers="en-rUS-w780dp-h650dp-mdpi")
+    public void savedWordsPreviewEnglishUnfolded() throws Exception { checkSavedWords(false, 780); }
+
+    @Test @Config(qualifiers="de-rCH-w320dp-h650dp-mdpi")
+    public void savedWordsPreviewGermanNarrow() throws Exception { checkSavedWords(true, 320); }
+
+    @Test @Config(qualifiers="de-rCH-w780dp-h650dp-mdpi")
+    public void savedWordsPreviewGermanUnfolded() throws Exception { checkSavedWords(true, 780); }
+
+    private void checkSavedWords(boolean german, int width) throws IOException {
+        new Preferences(ime).saveLearned(Map.of("soorsiblick", 3, "soorsiland", 8,
                 "schnööggezzöögli", 12, "ä", 1));
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             var activity = controller.get();
@@ -2600,10 +2647,9 @@ public class KeyboardTest {
             assertNotNull(manage);
             View row = manage.getListView().getAdapter().getView(0, null, manage.getListView());
             String desc = row.getContentDescription().toString();
-            assertTrue("expected German neutral count, got: " + desc,
-                    desc.contains("verwendet") && !desc.contains("Nachricht"));
-            render(manage.getWindow().getDecorView(), 320, 600, "saved-words-de-320");
-            render(manage.getWindow().getDecorView(), 780, 600, "saved-words-de-780");
+            assertTrue(desc, desc.contains(german ? "verwendet" : "used"));
+            assertFalse(desc, desc.contains(german ? "Nachricht" : "message"));
+            renderSavedWords(manage, width, (german ? "saved-words-de-" : "saved-words-") + width);
         }
     }
 

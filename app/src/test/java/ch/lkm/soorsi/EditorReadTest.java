@@ -117,6 +117,14 @@ public class EditorReadTest {
         event.recycle();
     }
 
+    @Test public void backspaceSkipsLearningQueriesWithNoPendingWords() {
+        ime.type("a");
+        settle();
+        connection.reset();
+        ime.backspace();
+        assertEquals(0, connection.total());
+    }
+
     @Test public void aLetterChecksEachSideAndSelectionOnce() {
         connection.reset();
         ime.type("a");

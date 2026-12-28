@@ -48,6 +48,7 @@ final class Keyboard extends LinearLayout {
     private static final int SPLIT_WIDTH_DP = 600, HALF_WIDTH_DP = 264;
     private static final int MIN_ROW_DP = 28, MIN_DIGIT_DP = 26, MIN_SUGGESTION_DP = 36;
     private final Listener listener;
+    private final Paint focusRing = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Key[] suggestions = new Key[3];
     private final List<Key> letters = new ArrayList<>();
     private int rowHeight, digitHeight, suggestionHeight, maxHeight;
@@ -73,6 +74,8 @@ final class Keyboard extends LinearLayout {
     Keyboard(Context context, Listener listener) {
         super(context);
         this.listener = listener;
+        focusRing.setStyle(Paint.Style.STROKE);
+        focusRing.setStrokeWidth(dp(2));
         Preferences prefs = new Preferences(context);
         haptic = prefs.haptic();
         art = new KeyArt(context, prefs.theme());
@@ -223,10 +226,11 @@ final class Keyboard extends LinearLayout {
 
     // Email and web addresses swap the comma with the symbol they need most.
     void start(boolean numbers, boolean predictions, int editorAction, boolean caps, String address) {
+        cancelGesture();
         Layer next = numbers ? Layer.NUMBER : Layer.ABC;
-        // Two fields of the same kind need the same keys. Moving between them is common, and
-        // rebuilding five rows of auto-sized keys for it costs a measure pass for no new layout.
-        boolean rebuild = layer != next || action != editorAction || !comma.equals(address);
+        // Prediction access also determines which actions Backspace advertises.
+        boolean rebuild = layer != next || action != editorAction || predict != predictions
+                || !comma.equals(address);
         comma = address;
         predict = predictions;
         upper = caps;
@@ -234,28 +238,22 @@ final class Keyboard extends LinearLayout {
         lastShift = 0;
         lastSpace = 0;
         clearSuggestions();
-        bar.setVisibility(predict ? VISIBLE : GONE);
         action = editorAction;
+        actionLabel = null;
         if (rebuild) show(next);
         else updateCase();
     }
 
     void start(boolean numbers, boolean predictions, int editorAction, boolean caps) {
-        predict = predictions;
-        action = editorAction;
-        actionLabel = null;
-        upper = caps;
-        locked = chosenShift = false;
-        lastShift = 0;
-        lastSpace = 0;
-        // A gesture still in flight belongs to the old field's rows; drop it so a
-        // stale pressed key cannot commit its character into the new field.
-        if (held != null) {
-            held.cancelGesture();
-            held = null;
-        }
-        clearSuggestions();
-        show(numbers ? Layer.NUMBER : Layer.ABC);
+        start(numbers, predictions, editorAction, caps, ",");
+    }
+
+    // Reused keys must release their old gesture before the next field can receive input.
+    void cancelGesture() {
+        if (held == null) return;
+        held.cancelGesture();
+        held = null;
+        heldX = heldY = 0;
     }
 
     boolean started() { return layer != null; }
@@ -567,7 +565,7 @@ final class Keyboard extends LinearLayout {
         final float weight;
         Face face;
         private Drawable icon;
-        private boolean space, erase, shift, consumed, armed, dragging;
+        private boolean space, erase, shift, consumed, armed, dragging, touchClick;
         private int repeatDelay;
         private float cursorX, dragFrom;
         private List<SwissKeys.Neighbour> nearby = Collections.emptyList();
@@ -722,13 +720,10 @@ final class Keyboard extends LinearLayout {
             }
             // A focused key gets a distinct ring, not the pressed face.
             if (isFocused() && !isPressed()) {
-                Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
-                ring.setStyle(Paint.Style.STROKE);
-                ring.setStrokeWidth(dp(2));
-                ring.setColor(art.ink(face));
+                focusRing.setColor(art.ink(face));
                 float inset = dp(1);
                 canvas.drawRoundRect(inset, inset, getWidth() - inset, getHeight() - inset,
-                        dp(6), dp(6), ring);
+                        dp(6), dp(6), focusRing);
             }
         }
 
@@ -803,7 +798,7 @@ final class Keyboard extends LinearLayout {
                     if (dragging && consumed) listener.cursorSettled();
                     dragging = false;
                     if (click) {
-                        locateTap(owner, event.getX(), event.getY());
+                        prepareTouchClick(owner, event.getX(), event.getY());
                         owner.performClick();
                     }
                 }
@@ -871,7 +866,7 @@ final class Keyboard extends LinearLayout {
             target.consumed = false;
             if (haptic) target.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
             delegate = target == this ? null : target;
-    }
+        }
 
         // Punctuation on the number pad is styled like a control but still types.
         private boolean typesCharacter() {
@@ -881,6 +876,7 @@ final class Keyboard extends LinearLayout {
         // Drop a gesture that was still in flight when the field restarted, so a
         // stale pressed key cannot commit its character into the new field.
         void cancelGesture() {
+            if (delegate != null) delegate.setPressed(false);
             setPressed(false);
             armed = false;
             dragging = false;
@@ -906,14 +902,15 @@ final class Keyboard extends LinearLayout {
             delegate = null;
             consumed = true;
             if (click) {
-                locateTap(owner, heldX, heldY);
+                prepareTouchClick(owner, heldX, heldY);
                 owner.performClick();
             }
         }
 
         // The event belongs to the original key even after sliding. Measure the finger
         // against the laid-out letter centres, in units of each key's width and height.
-        private void locateTap(Key owner, float x, float y) {
+        private void prepareTouchClick(Key owner, float x, float y) {
+            owner.touchClick = true;
             if (!wantsSuggestions() || !owner.typesCharacter()) return;
             float rowX = getLeft() + x;
             float boardY = ((LinearLayout) getParent()).getTop() + y;
@@ -931,9 +928,9 @@ final class Keyboard extends LinearLayout {
         }
 
         @Override public boolean performClick() {
-            // Accessibility clicks (TalkBack, Switch Access, D-pad) skip the touch path,
-            // so give them the same haptic tick as a physical press.
-            if (haptic && !isPressed()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            // The touch path has already given feedback on ACTION_DOWN.
+            if (haptic && !touchClick) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            touchClick = false;
             try {
                 return super.performClick();
             } finally {
