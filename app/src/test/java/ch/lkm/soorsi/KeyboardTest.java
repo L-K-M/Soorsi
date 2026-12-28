@@ -1664,6 +1664,15 @@ public class KeyboardTest {
         assertEquals("ä", editor.getText().toString());
     }
 
+    // A press still held when the field restarts must not commit into the new field.
+    @Test public void fieldRestartCancelsTheHeldKey() {
+        touch(find(keyboard, "a"), MotionEvent.ACTION_DOWN, 5);
+        keyboard.start(false, true, 0, false, ",");
+        touch(find(keyboard, "b"), MotionEvent.ACTION_DOWN, 5);
+        touch(find(keyboard, "b"), MotionEvent.ACTION_UP, 5);
+        assertEquals("b", editor.getText().toString());
+    }
+
     @Test public void backspaceRepeatStopsOnCancel() {
         try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
             activity.get().setContentView(keyboard);
