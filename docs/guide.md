@@ -11,7 +11,9 @@
 
 Tap a suggestion to complete a word. Soorsi adds a space at the end of a message and keeps existing spaces and punctuation in place. Hold a suggestion to save it under **My words**.
 
-When you tap near the edge of a letter, Soorsi also considers nearby keys. If you type `wvag` with **v** just below **h** and **g** just below **t**, Soorsi can correct it to `what` when you press Space. You can still tap the suggestion with **Fix common typos** and **Learn as I type** turned off.
+To change an earlier word, tap inside it or select the whole word. The suggestion bar offers alternatives, even for words Soorsi already recognizes. Tap one to replace the word and keep the surrounding spaces and punctuation. Selecting part of a word or several words leaves the bar empty.
+
+When you tap near the edge of a letter, Soorsi also considers nearby keys. On the regular layout, if you type `wvag` with **v** just below **h** and **g** just below **t**, Soorsi can correct it to `what` when you press Space. You can still tap the suggestion with **Fix common typos** and **Learn as I type** turned off.
 
 - Slide to another letter or digit before lifting your finger to change the key. Press Backspace or Enter directly to use it.
 - Hold Backspace to delete faster. Double-tap or hold Shift for Caps Lock.
@@ -41,7 +43,13 @@ Automatic correction can replace two letters in a word of four or more letters w
 
 Soorsi considers word frequency and the previous one or two words. An automatic change needs a strong match and a clear lead over the next candidate. For example, `trst` could mean `test` or `trat`. A tap on **r** very close to **e**, or the preceding words `das ist ein`, can give `test` enough support to win.
 
+A single digit, comma, full stop or apostrophe can also be a slip. Soorsi checks the neighbouring letters and can correct `h3llo` to `hello` or `ti.e` to `time` at the next space or punctuation mark. It can remove a space it added itself. Pressing Space yourself keeps the words separate.
+
 ## Keyboard height and spacing
+
+At a keyboard width of 600 dp or more, the keys split into two groups for thumb typing. Either spacebar supports typing, double-tapping and dragging the cursor. The suggestion bar stays together. Folding the phone or narrowing the app window brings the keys back together below 600 dp.
+
+![Memphis split into two groups with a spacebar on each side and extra room at the left edge](split.png)
 
 Open Soorsi and tap **Try typing here** to see the keyboard while you adjust it. Each slider saves your choice automatically. The reset arrow beside it restores just that setting.
 
@@ -98,6 +106,6 @@ Soorsi ranks completions from all three vocabularies. It checks the preceding on
 
 ## Privacy
 
-The keyboard runs on the device and requests no internet permission. It reads up to 96 characters before the cursor for context in supported text fields. It checks the selection and following character before replacing text. Nearby letter choices are kept in memory only for the current word. Tap positions are never saved. Soorsi skips predictions, automatic spacing and corrections in password, number, URL, email address and other restricted fields, including those marked for no suggestions or no personalized learning. It relies on apps to identify those fields.
+The keyboard runs on the device and requests no internet permission. In supported text fields it reads up to 96 characters before the cursor and up to 41 after it. To replace a word it checks the selection and the text on both sides again. Nearby letter choices are kept in memory only for the current word. Tap positions are never saved. Soorsi skips predictions, automatic spacing and corrections in password, number, URL, email address and other restricted fields, including those marked for no suggestions or no personalized learning. It relies on apps to identify those fields.
 
 Learning also skips fields marked for search or filtering. Soorsi saves your theme, keyboard height and spacing, typing settings, manual spellings, preference pairs and learned words with counts in private app storage. It stores no messages, timestamps, app names or typing history. Optional import reads only the export you choose. Soorsi saves no sender names or copy of the file.

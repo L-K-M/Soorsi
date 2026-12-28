@@ -74,6 +74,10 @@ record AutoSpace(String before, String suffix, String local) {
     }
 
     boolean domain() {
+        return domainEnding(suffix);
+    }
+
+    static boolean domainEnding(String suffix) {
         for (String ending : ENDINGS) if (ending.equalsIgnoreCase(suffix)) return true;
         return false;
     }

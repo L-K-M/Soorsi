@@ -6,6 +6,7 @@ import java.util.*;
 /** Immutable after loading. All three vocabularies compete for the same three slots. */
 final class Prediction {
     private static final int DE = 1, EN = 2, LU = 4;
+    private static final List<String> CONTRACTIONS = Arrays.asList("t", "s", "m", "re", "ll", "ve", "d");
     private static final String[] STARTERS = {"Ech", "Ich", "I"};
     private static final String[] EN_LINKS = {"and", "for", "in", "with", "to"};
     private static final String[] DE_LINKS = {"und", "mit", "in", "für", "ist"};
@@ -59,7 +60,14 @@ final class Prediction {
         return s.replace('’', '\'').toLowerCase(Locale.ROOT);
     }
 
-    record Context(String older, String previous, String prefix) {
+    record Context(String older, String previous, String prefix, boolean split) {
+        Context(String older, String previous, String prefix) {
+            this(older, previous, prefix, false);
+        }
+
+        Context onLayout(boolean split) {
+            return split ? new Context(older, previous, prefix, true) : this;
+        }
         // Read the last two words and the word being typed in one backward pass. Splitting the whole
         // window would hand back a string for every word in it, on every keystroke.
         static Context parse(String before) {
@@ -77,7 +85,7 @@ final class Prediction {
             return new Context(older, previous, prefix);
         }
 
-        private static boolean word(int c) {
+        static boolean word(int c) {
             return Character.isLetter(c) || c == '\'' || c == '\u2019';
         }
 
@@ -264,7 +272,7 @@ final class Prediction {
                 }
             }
             if (ceiling == Integer.MAX_VALUE && top.points[0] < 130 && top.points[2] == 0) {
-                addClosePhrases(top, prefix, alternatives);
+                addClosePhrases(top, prefix, alternatives, text.split);
             }
             // Even an unfamiliar spelling can be accepted or held to save it in My words.
             if (top.points[0] == 0 && Character.isLetter(typed.codePointAt(0))) top.offer(typed, 1);
@@ -273,6 +281,60 @@ final class Prediction {
             if (!top.result[i].isEmpty()) top.result[i] = matchCase(top.result[i], typed, upper);
         }
         return top.result;
+    }
+
+    // Revisiting a word is an explicit edit. Even a correctly spelled word can be
+    // the wrong one. Search one edit away without relaxing automatic correction.
+    String[] replacements(Context text, Vocabulary personal) {
+        String typed = text.prefix, key = lower(typed);
+        Top choices = new Top();
+        String preferred = personal.preferred().get(key);
+        if (preferred != null) choices.offer(preferred, 600);
+        String[] completions = suggest(text, false, personal);
+        for (int i = 0; i < completions.length; ++i) {
+            String word = completions[i];
+            if (!word.isEmpty() && !word.equalsIgnoreCase(typed)) {
+                choices.offer(word, (knows(key) ? 100 : 240) - i * 20);
+            }
+        }
+        // Probe dictionary keys rather than scanning the whole dictionary.
+        String alphabet = SwissKeys.TOP + SwissKeys.HOME + SwissKeys.BOTTOM;
+        for (int i = 0; i <= key.length(); i++) {
+            String left = key.substring(0, i), right = key.substring(i);
+            String rest = right.isEmpty() ? "" : right.substring(1);
+            if (!right.isEmpty() && key.length() > 2) candidate(choices, text, left + rest, -24);
+            if (right.length() >= 2 && right.charAt(0) != right.charAt(1)) {
+                candidate(choices, text, left + right.charAt(1) + right.charAt(0) + right.substring(2), 20);
+            }
+            for (int j = 0; j < alphabet.length(); j++) {
+                char c = alphabet.charAt(j);
+                candidate(choices, text, left + c + right, -12);
+                if (right.isEmpty() || right.charAt(0) == c) continue;
+                int bonus = SwissKeys.adjacent(right.charAt(0), c) ? 12 : -18;
+                candidate(choices, text, left + c + rest, bonus);
+            }
+        }
+        if (choices.points[2] == 0 && key.length() >= 5) {
+            String stem = key.substring(0, key.length() - 2);
+            Context shorter = new Context(text.older, text.previous, stem);
+            for (String word : suggest(shorter, false, personal)) {
+                if (!word.isEmpty() && !word.equalsIgnoreCase(typed) && !word.equalsIgnoreCase(stem)) {
+                    choices.offer(word, 1);
+                }
+            }
+        }
+        for (int i = 0; i < choices.result.length; i++) {
+            String word = choices.result[i];
+            if (!word.isEmpty()) choices.result[i] = matchCase(word, typed, false);
+        }
+        if (choices.result[2].isEmpty()) {
+            String alternate = typed.equals(key) ? matchCase(key, "", true) : key;
+            if (!alternate.equals(typed)) {
+                int slot = choices.result[0].isEmpty() ? 0 : choices.result[1].isEmpty() ? 1 : 2;
+                choices.result[slot] = alternate;
+            }
+        }
+        return choices.result;
     }
 
     // An unfamiliar name can follow a known word. For a shared word like "ich" prefer
@@ -290,7 +352,7 @@ final class Prediction {
 
     // A second slip can land squarely on a key. When the strip has only weak matches,
     // check the small phrase vocabulary for adjacent letters even without two edge taps.
-    private void addClosePhrases(Top top, String prefix, Map<String, Integer> alternatives) {
+    private void addClosePhrases(Top top, String prefix, Map<String, Integer> alternatives, boolean split) {
         int length = prefix.length();
         if (length < 2) return;
         int limit = length < 4 ? 1 : 2;
@@ -300,7 +362,8 @@ final class Prediction {
             int slips = 0;
             for (int i = 0; i < length; i++) {
                 if (key.charAt(i) == prefix.charAt(i)) continue;
-                if (++slips > limit || !SwissKeys.adjacent(prefix.charAt(i), key.charAt(i))) continue words;
+                if (++slips > limit || !SwissKeys.adjacent(prefix.charAt(i), key.charAt(i))
+                        || split && !SwissKeys.sameHalf(prefix.charAt(i), key.charAt(i))) continue words;
             }
             if (slips == 0) continue;
             Seed seed = entry.getValue();
@@ -360,6 +423,38 @@ final class Prediction {
         return correction(text, personal, Collections.emptyMap());
     }
 
+    // A single non-letter hit can stand for a neighbouring letter. Score complete
+    // words only, using the same frequency and context thresholds as letter slips.
+    String nonLetterCorrection(Context context, String left, char hit, String right,
+                               List<SwissKeys.Neighbour> neighbours, Vocabulary personal) {
+        boolean digit = Character.isDigit(hit);
+        String typed = left + hit + right;
+        String key = lower(typed);
+        if (typed.length() < 4 || typed.length() > 40 || knows(key) || personal.protectedSpelling(key)
+                || !matchCase(key, typed, false).equals(typed)
+                || typed.equals(typed.toUpperCase(Locale.ROOT))) return null;
+        if (!digit && (left.isEmpty() || right.isEmpty())) return null;
+        String a = lower(left), b = lower(right);
+        boolean knownLeft = knows(a) || personal.protectedSpelling(a);
+        boolean knownRight = knows(b) || personal.protectedSpelling(b);
+        if (digit) {
+            if (left.isEmpty() && knownRight || right.isEmpty() && knownLeft) return null;
+        } else {
+            // Preserve ordinary sentences, contractions and addresses.
+            if (knownLeft && knownRight && a.length() > 1 && b.length() > 1
+                    || hit == '.' && AutoSpace.domainEnding(b)
+                    || hit == '\'' && CONTRACTIONS.contains(b)) return null;
+        }
+        Top edits = new Top();
+        for (SwissKeys.Neighbour neighbour : neighbours) {
+            candidate(edits, context, a + neighbour.letter() + b, -neighbour.penalty());
+        }
+        if (!confident(edits, typed.length())) return null;
+        String best = edits.result[0];
+        return !left.isEmpty() && Character.isUpperCase(left.charAt(0))
+                ? matchCase(best, typed, false) : best;
+    }
+
     String correction(Context text, Vocabulary personal, Map<String, Integer> alternatives) {
         Top edits = corrections(text, personal, alternatives);
         return edits != null && confident(edits, text.prefix.length())
@@ -403,6 +498,7 @@ final class Prediction {
             char original = letters[i];
             int penalty = spellingPenalty(key, i);
             for (var neighbour : SwissKeys.neighbours(original)) {
+                if (text.split && !SwissKeys.sameHalf(original, neighbour.letter())) continue;
                 letters[i] = neighbour.letter();
                 candidate(edits, text, new String(letters), -neighbour.penalty() - penalty);
             }
@@ -442,7 +538,8 @@ final class Prediction {
             int changes = 0, penalty = 0;
             for (int i = 0; i < key.length(); i++) {
                 if (key.charAt(i) == word.charAt(i)) continue;
-                if (++changes > 2 || !SwissKeys.adjacent(key.charAt(i), word.charAt(i))) continue options;
+                if (++changes > 2 || !SwissKeys.adjacent(key.charAt(i), word.charAt(i))
+                        || text.split && !SwissKeys.sameHalf(key.charAt(i), word.charAt(i))) continue options;
                 penalty += spellingPenalty(key, i);
             }
             int distance = option.getValue();

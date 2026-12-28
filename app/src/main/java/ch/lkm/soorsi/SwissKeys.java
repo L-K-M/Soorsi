@@ -7,6 +7,7 @@ import java.util.Map;
 /** Key centres in units of one letter key, shared with the QWERTZ view. */
 final class SwissKeys {
     static final String TOP = "qwertzuiopü", HOME = "asdfghjklöä", BOTTOM = "yxcvbnm'";
+    private static final String LEFT = TOP.substring(0, 5) + HOME.substring(0, 5) + BOTTOM.substring(0, 4);
     static final float SIDE = 1.6f; // Shift and Backspace flank the third row.
 
     record Neighbour(char letter, int penalty) {}
@@ -40,6 +41,10 @@ final class SwissKeys {
     }
 
     static Neighbour[] neighbours(char key) { return NEAR.get(key); }
+
+    static boolean sameHalf(char a, char b) {
+        return (LEFT.indexOf(a) >= 0) == (LEFT.indexOf(b) >= 0);
+    }
 
     static boolean adjacent(char key, char other) {
         Neighbour[] near = neighbours(key);
