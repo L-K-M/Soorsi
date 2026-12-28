@@ -57,6 +57,18 @@ public class WordLearnerTest {
         assertTrue(learner.record("hello"));
     }
 
+    @Test public void acceptsCamelCaseBrandNames() {
+        assertFalse(learner.record("iPhone"));
+        assertFalse(learner.record("iPhone"));
+        assertTrue(learner.record("iPhone"));
+        assertFalse(learner.record("eBay"));
+        assertFalse(learner.record("eBay"));
+        assertTrue(learner.record("eBay"));
+        assertFalse(learner.record("MacBook"));
+        assertFalse(learner.record("MacBook"));
+        assertTrue(learner.record("MacBook"));
+    }
+
     @Test public void acceptsLengthLimitsAndLatinVariants() {
         String shortest = "äöü";
         String longest = "abcdefghijklmnopqrstuvwxyzéàöüäè";
