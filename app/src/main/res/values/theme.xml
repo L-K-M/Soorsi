@@ -9,6 +9,11 @@
         <item name="android:windowLightNavigationBar">?attr/isLightTheme</item>
         <item name="android:navigationBarColor">@color/bed</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Soorsi.Dialog</item>
+    </style>
+    <style name="ThemeOverlay.Soorsi.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <!-- Material 3 draws a dialog with colorSurfaceContainerHigh, which is lavender here. -->
+        <item name="colorSurfaceContainerHigh">@color/dialog</item>
     </style>
     <color name="lake">#006A72</color>
     <color name="on_lake">#FFFFFF</color>
@@ -19,4 +24,5 @@
     <color name="key">#FFFFFF</color>
     <color name="control">#BFCFD5</color>
     <color name="pressed">#92DCD9</color>
+    <color name="dialog">#F1F6F8</color>
 </resources>
