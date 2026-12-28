@@ -9,4 +9,5 @@
     <color name="control">#495E65</color>
     <color name="pressed">#286361</color>
     <color name="dialog">#1B262A</color>
+    <color name="slider_track">#547984</color>
 </resources>

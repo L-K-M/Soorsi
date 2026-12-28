@@ -1868,6 +1868,8 @@ public class KeyboardTest {
             Slider slider = main.findViewById(R.id.height_slider);
             View reset = main.findViewById(R.id.reset_height);
             assertEquals(100, slider.getValue(), 0);
+            assertEquals(main.getColor(R.color.lake), slider.getTrackActiveTintList().getDefaultColor());
+            assertEquals(main.getColor(R.color.slider_track), slider.getTrackInactiveTintList().getDefaultColor());
             assertFalse(reset.isEnabled());
             keyboard.suggest(new String[]{"Ech", "Soorsi", "Lozärn"});
             slider.setValue(80);

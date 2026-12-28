@@ -2,6 +2,7 @@ package ch.lkm.soorsi;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
@@ -174,6 +175,8 @@ public final class MainActivity extends Activity {
         slider.setStepSize(5);
         slider.setLabelBehavior(LabelFormatter.LABEL_GONE);
         slider.setLabelFormatter(value -> getString(R.string.height_percent, (int) value));
+        slider.setTrackActiveTintList(ColorStateList.valueOf(getColor(R.color.lake)));
+        slider.setTrackInactiveTintList(ColorStateList.valueOf(getColor(R.color.slider_track)));
         int initial = prefs.heightPercent();
         slider.setValue(initial);
         percent.setText(getString(R.string.height_percent, initial));
