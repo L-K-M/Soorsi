@@ -145,6 +145,17 @@ public class PredictionTest {
         contains("Ich habe das ", "Update");
     }
 
+    @Test public void exactPreferenceBeatsShorterTargetCompletions() {
+        var profile = new Vocabulary(Set.of("isch"), Map.of(
+                "isch", "eschdoch", "a", "ischa", "b", "ische", "c", "ischi"), Map.of());
+        for (String typed : List.of("isch", "Isch", "ISCH")) {
+            assertEquals(Prediction.matchCase("eschdoch", typed, false),
+                    engine.suggest(Prediction.Context.parse(typed), false, profile)[0]);
+            assertNull(fix(typed, profile));
+        }
+        assertNull(fix("eschdoch", profile));
+    }
+
     @Test public void preferencesAndImports() {
         var profile = new Vocabulary(Set.of(), Map.of("isch", "esch"), Map.of("soorsisch", 40, "soorsislang", 4, "teh", 4));
         assertEquals("esch", engine.suggest(Prediction.Context.parse("isch"), false, profile)[0]);
