@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import org.junit.BeforeClass;
@@ -23,7 +24,11 @@ public class WordsTest {
             for (int i = 0; i < n; i++) {
                 german.add(data.readUnsignedByte());
                 english.add(data.readUnsignedByte());
-                String word = data.readUTF();
+                // Length-prefixed UTF-8, as the asset is written. readUTF would expect Java's
+                // modified UTF-8 and cannot decode a four-byte sequence at all.
+                byte[] encoded = new byte[data.readUnsignedShort()];
+                data.readFully(encoded);
+                String word = new String(encoded, StandardCharsets.UTF_8);
                 spellings.add(word);
                 folded.add(Prediction.lower(word));
             }
@@ -68,8 +73,8 @@ public class WordsTest {
     }
 
     @Test public void multiByteTextDecodesAsUtf8() throws Exception {
-        Words small = new Words(records(new String[]{"Grüezi", "Ärger", "über"}, new int[]{0, 9, 3},
-                new int[]{0, 1, 200}));
+        Words small = new Words(new ByteArrayInputStream(records(new String[]{"Grüezi", "Ärger", "über"},
+                new int[]{0, 9, 3}, new int[]{0, 1, 200})));
         assertEquals(3, small.size());
         assertEquals("Grüezi", small.word(0));
         assertEquals("Ärger", small.word(1));
@@ -104,7 +109,122 @@ public class WordsTest {
         }
     }
 
-    private static InputStream records(String[] words, int[] german, int[] english) throws IOException {
+    @Test public void fourByteUtf8DecodesToTheSameText() throws Exception {
+        String gothic = new String(Character.toChars(0x10348));
+        String lock = new String(Character.toChars(0x1f512));
+        assertEquals(2, lock.length());
+        // Sorted by the folded spelling, as the asset is: 'g', then U+10348, then U+1F512.
+        Words small = new Words(new ByteArrayInputStream(records(new String[]{"Grüezi", gothic, lock},
+                new int[]{1, 2, 3}, new int[]{4, 5, 6})));
+        assertEquals(3, small.size());
+        assertEquals("Grüezi", small.word(0));
+        assertEquals(gothic, small.word(1));
+        assertEquals(lock, small.word(2));
+        assertEquals(3, small.german(2));
+        assertEquals(6, small.english(2));
+        assertTrue(small.startsWith(2, lock));
+        assertFalse(small.startsWith(1, lock));
+        assertEquals(1, small.find(gothic));
+        assertEquals(2, small.find(lock));
+        assertEquals(-1, small.find("a"));
+    }
+
+    @Test public void aSequenceThatRunsPastItsRecordIsRejected() throws Exception {
+        // Record 0 claims a two-byte é but stops after the lead byte; the byte that would complete
+        // it belongs to record 1. Read as data.length-bound, that byte silently becomes 'á' and the
+        // rest of the file shifts by one.
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        data.writeInt(2);
+        record(data, new byte[]{(byte) 0xc3});
+        record(data, new byte[]{'a'});
+        data.flush();
+        try {
+            new Words(new ByteArrayInputStream(bytes.toByteArray()));
+            fail("let a record borrow from the next one");
+        } catch (IOException expected) {
+            // A damaged record, not a word.
+        }
+    }
+
+    @Test public void invalidUtf8IsRejected() throws Exception {
+        byte[][] damaged = {
+                {(byte) 0x80},                                         // a lone continuation byte
+                {(byte) 0xc0, (byte) 0x80},                            // overlong NUL
+                {(byte) 0xe0, (byte) 0x80, (byte) 0x80},               // overlong two-byte character
+                {(byte) 0xed, (byte) 0xa0, (byte) 0x80},               // U+D800 written as UTF-8
+                {(byte) 0xf4, (byte) 0x90, (byte) 0x80, (byte) 0x80},  // just past U+10FFFF
+                {(byte) 0xf5, (byte) 0x80, (byte) 0x80, (byte) 0x80},  // not a UTF-8 lead byte
+                {'a', (byte) 0xc3}};                                   // truncated at the record end
+        for (byte[] spelling : damaged) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream data = new DataOutputStream(bytes);
+            data.writeInt(1);
+            record(data, spelling);
+            data.flush();
+            try {
+                new Words(new ByteArrayInputStream(bytes.toByteArray()));
+                fail("accepted " + Arrays.toString(spelling));
+            } catch (IOException expected) {
+                // Rejected rather than decoded into some other word.
+            }
+        }
+    }
+
+    @Test public void aCountTheFileCannotHoldIsRejectedBeforeAllocation() throws Exception {
+        // An eight-byte file cannot hold more than one record. Both counts used to size the
+        // offset table from the header, which threw before the damage could be reported.
+        for (int count : new int[]{0x7fffffff, 100}) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream data = new DataOutputStream(bytes);
+            data.writeInt(count);
+            data.write(new byte[]{1, 2, 3, 4});
+            data.flush();
+            try {
+                new Words(new ByteArrayInputStream(bytes.toByteArray()));
+                fail("sized " + count + " entries from an eight-byte file");
+            } catch (IOException expected) {
+                // Reported as a damaged index.
+            }
+        }
+    }
+
+    @Test public void theIndexStreamIsClosedOnSuccessAndOnFailure() throws Exception {
+        ClosingStream loaded = new ClosingStream(records(new String[]{"ab"}, new int[]{1}, new int[]{2}));
+        assertEquals(1, new Words(loaded).size());
+        assertTrue("open after a good load", loaded.closed);
+
+        ClosingStream damaged = new ClosingStream(new byte[]{0, 0, 0, 1, 1, 2});
+        try {
+            new Words(damaged);
+            fail("accepted a record without its header");
+        } catch (IOException expected) {
+            // Falls through to the ownership check.
+        }
+        assertTrue("open after a failed load", damaged.closed);
+    }
+
+    private static void record(DataOutputStream data, byte[] spelling) throws IOException {
+        data.writeByte(0);
+        data.writeByte(0);
+        data.writeShort(spelling.length);
+        data.write(spelling);
+    }
+
+    private static final class ClosingStream extends ByteArrayInputStream {
+        boolean closed;
+
+        ClosingStream(byte[] data) {
+            super(data);
+        }
+
+        @Override public void close() throws IOException {
+            closed = true;
+            super.close();
+        }
+    }
+
+    private static byte[] records(String[] words, int[] german, int[] english) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream data = new DataOutputStream(bytes);
         data.writeInt(words.length);
@@ -116,6 +236,6 @@ public class WordsTest {
             data.write(text);
         }
         data.flush();
-        return new ByteArrayInputStream(bytes.toByteArray());
+        return bytes.toByteArray();
     }
 }
