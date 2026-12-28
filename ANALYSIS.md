@@ -567,8 +567,13 @@ Changes implemented in open pull requests, not merged by this review:
   accessibility actions for the gestures that touch exploration cannot perform: **Delete word**
   (removes the whitespace before the cursor with the chunk of text before it in one
   `deleteSurroundingText`, and replaces the correction undo), **Move cursor left / right** and
-  **Caps lock** (toggles). Available on the symbol pages and the number pad too. German labels
-  `Wort löschen`, `Cursor nach links/rechts`, existing `Feststelltaste`.
+  **Caps lock** (toggles). German labels `Wort löschen`, `Cursor nach links/rechts`, existing
+  `Feststelltaste`. After review (247741f): **Delete word** is offered only in fields that show
+  suggestions, never on the number pad or in restricted fields, where a stale node gets ordinary
+  Backspace with zero context reads; it reads one 96-unit window (the documented limit) after one
+  selection check, deletes a selection alone without the preceding word, and never starts
+  deleting inside a surrogate pair when a token is longer than the window. The tests count editor
+  reads and Delete key events through a recording `InputConnection` proxy.
 - [#52](https://github.com/L-K-M/Soorsi/pull/52): Shift reads "Shift, on" / "Shift, off" /
   "Caps lock, on" (`setStateDescription` on Android 11+, checkable + checked below), and user
   initiated layer switches announce "Numbers and symbols", "More symbols" or "Letters"; `start()`
@@ -588,8 +593,10 @@ Changes implemented in open pull requests, not merged by this review:
   English one as `Keybo/ard`; import-review rows describe "soorsisch, 3 messages".
 
 Each branch ran `testDebugUnitTest lintDebug assembleDebug` green through the shared wrapper
-with the same eight pre-existing lint warnings: 63 tests on #50, 59 on #52 (one on SDK 28), 64 on
-#55, 59 on #56. Previews under `build/previews/` (`font-*.png`, `settings-2.0-de-320.png`) were
+with the same eight pre-existing lint warnings (re-run on every final tip): 67 tests on #50, 59
+on #52 (one on SDK 28), 59 on #55, 59 on #56. Two slips caught on the way, for the next IME test:
+`CharSequence.isEmpty()` is API 35 (`NewApi` error on minSdk 27; use `length() > 0`), and
+"%d messages" is a `PluralsCandidate` warning (use `<plurals>`). Previews under `build/previews/` (`font-*.png`, `settings-2.0-de-320.png`) were
 rendered and inspected at 320 and 780 dp, 1.0x, 1.3x and 2.0x, all five themes, English and
 German. Not verified: a device, the real TalkBack service, Switch Access, hardware key events.
 
