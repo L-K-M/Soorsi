@@ -271,7 +271,7 @@ from starting during the initial review window; no device installation or real u
   300 learned words. What is still missing is the same measurement on a low-end Android target,
   where ART and its string overheads decide whether a frame is missed. Retain the bounded
   design until that shows otherwise.
-- Keyboard ellipsizes long suggestions at the end. At 320dp try three saved compounds with the same first 15 letters. Explore middle ellipsis only on collisions, preserve the full accessible name and committed word. Check 780dp and German and English settings at large font scale.
+- Suggestions shorten in the middle below an 11 sp floor once #55 merges; the accessible name and the committed word stay whole. Still to check on a device: 780 dp, German and English at large font scale, and three saved compounds with the same first 15 letters.
 - `WhatsApp.WORD` accepts only a subset of Latin letters despite the broader README description. Decide supported accents and combining marks with local speakers. Test synthetic café, façade and decomposed umlauts across three messages and keep exclusions for identifiers, links and attachments.
 - Empty context always returns Ech, Ich, I. Explore applying explicit preferences to those slots without duplicates or changing defaults. Test shift state, preference removal, and absence of personal suggestions in restricted fields.
 - A reversible way to keep a spelling after undo could save repeated visits to My words. Prototype an explicit save action after undo only, with no automatic learning, no retained message context and no action in restricted fields. Verify normal Backspace and separator retry remain one tap.
@@ -555,6 +555,106 @@ Remaining ideas from this review:
 Checked and ruled out: multi-touch shift chords already work because keys are separate views
 (now test-protected in #46); suggestion keys already receive the same down-haptic as other keys
 through the shared touch handler.
+
+## Glm-5.4 review: accessibility, focus, foldables and font scales
+
+Focus first: accessibility of the keyboard and the suggestion strip, focus navigation, TalkBack
+actions, foldable resizing and unusual font scales; then the whole project. Baseline on `main` at
+`3089740`: 54 tests green through the shared wrapper, eight pre-existing lint warnings, APK builds.
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#50](https://github.com/L-K-M/Soorsi/pull/50): Backspace, the spacebar and Shift offer named
+  accessibility actions for the gestures that touch exploration cannot perform: **Delete word**
+  (removes the whitespace before the cursor with the chunk of text before it in one
+  `deleteSurroundingText`, and replaces the correction undo), **Move cursor left / right** and
+  **Caps lock** (toggles). Available on the symbol pages and the number pad too. German labels
+  `Wort löschen`, `Cursor nach links/rechts`, existing `Feststelltaste`.
+- [#52](https://github.com/L-K-M/Soorsi/pull/52): Shift reads "Shift, on" / "Shift, off" /
+  "Caps lock, on" (`setStateDescription` on Android 11+, checkable + checked below), and user
+  initiated layer switches announce "Numbers and symbols", "More symbols" or "Letters"; `start()`
+  on field focus stays silent. Complements #20 (announces the toggle) and #45 (long-press caps
+  lock); whichever of #50 and #52 merges second resolves a one-line conflict in
+  `Key.onInitializeAccessibilityNodeInfo` by keeping both bodies.
+- [#55](https://github.com/L-K-M/Soorsi/pull/55): `TextView` auto-sizing only shrinks text that
+  can wrap, so a single glyph never shrank below its key. Measured at 320 dp: `m` was 38 px in a
+  24 px content box at 2.0x and touched both neighbouring outlines; 1.3x already overflowed.
+  Single-glyph keys now cap their auto-size maximum at the key's content width in `onMeasure`
+  (all letters keep one size; nothing changes at 1.0x). Suggestions get an 11 sp floor instead of
+  11 dp and middle ellipsis, so a 13-letter dialect word at 2.0x stays 22 px instead of 11 px.
+- [#56](https://github.com/L-K-M/Soorsi/pull/56): settings section titles are accessibility
+  headings (the typing switches get a **Typing** / **Tippen** heading); the height heading carries
+  the percentage and wraps between words while **Reset** becomes a 48 dp icon button beside the
+  slider, because at 1.3x on 320 dp the German heading broke as `Tastaturhö/he` and at 2.0x the
+  English one as `Keybo/ard`; import-review rows describe "soorsisch, 3 messages".
+
+Each branch ran `testDebugUnitTest lintDebug assembleDebug` green through the shared wrapper
+with the same eight pre-existing lint warnings: 63 tests on #50, 59 on #52 (one on SDK 28), 64 on
+#55, 59 on #56. Previews under `build/previews/` (`font-*.png`, `settings-2.0-de-320.png`) were
+rendered and inspected at 320 and 780 dp, 1.0x, 1.3x and 2.0x, all five themes, English and
+German. Not verified: a device, the real TalkBack service, Switch Access, hardware key events.
+
+Robolectric limits met on the way, for the next IME test: key events sent through an unattached
+editor are dropped (so cursor moves are asserted at the `Keyboard` listener), there is no font-scale
+qualifier (set `fontScale` and `scaledDensity` on the application resources before the view is
+built), `announceForAccessibility` needs the view attached to a window and
+`ShadowAccessibilityManager.setEnabled(true)`, and standard actions added through
+`addAction(int)` do not appear in `getActionList()`, only actions added as `AccessibilityAction`.
+
+Remaining ideas from this review:
+
+- **Optional "Read top suggestion" setting.** Suggestions change silently after every key, so a
+  TalkBack user has to re-explore the strip per letter. A live region on the strip would read all
+  three words per key. Announce only the first slot when it changes and the typed prefix has at
+  least two letters; off by default; never in restricted fields. Needs a TalkBack trial first.
+- **Haptic on accessibility activation.** `performClick()` skips the pressed face and the
+  `KEYBOARD_TAP` haptic that `onTouchEvent` applies, so a TalkBack or D-pad activation gives no
+  touch feedback. Vibrate in `performClick()` when the key is not pressed. Coordinate with #19
+  and #43, which add a vibration setting and repeat ticks.
+- **Side cutouts in landscape.** The keyboard ignores window insets and pads 2 dp horizontally, so
+  `q`, `ü`, Shift and Enter can sit under a side cutout or inside a side gesture zone. Apply
+  `displayCutout()` left/right insets as padding (zero when the window already avoids the cutout).
+  Navigation-bar padding is already ruled out below.
+- **Split-screen height cap.** `applyHeight` caps the height at 70 % of `screenHeightDp`, which is
+  the whole display for the IME process while the app may own half of it. Check on a device and
+  base the cap on the window configuration bounds (API 30+) if the keyboard starves the editor.
+- **Caps and predictions during a held Backspace.** Every repeat (64 ms, faster with #43) calls
+  `changed(true)`, which queries `getCursorCapsMode` and posts a `refresh` that reads 96
+  characters: up to 30 synchronous editor calls per second. Run both only when the last deletion
+  is more than 150 ms old, and the same for the caps query after a plain space, which only matters
+  after a sentence ender. Extends #32.
+- **Shift + slide for one capital.** Press Shift and slide to a letter for a single capital, as
+  Gboard and SwiftKey do. Pairs with the state work in #52; keep the #46 shift chord working.
+- **Language tag on the spacebar.** Soorsi is trilingual on one layout; a small CH / DE / EN tag
+  on the spacebar showing which vocabulary leads the current suggestions would make that visible.
+  `Prediction.suggest` already computes the leading language (`last`, `prior`).
+- **Word delete as a touch long-press.** The accessible action is in #50; the touch route above
+  (hold past the repeat delay, first repeat deletes the word) is still open.
+- **Filter for the learned-word review.** 300 words in one dialog with no search. A filter field
+  and an alphabetical toggle; counts stay visible.
+- **German setup button and Add row at 2.0x on 320 dp.** "Tastatureinstellungen öffnen" breaks
+  mid-word inside the button and the word field next to **Hinzufügen** shrinks to a stub. Shorten
+  the label or stack the Add button below the field when the row would overflow.
+- **Header levels in settings.** "Keyboard theme" and "Keyboard height" are 16 sp muted, "Typing",
+  "My words" and "Import from WhatsApp" 20 sp ink. Decide on one level for section titles.
+- **Suggestion strip alignment (taste call).** Each word is centred in a third of the width, which
+  reads as three buttons. Left-aligned text inside each slot scans faster and leaves more room for
+  compounds. Compare in the previews before changing.
+- **Landscape default height.** 214 of 360 dp (59 %) at 100 %. The `h < 400` base sizes 35/32/38
+  could drop to 32/30/34 so the default is nearer 50 %; the slider still goes up.
+- **Local word of the week.** A small card in the app with one Sursee word and an original example
+  sentence from `soorsi.txt`; tapping inserts it into the test field. Offline, no new sources.
+- **Pause learning quick toggle.** Long-press the globe for a "Pause learning" pill for the next
+  field. Nothing is ever written; pairs with the quick-settings idea above.
+
+Checked and ruled out: the Memphis banner ornaments do not overlap suggestion text (the checker
+sits at the top edge, the zigzag at the bottom, confirmed at 38 and 50 dp); the IME view is rebuilt
+on every configuration change (`InputMethodService.resetStateForNewConfiguration` calls
+`initViews()`, verified with javap on the Android 12 framework jar), so font scale, density and
+unfold size are picked up without extra code and #17 only matters for older releases; a
+`setStateDescription` on the Material `Slider` host node never reaches TalkBack because it
+focuses the thumb, whose description Material composes from the label formatter, so #56 relies on
+that instead.
 
 ## Release boundary
 
