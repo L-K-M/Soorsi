@@ -73,21 +73,29 @@ final class Prediction {
             return new Context(older, previous, prefix);
         }
 
-        private static boolean word(char c) {
+        private static boolean word(int c) {
             return Character.isLetter(c) || c == '\'' || c == '\u2019';
         }
 
         // Walk back over the run of letters and apostrophes that ends at end.
         private static int wordStart(String text, int end) {
             int i = end;
-            while (i > 0 && word(text.charAt(i - 1))) i--;
+            while (i > 0) {
+                int letter = text.codePointBefore(i);
+                if (!word(letter)) break;
+                i -= Character.charCount(letter);
+            }
             return i;
         }
 
         // Walk back over the run of anything else, which separates two words.
         private static int separatorStart(String text, int end) {
             int i = end;
-            while (i > 0 && !word(text.charAt(i - 1))) i--;
+            while (i > 0) {
+                int letter = text.codePointBefore(i);
+                if (word(letter)) break;
+                i -= Character.charCount(letter);
+            }
             return i;
         }
     }

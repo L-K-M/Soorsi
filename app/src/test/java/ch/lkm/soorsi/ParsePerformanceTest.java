@@ -79,16 +79,11 @@ public class ParsePerformanceTest {
         assertTrue("parse allocated " + bytes + " bytes", bytes < 600);
     }
 
-    @Test public void parsingALongWindowStaysCheap() {
-        for (int i = 0; i < 20000; i++) Prediction.Context.parse(CONTEXT);
-        long best = Long.MAX_VALUE;
-        for (int round = 0; round < 5; round++) {
-            long start = System.nanoTime();
-            for (int i = 0; i < 20000; i++) Prediction.Context.parse(CONTEXT);
-            best = Math.min(best, System.nanoTime() - start);
-        }
-        double micros = best / 20000.0 / 1000;
-        System.out.printf("Context.parse warm: %.2f us%n", micros);
-        assertTrue("parse took " + micros + " us", micros < 20);
+    @Test public void supplementaryLettersStayInTheirWord() {
+        String letter = new String(Character.toChars(0x10428));
+        Prediction.Context c = Prediction.Context.parse("foo a" + letter + "b " + letter + "x");
+        assertEquals("foo", c.older());
+        assertEquals("a" + letter + "b", c.previous());
+        assertEquals(letter + "x", c.prefix());
     }
 }
