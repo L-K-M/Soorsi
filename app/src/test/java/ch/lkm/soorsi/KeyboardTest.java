@@ -142,6 +142,12 @@ public class KeyboardTest {
         assertTrue(editor.getText().toString().endsWith(addresses));
     }
 
+    @Test public void dottedEmailLocalPartsStayTogetherInChatFields() {
+        typeKeys("first.last@example.com Müller.hans@example.ch first.middle.last@example.org");
+        assertEquals("first.last@example.com Müller.hans@example.ch first.middle.last@example.org",
+                editor.getText().toString());
+    }
+
     @Test public void onlyJoinCompletedDomainEndingsAfterAnAutomaticSpace() {
         typeKeys("Hoi.Chunsch hüt?gib soorsi.Ch example.com/docs");
         assertEquals("Hoi. Chunsch hüt? gib soorsi.ch example.com/docs", editor.getText().toString());

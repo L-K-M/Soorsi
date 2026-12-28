@@ -40,15 +40,15 @@ record AutoSpace(String before, String suffix) {
     // Avoid endings that double as everyday words in our languages, e.g. "de" and "it".
     private static final String[] ENDINGS = {"ch", "com", "org", "net"};
 
+    static boolean emailPart(char c) {
+        return Character.isLetterOrDigit(c) || "_+-%'’".indexOf(c) >= 0;
+    }
+
     AutoSpace extend(String text) {
-        if (!before.endsWith(". ") || before.length() < 3 || text.length() != 1
-                || !Character.isLetterOrDigit(before.charAt(before.length() - 3))) return null;
-        String next = suffix + text;
-        String lower = Prediction.lower(next);
-        for (String ending : ENDINGS) {
-            if (ending.startsWith(lower)) return new AutoSpace(before, next);
-        }
-        return null;
+        if (!before.endsWith(". ") || before.length() < 3 || text.length() != 1 || suffix.length() >= 64
+                || !Character.isLetterOrDigit(before.charAt(before.length() - 3))
+                || !emailPart(text.charAt(0))) return null;
+        return new AutoSpace(before, suffix + text);
     }
 
     boolean domain() {

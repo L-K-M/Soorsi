@@ -227,6 +227,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     private boolean followSpace(InputConnection ic, AutoSpace pending, String text) {
         if (!pending.fresh()) {
+            if (text.equals("@")) return joinEmail(ic, pending);
             if (!pending.domain() || !(text.equals(" ") || text.equals("/") || text.equals("?"))) return false;
             return joinDomain(ic, pending, text);
         }
@@ -241,6 +242,31 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
             automaticSpace = new AutoSpace(tail(expected.substring(0, expected.length() - 1) + joined));
         }
         return true;
+    }
+
+    // While automatic spaces are still being tracked, an at sign is strong evidence that the
+    // dotted fragments typed since the last real boundary are the local part of an email address.
+    private static String dottedLocalPart(String text) {
+        int position = text.length(), start = text.length();
+        boolean dotted = false;
+        while (position > 0) {
+            int end = position;
+            while (position > 0 && AutoSpace.emailPart(text.charAt(position - 1))) position--;
+            if (position == end) return null;
+            start = position;
+            if (position >= 2 && text.charAt(position - 1) == ' ' && text.charAt(position - 2) == '.') {
+                dotted = true;
+                position -= 2;
+            } else break;
+        }
+        return dotted ? text.substring(start) : null;
+    }
+
+    private boolean joinEmail(InputConnection ic, AutoSpace pending) {
+        String expected = tail(pending.before() + pending.suffix());
+        String original = dottedLocalPart(expected);
+        if (original == null) return false;
+        return replace(ic, expected, original, original.replace(". ", ".") + "@");
     }
 
     private boolean joinDomain(InputConnection ic, AutoSpace pending, String text) {
