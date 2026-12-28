@@ -169,6 +169,7 @@ final class Keyboard extends LinearLayout {
         LinearLayout third = row(rowHeight);
         if (abc) {
             shiftKey = key(third, "", SwissKeys.SIDE, Face.CONTROL, 16);
+            shiftKey.shift = true;
             shiftKey.setOnClickListener(v -> shift());
         } else {
             key(third, more ? "123" : "=<", 1.6f, Face.CONTROL, 16)
@@ -227,8 +228,7 @@ final class Keyboard extends LinearLayout {
     private void shift() {
         long now = SystemClock.uptimeMillis();
         if (lastShift != 0 && now - lastShift < 400) {
-            locked = upper = true;
-            lastShift = 0;
+            lockCaps();
         } else {
             upper = !upper;
             locked = false;
@@ -236,6 +236,14 @@ final class Keyboard extends LinearLayout {
         }
         updateCase();
         listener.requestPredictions();
+    }
+
+    // Caps lock engages through a double tap or a long press on shift, with a distinct haptic.
+    private void lockCaps() {
+        locked = upper = true;
+        lastShift = 0;
+        updateCase();
+        shiftKey.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
     }
 
     void autoShift(boolean enabled) {
@@ -281,7 +289,7 @@ final class Keyboard extends LinearLayout {
         final String value;
         Face face;
         private Drawable icon;
-        private boolean space, erase, consumed, armed, dragging;
+        private boolean space, erase, shift, consumed, armed, dragging;
         private int repeatDelay;
         private float cursorX, dragFrom;
         private final Runnable repeat = new Runnable() {
@@ -295,6 +303,14 @@ final class Keyboard extends LinearLayout {
                 repeatDelay = repeatDelay > 70 ? 64 : Math.max(28, repeatDelay - 6);
                 postDelayed(this, repeatDelay);
                 armed = true;
+            }
+        };
+
+        private final Runnable capsLock = new Runnable() {
+            @Override public void run() {
+                if (!isPressed()) return;
+                consumed = true;
+                lockCaps();
             }
         };
 
@@ -369,6 +385,7 @@ final class Keyboard extends LinearLayout {
                         postDelayed(repeat, repeatDelay);
                         armed = true;
                     }
+                    if (shift) postDelayed(capsLock, 500);
                 }
                 case MotionEvent.ACTION_MOVE -> {
                     if (space) {
@@ -409,6 +426,7 @@ final class Keyboard extends LinearLayout {
                     boolean click = isPressed() && !consumed && event.getActionMasked() == MotionEvent.ACTION_UP;
                     setPressed(false);
                     removeCallbacks(repeat);
+                    removeCallbacks(capsLock);
                     armed = false;
                     if (click) performClick();
                 }
@@ -420,6 +438,7 @@ final class Keyboard extends LinearLayout {
 
         @Override protected void onDetachedFromWindow() {
             removeCallbacks(repeat);
+            removeCallbacks(capsLock);
             armed = false;
             super.onDetachedFromWindow();
         }
