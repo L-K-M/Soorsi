@@ -344,6 +344,9 @@ final class Keyboard extends LinearLayout {
                 key.setPressed(false);
             }
             key.setText(words[i]);
+            // Tell TalkBack this is a suggestion, not just bare text.
+            key.setContentDescription(words[i].isEmpty() ? null
+                    : getContext().getString(R.string.suggestion) + ": " + words[i]);
             suggestions[i].setVisibility(words[i].isEmpty() ? INVISIBLE : VISIBLE);
         }
     }

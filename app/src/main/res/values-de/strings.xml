@@ -38,6 +38,7 @@
     <string name="symbols">Zahlen und Zeichen</string>
     <string name="more">Weitere Zeichen</string>
     <string name="letters">Buchstaben</string>
+    <string name="suggestion">Vorschlag</string>
     <string name="prefer">Schreibweise bevorzugen</string>
     <string name="prefer_title">Wie schreibst du das Wort?</string>
     <string name="prefer_hint">Zum Beispiel esch vorschlagen, wenn isch auftaucht. Der Text bleibt unverändert, bis du den Vorschlag antippst.</string>
