@@ -445,6 +445,37 @@ public class KeyboardTest {
         assertTrue(editor.getText().toString().endsWith("Soorsi. ch"));
     }
 
+    @Test public void completedDomainsJoinBeforeClosingPunctuation() {
+        String[][] cases = {
+                {"soorsi.Ch,", "soorsi.ch, "},
+                {"soorsi.Ch, ", "soorsi.ch, "},
+                {"soorsi.Ch.", "soorsi.ch. "},
+                {"soorsi.Ch!", "soorsi.ch! "},
+                {"soorsi.Ch;", "soorsi.ch; "},
+                {"soorsi.Ch:", "soorsi.ch: "},
+                {"soorsi.Ch)", "soorsi.ch)"},
+        };
+        for (String[] test : cases) {
+            editor.setText("");
+            editor.setSelection(0);
+            ime.onStartInputView(info, false);
+            typeKeys(test[0]);
+            assertEquals(test[0], test[1], editor.getText().toString());
+        }
+    }
+
+    @Test public void domainPunctuationRespectsAutomaticSpacing() {
+        Preferences prefs = new Preferences(ime);
+        typeKeys("soorsi.Ch");
+        prefs.setAutoSpace(false);
+        try {
+            typeKeys(",");
+            assertEquals("soorsi.ch,", editor.getText().toString());
+        } finally {
+            prefs.setAutoSpace(true);
+        }
+    }
+
     @Test public void backspaceCanRetryAPartialDomainEnding() {
         typeKeys("soorsi.Ch");
         assertEquals("soorsi. Ch",
