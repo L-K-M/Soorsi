@@ -95,6 +95,8 @@ public final class MainActivity extends Activity {
                 .setOnCheckedChangeListener((v, on) -> prefs.setLearning(on));
         label(body, R.string.learning_help, 14, 0);
         imports = new ChatImport(this, prefs, body);
+        Object retained = getLastNonConfigurationInstance();
+        if (retained instanceof ChatImport.Pending pending) imports.restore(pending);
 
         label(body, R.string.vocabulary, 20, 24);
         LinearLayout row = new LinearLayout(this);
@@ -231,6 +233,10 @@ public final class MainActivity extends Activity {
         setup.setText(enabled ? R.string.choose : R.string.enable);
         if (enabled) setup.setOnClickListener(v -> imm.showInputMethodPicker());
         else setup.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() {
+        return imports == null ? null : imports.retain();
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
