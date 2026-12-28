@@ -19,6 +19,8 @@
     <string name="caps">Feststelltaste</string>
     <string name="backspace">Löschtaste</string>
     <string name="delete_word">Wort löschen</string>
+    <string name="state_on">Ein</string>
+    <string name="state_off">Aus</string>
     <string name="space">Leerschlag</string>
     <string name="cursor_left">Cursor nach links</string>
     <string name="cursor_right">Cursor nach rechts</string>

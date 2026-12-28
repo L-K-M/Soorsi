@@ -5,6 +5,7 @@ import android.graphics.Typeface;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.os.Build;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -149,6 +150,12 @@ final class Keyboard extends LinearLayout {
 
     void clearSuggestions() { suggest(new String[]{"", "", ""}); }
 
+    // Tell touch-exploration users which keys replaced the ones they knew.
+    private void show(Layer next, int announcement) {
+        show(next);
+        announceForAccessibility(getContext().getString(announcement));
+    }
+
     void suggest(String[] words) {
         for (int i = 0; i < suggestions.length; i++) {
             Key key = suggestions[i];
@@ -196,17 +203,18 @@ final class Keyboard extends LinearLayout {
             shiftKey = key(third, "", SwissKeys.SIDE, Face.CONTROL, 16);
             shiftKey.shift = true;
             shiftKey.setOnClickListener(v -> shift());
-            shiftKey.action(R.id.caps_lock, R.string.caps, this::capsLock);
+            shiftKey.action(R.id.caps_lock, R.string.caps, () -> setCapsLock(!locked));
         } else {
             key(third, more ? "123" : "=<", 1.6f, Face.CONTROL, 16)
-                    .command(more ? R.string.symbols : R.string.more, () -> show(more ? Layer.SYMBOLS : Layer.MORE));
+                    .command(more ? R.string.symbols : R.string.more,
+                            () -> show(more ? Layer.SYMBOLS : Layer.MORE, more ? R.string.symbols : R.string.more));
         }
         chars(third, abc ? SwissKeys.BOTTOM : more ? "[]<>«»§" : "*/:;$€\"".replace(comma, ","));
         erase(third, SwissKeys.SIDE);
         LinearLayout bottom = row(rowHeight);
         key(bottom, abc ? "?123" : "ABC", 1.6f, Face.CONTROL, 15)
                 .command(abc ? R.string.symbols : R.string.letters, () -> {
-                    show(abc ? Layer.SYMBOLS : Layer.ABC);
+                    show(abc ? Layer.SYMBOLS : Layer.ABC, abc ? R.string.symbols : R.string.letters);
                     listener.requestPredictions();
                 });
         Key globe = key(bottom, "", 1.2f, Face.CONTROL, 16);
@@ -275,7 +283,8 @@ final class Keyboard extends LinearLayout {
         chosenShift = true;
         long now = SystemClock.uptimeMillis();
         if (lastShift != 0 && now - lastShift < 400) {
-            lockCaps();
+            setCapsLock(true);
+            return;
         } else {
             upper = !upper;
             locked = false;
@@ -286,25 +295,18 @@ final class Keyboard extends LinearLayout {
     }
 
     // Caps lock engages through a double tap or a long press on shift, with a distinct haptic.
-    private void lockCaps() {
-        locked = upper = true;
+    private void setCapsLock(boolean enabled) {
+        locked = upper = enabled;
+        chosenShift = true;
         lastShift = 0;
         updateCase();
+        listener.requestPredictions();
         if (haptic) shiftKey.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
     }
 
     // Selection updates can arrive late, so they never override a tap on Shift.
     void followCursor(boolean capitalize) {
         if (!chosenShift) autoShift(capitalize);
-    }
-
-    // TalkBack, Switch Access and D-pad users cannot double-tap a key in time for caps lock.
-    private void capsLock() {
-        locked = !locked;
-        upper = locked;
-        lastShift = 0;
-        updateCase();
-        listener.requestPredictions();
     }
 
     void autoShift(boolean enabled) {
@@ -321,13 +323,19 @@ final class Keyboard extends LinearLayout {
         shiftKey.face = upper ? Face.ACTION : Face.CONTROL;
         shiftKey.icon(locked ? R.drawable.caps : R.drawable.shift);
         shiftKey.setContentDescription(getContext().getString(locked ? R.string.caps : R.string.shift));
+        // Read as "Shift, on" or "Shift, off" instead of the same label in every state.
+        shiftKey.checkable = true;
+        shiftKey.checked = upper;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            shiftKey.setStateDescription(getContext().getString(upper ? R.string.state_on : R.string.state_off));
+        }
         for (Key key : letters) key.setText(upper ? key.value.toUpperCase(Locale.ROOT) : key.value);
     }
 
     private void type(String text) {
         if (layer == Layer.ABC) autoShift(false);
         if (!text.equals(" ")) lastSpace = 0;
-        if (text.equals(" ") && layer != Layer.NUMBER && layer != Layer.ABC) show(Layer.ABC);
+        if (text.equals(" ") && layer != Layer.NUMBER && layer != Layer.ABC) show(Layer.ABC, R.string.letters);
         listener.type(text);
     }
 
@@ -360,6 +368,7 @@ final class Keyboard extends LinearLayout {
         private Key delegate;
         private List<Access> access;
         private record Access(int id, CharSequence label, Runnable run) {}
+        private boolean checkable, checked;
         private final Runnable repeat = new Runnable() {
             @Override public void run() {
                 armed = false;
@@ -378,7 +387,7 @@ final class Keyboard extends LinearLayout {
             @Override public void run() {
                 if (!isPressed()) return;
                 consumed = true;
-                lockCaps();
+                setCapsLock(true);
             }
         };
 
@@ -433,6 +442,10 @@ final class Keyboard extends LinearLayout {
 
         @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
+            if (checkable && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+                info.setCheckable(true);
+                info.setChecked(checked);
+            }
             if (access == null) return;
             for (Access extra : access) info.addAction(new AccessibilityNodeInfo.AccessibilityAction(extra.id(), extra.label()));
         }
