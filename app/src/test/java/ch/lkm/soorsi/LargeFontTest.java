@@ -165,6 +165,27 @@ public class LargeFontTest {
         assertEquals(64, keyboard.getPaddingRight());
     }
 
+    @Test public void spaceBarStickersGiveWayToAWideLabel() throws Exception {
+        open(1.0f);
+        render(320, "stickers-1.0-320");
+        TextView space = key("Soorsi");
+        int label = Math.round(space.getPaint().measureText("Soorsi"));
+        assertTrue("the default label leaves room for the stickers",
+                KeyArt.roomForStickers(space.getWidth(), label, 1f));
+        open(1.3f);
+        render(320, "stickers-1.3-320");
+        space = key("Soorsi");
+        label = Math.round(space.getPaint().measureText("Soorsi"));
+        assertTrue("1.3 still leaves a gap", KeyArt.roomForStickers(space.getWidth(), label, 1f));
+        open(2.0f);
+        render(320, "stickers-2.0-320");
+        space = key("Soorsi");
+        label = Math.round(space.getPaint().measureText("Soorsi"));
+        assertFalse("the label fills the key, so the cap stays plain",
+                KeyArt.roomForStickers(space.getWidth(), label, 1f));
+        render(780, "stickers-2.0-780");
+    }
+
     @Test public void suggestionsStayReadableAndEllipsizeInTheMiddle() throws Exception {
         open(2.0f);
         keyboard.suggest(new String[]{"Eifach", "Schnäggezögli", "Lozärn"});
