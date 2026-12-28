@@ -126,10 +126,9 @@ Remaining future work from this review:
   accessibility is correct, but some users may find the branding distracting.
 - Minimum keyboard row height is 28dp at 80% on short screens, below the 48dp touch-target
   guideline. Acceptable tradeoff for a keyboard; users can increase height via the slider.
-- Memphis theme spacebar zigzag/checker decorations may overlap the "Soorsi" text on narrow
-  screens (320dp). Hide decorations when key width is below a threshold.
-- Bubblegum theme heart decorations on the spacebar may overlap text on narrow screens.
-  Same fix: conditionally hide decorations on narrow keys.
+- Memphis zigzag/checker and Bubblegum heart decorations crowded the "Soorsi" label on narrow
+  screens and at large font scales. Done for all five themes in
+  [#85](https://github.com/L-K-M/Soorsi/pull/85) (`KeyArt.roomForStickers`).
 - Theme picker swatches use a generic semi-transparent blue pressed overlay (`0x22007881`)
   that doesn't match any theme's pressed color. Use a theme-appropriate pressed tint.
 - No visual indicator of the current input layer (ABC vs symbols vs more). Consider a subtle
@@ -426,8 +425,12 @@ temporary integration branch. The reviewer also generated 32 previews.
   using `InputConnection.performContextMenuAction`, with correct enabled states and no action when
   the connection is unavailable. Test selection/cursor behavior and keep the main layout uncluttered.
 - `joinDomain` lowercases the typed suffix, so `Example.Ch ` becomes `example.ch `. Preserve the
-  user's casing while keeping recognized endings case-insensitive. Bundle with any future domain
-  state work and test mixed-case input, backspace undo and cursor movement.
+  user's casing while keeping recognized endings case-insensitive. Open as
+  [#59](https://github.com/L-K-M/Soorsi/pull/59); two tests currently pin the lower-cased result
+  (`backspaceCanRetryAPartialDomainEnding`, `onlyJoinCompletedDomainEndingsAfterAnAutomaticSpace`)
+  and have to change with it. [#59](https://github.com/L-K-M/Soorsi/pull/59) and
+  [#78](https://github.com/L-K-M/Soorsi/pull/78) edit the same `joinDomain` line: keep both, i.e.
+  `pending.suffix() + text + (space ? " " : "")`.
 - Globe intentionally opens Android's input-method picker. If adding a long-press direct-next-IME
   shortcut, retain an accessible picker action and test `supportsSwitchingToNextInputMethod`.
 
@@ -659,13 +662,15 @@ only when the field isn't the same.
 
 Remaining ideas from this review:
 
-- **Domains followed by punctuation.** `soorsi.ch,` and `soorsi.ch.` stay split as `soorsi. Ch, `, because
-  `followSpace` only joins on space, `/` and `?`. Accept `, . ! : ; )` too and add the usual space.
-  Keep `Hoi. Ch` intact when the user typed the space.
+- **Domains followed by punctuation.** Done in
+  [#78](https://github.com/L-K-M/Soorsi/pull/78) for `, . ! ; )`, with the usual space after the
+  mark. `:` and `?` stay excluded on purpose: they can still continue a port or a query, so a bare
+  `soorsi.ch:8080` and `soorsi.ch/a?b=1` still split (see the Deepseek correction section).
 - **English abbreviations.** `e.g.` and `i.e.` become `e. g. ` and `i. e. `. In German `z. B.` is right. Try a short
   list for the English forms in `AutoSpace.shouldAdd`, not a rule for every single letter.
-- **Undo a tapped suggestion.** Backspace right after a tap only removes the space. Consider restoring the
-  typed letters, as for corrections. Check first that it doesn't annoy people who just want to delete the space.
+- **Undo a tapped suggestion.** Done in
+  [#83](https://github.com/L-K-M/Soorsi/pull/83): a tap that replaces the typed letters is undone by
+  Backspace, while a completion still only gives up its space.
 - **Restarts in browsers.** Android reports a move between two web fields as a restart. With #37, symbols or Caps Lock can carry over between similar fields. Check on a phone
   whether Chrome sets anything in `EditorInfo` that tells them apart.
 - **Unfolded width.** At 780 dp letter keys are about 70 dp wide and the thumbs have to stretch. Prototype
@@ -712,10 +717,10 @@ Remaining ideas from this review:
   Bubblegum candy). The same popup infrastructure should later host long-press alternate
   characters (accents on vowels, `.` → `: ; ! ?`, `$` → `€ £`, `'` → `’`). Verify at 320 dp and
   780 dp in all five themes with the Robolectric previews, and keep the shift chord working.
-- **Symbol layer gaps**: no comma or period on ?123 — the bottom row is only `_` between globe
-  and space. Add small `,` and `.` keys, move `_` to the MORE layer, and replace `•` on MORE
-  with `…` (`AutoSpace.punctuation` already treats `…` as a word mark but no key types it).
-  Keep tap targets identical across themes per README.
+- **Symbol layer gaps**: `,` and `.` are done in
+  [#81](https://github.com/L-K-M/Soorsi/pull/81), which also moved `_` to the MORE layer with the
+  same weights. Still open: replace `•` on MORE with `…` (`AutoSpace.punctuation` already treats
+  `…` as a word mark but no key types it).
 - **Space drag drops a pending auto-space**: `SoorsiService.moveCursor` clears `automaticSpace`,
   so Backspace after a space-drag no longer undoes an auto-space from immediately before.
   Decide whether to preserve the pending state or document the behaviour.
@@ -1078,8 +1083,10 @@ Remaining findings from this review, not yet implemented:
 - English abbreviations (`e.g.`, `i.e.`) become `e. g. ` and `i. e. ` because
   `AutoSpace.shouldAdd` treats each period as a sentence end. Add a short list of English
   abbreviation patterns, not a rule for every single letter.
-- Domains followed by punctuation (`soorsi.ch,`, `soorsi.ch.`) stay split because `followSpace`
-  only joins on space, `/` and `?`. Accept `, . ! : ; )` as domain-ending triggers too.
+- Domains followed by punctuation (`soorsi.ch,`, `soorsi.ch.`) stayed split because `followSpace`
+  joined only on space, `/` and `?`. Done in
+  [#78](https://github.com/L-K-M/Soorsi/pull/78) for `, . ! ; )`; `:` and `?` remain a URL
+  continuation on purpose.
 - A completion the writer immediately undoes still counts toward the pending three uses.
   Typing a word, pressing Space and then Backspace three times graduates a word that was
   never kept. Do not count a word when its completion was undone.
@@ -1416,6 +1423,90 @@ Remaining ideas from this pass:
   to the `Editable` lets plain-deletion flows run end-to-end against the unattached Robolectric
   editor (#77 uses it; the Glm-5.4 section notes the drops). The same wrapper can carry arrow keys
   for cursor-move tests that today assert only at the `Keyboard` listener.
+
+## Deepseek-4-1-flash correction review: non-letter slips, undo, addresses and spacing
+
+Scope: mistaken digit and punctuation taps, undo, accidental rewrites of codes and addresses,
+automatic spacing and case, then the whole project. Baseline on `main` at `745c895`: tests and
+`lintDebug` green through the shared wrapper. Every behaviour below was reproduced by replaying
+synthetic keystrokes through `SoorsiService.type()` in a throw-away Robolectric test, or read from
+the code. No device, no real messages, no new network or storage access.
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#78](https://github.com/L-K-M/Soorsi/pull/78) joins a typed ending before a clause mark.
+  `soorsi.ch,` used to become `soorsi. ch, ` because `followSpace` continued the join only on
+  Space, Enter, `/` and `?`. `AutoSpace.closes` adds `, . ! ; )` and the join keeps the automatic
+  space that normally follows the mark; `:` and `?` stay excluded so a port or a query can follow.
+  Backspace still undoes the join, and with **Space after punctuation** off the address joins
+  without a space. `docs/guide.md` is updated. Two tests added.
+- [#81](https://github.com/L-K-M/Soorsi/pull/81) ends the symbol pages with `,` and `.`: `?123` now
+  reads `ABC globe , Soorsi . enter` (or the field's `@`/`/` in the first slot) and the underscore
+  moves to `=<`. Same weights, so no geometry test moved. `addressFieldsSwapTheCommaWithTheirOwnSymbol`
+  now also pins that an address field keeps its own key on the symbol page.
+- [#83](https://github.com/L-K-M/Soorsi/pull/83) lets Backspace take a tapped correction back:
+  tapping `hello` for `h3llo` used to leave `hello` for good. `choose()` writes the `Undo` record
+  whenever the accepted word does not start with the typed token, so a completion (`Up` → `Update`)
+  still only gives up its space, and the restored spelling is protected from a second correction.
+- [#85](https://github.com/L-K-M/Soorsi/pull/85) keeps the space bar's stickers off a label that
+  fills the key, for all five themes. At 2.0× on 320 dp the cap read `zigzag Soorsi checker`;
+  `KeyArt.roomForStickers` wants 68 dp free beside the label, so 1.0× and 1.3× keep their art and
+  2.0× gets a plain cap.
+
+Verified as already correct, so nobody spends another pass on them (chat field, automatic spacing
+and correction on, synthetic text): `IBAN CH93 0076 2011 6238 5295 7`, `040 123 45 67`,
+`+41 79 123 45 67`, `CHF 1'250.00`, `3, dann`, `1'000 Lüt`, `27.12.2026`, `10.5.2026`, `12:30`,
+`H2O`, `MP3`, `A1`, `SO-6210`, `X7-4412`, `3x4`, `80 %`, `WLAN 2.4/5`, `v0.10.0`, `#soorsi`,
+`Bestellung #12`, `@soorsi`, `Art. 5`, `Nr. 4X7-2`, `Zimmer 5`, `6210 Sursee`,
+`Bahnhofstrasse 12`, `J. Meier`, `Hans A. Meier`, `a@b.ch`, `www.soorsi.ch`, `soorsi.ch/a_b`,
+`soorsi.ch/guide#abc`, `https://example.ch/a?b=1&c=2`. Digit and punctuation slips
+(`h3llo`, `Gu5en`, `w9rld`, `e,ample`, `ti.e`) work, `test1`/`a1b2`/`2026`/`I'm`/`don't` stay
+untouched, and a restricted field does none of it. The "undo and automatic spaces after a much
+shorter replacement" item reproduces no longer: both sides of the comparison are suffixes of the
+same text cut to 96 units, so a 120-character message with a preference pair behaves.
+
+Still open in this area, in the order I would take them:
+
+- **A bare host with a port or a query still splits.** `soorsi.ch:8080` → `soorsi.ch: 8080` and
+  `soorsi.ch/a?b=1` → `soorsi.ch/a? b=1`, because `AutoSpace.shouldAdd` only recognises `@`,
+  `://`, `www.` and `mailto:` as non-prose. Extend the test to a token whose last dot is followed
+  by letters (the `domainEnding` machinery is already there) for `:` and `?` only; keep
+  `Ziit: 12:30` and prose such as `Soorsi.ch: eifach schriibe` in mind, which is the reason this
+  needs a taste call rather than a rule.
+- **`e.g.` and `i.e.` still gain a space** (`e. g. `), while German `z. B.` is right. A language
+  specific rule in `AutoSpace.shouldAdd` would work only if it also leaves `Hans A. Meier` alone.
+  Needs a native English judgement first.
+- **Enter never corrects the last word.** `wvag` + Enter stays `wvag`; in a Send field that is
+  correct behaviour and must stay. A newline-time correction should fire only when the app will
+  insert a line break (`IME_ACTION_NONE`/`UNSPECIFIED`, multi-line), reuse the `Undo` record and
+  leave SEND/GO/SEARCH/DONE untouched.
+- **One non-letter slip per word.** `h4ll0` is never corrected because the second digit restarts
+  the candidate and a short token is rejected. Deliberate and bounded; worth one sentence in the
+  guide rather than a change.
+- **`deleteWord` has no undo** and clears a pending correction undo. The deleted range is already
+  known, so the same `Undo` record would fit.
+- **A spacebar drag drops a pending automatic space** (`moveCursor` clears `automaticSpace`), so
+  Backspace after a drag cannot take back the space Soorsi added. Already listed above; still a
+  decision, not a bug.
+- **Two cursor keys on the MORE page.** MORE's bottom row is `_` and `.`; a pair of arrows costs
+  nothing there and removes the only reason to reach for the spacebar drag inside a word. Keep the
+  existing `Move cursor` accessibility actions.
+- **Discoverability of undo.** The only hint is the settings line "Backspace undoes a correction."
+  A short lake-coloured underline under the word Soorsi just changed, fading after ~600 ms and off
+  with reduced motion, would answer "what did it just change?" without moving anything. The
+  `#29` toast proves short messages do not fight the keyboard.
+- **Settings order.** At 360×800 four full-width sliders separate the theme swatch from **Try
+  typing here**, so the app's best demonstration sits below the fold. Moving the sample field above
+  the sliders is a one-block change in `MainActivity.onCreate`; the sliders would then need a
+  visible link to the field they affect.
+- **`Vocabulary.protectedSpelling` does three linear scans per keystroke** (`words` twice through
+  `preferred.values()`), which `words.contains` (already a `TreeSet` with a case-insensitive
+  order) would reduce. Small win, no behaviour change.
+
+Checked and ruled out again: `?!`, `...`, closing quotes and brackets, the second space being
+swallowed, `Hoi` + `"` + `,`, sentence case from the app's `getCursorCapsMode`, and the contrast of
+the settings palette (light 14.7 / 7.2 / 6.2 / 6.4 / 3.1:1, night 16.7 / 9.9 / 11.2 / 8.2 /
+3.8:1 for ink, muted, lake, on-lake and the slider track).
 
 ## Release boundary
 
