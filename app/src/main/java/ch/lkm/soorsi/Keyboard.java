@@ -397,8 +397,8 @@ final class Keyboard extends LinearLayout {
                         // counts as a tap and commits a space on release.
                         if (!dragging && Math.abs(event.getX() - dragFrom)
                                 > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
+                            // Consume the tap only once a full cursor step has been sent.
                             dragging = true;
-                            consumed = true;
                         }
                         int step = dp(14);
                         while (dragging && Math.abs(event.getX() - cursorX) >= step) {

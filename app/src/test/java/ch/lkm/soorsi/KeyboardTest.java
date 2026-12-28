@@ -796,6 +796,14 @@ public class KeyboardTest {
         assertEquals("", editor.getText().toString());
     }
 
+    @Test public void shortDragWithoutACursorStepStillTypesSpace() {
+        View space = find(keyboard, ime.getString(R.string.space));
+        touchAt(space, MotionEvent.ACTION_DOWN, 40, 15);
+        touchAt(space, MotionEvent.ACTION_MOVE, 52, 15);
+        touchAt(space, MotionEvent.ACTION_UP, 52, 15);
+        assertEquals(" ", editor.getText().toString());
+    }
+
     @Test public void spaceDragNeedsSlopThenTicksPerStep() throws Exception {
         View space = find(keyboard, ime.getString(R.string.space));
         List<KeyEvent> sent = new ArrayList<>();
@@ -978,6 +986,59 @@ public class KeyboardTest {
         touchAt(shift, MotionEvent.ACTION_UP, 12, 15);
         assertEquals("a", editor.getText().toString());
         assertTrue(keyboard.uppercase());
+    }
+
+    @Test public void slideOffHorizontallyCancelsPress() {
+        View button = find(keyboard, "ä");
+        touch(button, MotionEvent.ACTION_DOWN, 12);
+        // Slide far to the right, beyond the key's width
+        touch(button, MotionEvent.ACTION_MOVE, 5000);
+        touch(button, MotionEvent.ACTION_UP, 5000);
+        assertEquals("", editor.getText().toString());
+    }
+
+    @Test public void slideOffVerticallyCancelsPress() {
+        View button = find(keyboard, "ä");
+        MotionEvent down = MotionEvent.obtain(10, 10, MotionEvent.ACTION_DOWN, 12, 15, 0);
+        button.dispatchTouchEvent(down);
+        down.recycle();
+        // Slide far below the key
+        MotionEvent move = MotionEvent.obtain(20, 20, MotionEvent.ACTION_MOVE, 12, 5000, 0);
+        button.dispatchTouchEvent(move);
+        move.recycle();
+        MotionEvent up = MotionEvent.obtain(30, 30, MotionEvent.ACTION_UP, 12, 5000, 0);
+        button.dispatchTouchEvent(up);
+        up.recycle();
+        assertEquals("", editor.getText().toString());
+    }
+
+    @Test public void applyHeightRecalculatesForDifferentScreenHeights() throws Exception {
+        // The class-level @Config sets h=800dp. Measure the keyboard at that height.
+        render(keyboard, 360, 0, "height-tall-screen");
+        int tallHeight = keyboard.getHeight();
+        assertTrue("Keyboard should have a positive height", tallHeight > 0);
+
+        // Change the screen height in resources to a short screen (landscape-like).
+        // This simulates what happens when the device rotates or unfolds.
+        android.content.res.Configuration config =
+                new android.content.res.Configuration(keyboard.getResources().getConfiguration());
+        config.screenHeightDp = 400;
+        keyboard.getResources().updateConfiguration(config,
+                keyboard.getResources().getDisplayMetrics());
+        assertEquals("Resources should reflect the new screen height", 400,
+                keyboard.getResources().getConfiguration().screenHeightDp);
+
+        // Re-apply the same saved height percentage (unchanged) and re-measure.
+        keyboard.applyHeight(100);
+        render(keyboard, 360, 0, "height-short-screen");
+        int shortHeight = keyboard.getHeight();
+        assertTrue("Keyboard should have a positive height on short screen", shortHeight > 0);
+
+        // At h=800dp: letters=54dp rows. At h=400dp: letters=35dp rows.
+        // The total keyboard height must shrink noticeably on the shorter screen.
+        assertTrue("Keyboard height should shrink on a shorter screen: tall=" + tallHeight
+                        + " short=" + shortHeight,
+                shortHeight < tallHeight);
     }
 
     @Test public void phonePreviewAndSetup() throws Exception {
