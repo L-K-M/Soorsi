@@ -12,6 +12,8 @@ import java.util.zip.ZipInputStream;
 final class WhatsApp {
     record Result(Set<String> senders, Map<String, Integer> words, boolean truncated) {}
     private static final int LIMIT = 16 * 1024 * 1024;
+    // Separate budget for the skipped media of an archive, on top of the text limit.
+    static final int MEDIA_LIMIT = 8 * LIMIT;
     private static final int MAX_WORDS = 50000;
     private static final int MAX_SENDERS = 2048;
     static final int MAX_DISPLAY = 300;
@@ -43,7 +45,7 @@ final class WhatsApp {
     // Two passes: discover sender labels first. Only count an explicitly chosen sender.
     static Result read(InputStream input, String sender) throws IOException {
         WhatsApp chat = new WhatsApp(sender);
-        try (BufferedInputStream stream = new BufferedInputStream(new Limited(input))) {
+        try (BufferedInputStream stream = new BufferedInputStream(new Limited(input, LIMIT))) {
             stream.mark(2);
             boolean zip = stream.read() == 'P' && stream.read() == 'K';
             stream.reset();
@@ -72,8 +74,11 @@ final class WhatsApp {
 
     private void archive(InputStream stream) throws IOException {
         boolean found = false;
+        // Media entries get their own budget, so photos and videos cannot starve
+        // the text scan that follows them in the archive.
+        int mediaRemaining = MEDIA_LIMIT;
         try (ZipInputStream zip = new ZipInputStream(stream)) {
-            Limited contents = new Limited(zip);
+            Limited contents = new Limited(zip, LIMIT);
             byte[] discard = new byte[8192];
             int entries = 0;
             for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
@@ -83,8 +88,9 @@ final class WhatsApp {
                     found = true;
                     scan(contents);
                 } else {
-                    // Bound uncompressed media too. No entries are extracted to disk.
-                    while (contents.read(discard) != -1) { /* skip */ }
+                    Limited media = new Limited(zip, mediaRemaining);
+                    while (media.read(discard) != -1) { /* skip */ }
+                    mediaRemaining = media.remaining();
                 }
             }
         }
@@ -159,8 +165,11 @@ final class WhatsApp {
     }
 
     private static final class Limited extends FilterInputStream {
-        private int remaining = LIMIT;
-        Limited(InputStream input) { super(input); }
+        private int remaining;
+
+        Limited(InputStream input, int budget) { super(input); remaining = budget; }
+
+        int remaining() { return remaining; }
 
         @Override public int read() throws IOException {
             int b = super.read();
