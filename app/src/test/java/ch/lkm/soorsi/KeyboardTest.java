@@ -340,6 +340,28 @@ public class KeyboardTest {
         assertTrue(editor.getText().toString().endsWith("example!"));
     }
 
+    @Test public void backspaceUndoesATappedCorrectionButNotACompletion() {
+        typeKeys("h3llo");
+        shadowOf(Looper.getMainLooper()).idle();
+        ime.choose("hello");
+        assertEquals("hello ", editor.getText().toString());
+        ime.backspace();
+        assertEquals("h3llo", editor.getText().toString());
+        // The restored spelling is kept when the word is finished again.
+        ime.type(" ");
+        assertEquals("h3llo ", editor.getText().toString());
+
+        editor.setText("");
+        editor.setSelection(0);
+        ime.onStartInputView(info, false);
+        typeKeys("Ech ha grad s Up");
+        shadowOf(Looper.getMainLooper()).idle();
+        ime.choose("Update");
+        assertEquals("Ech ha grad s Update ", editor.getText().toString());
+        ime.backspace();
+        assertEquals("Ech ha grad s Update", editor.getText().toString());
+    }
+
     @Test public void nonLetterSlipsRespectExplicitSpacesNumbersAddressesAndPrivateFields() {
         typeKeys("MP3 a1b2 2026 3.14 e, ample ti. e I'm don't test1 www.h3llo.ch test@h3llo.org ");
         assertEquals("MP3 a1b2 2026 3.14 e, ample ti. e I'm don't test1 www.h3llo.ch test@h3llo.org ",
