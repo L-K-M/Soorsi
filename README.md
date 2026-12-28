@@ -37,22 +37,6 @@ If a word appears in the English or German dictionary, any of the three phrase c
 
 For an unfamiliar word, Soorsi looks for a single slip on the Swiss QWERTZ layout. It checks neighbouring keys, adjacent letters typed in reverse order and repeated taps. It weighs the distance between keys, word frequency and matches with the previous one or two words in the example phrases. An automatic change needs a strong match and a clear lead over the next candidate. For instance, `trst` could mean `test` or `trat`, so you can pick one in the suggestion bar. After `das ist ein`, the phrase gives `test` enough support to win.
 
-### How Soorsi decides
-
-If a word appears in the English or German dictionary, any of the three phrase collections, **My words**, either side of a spelling preference or your learned words, Soorsi leaves it alone. The dialect vocabulary covers only a sample of local spellings. You can save a missing word to protect it in future.
-
-For an unfamiliar word, Soorsi looks for a single slip on the Swiss QWERTZ layout. It checks neighbouring keys, adjacent letters typed in reverse order and repeated taps. It weighs the distance between keys, word frequency and matches with the previous one or two words in the example phrases. An automatic change needs a strong match and a clear lead over the next candidate. For instance, `trst` could mean `test` or `trat`, so you can pick one in the suggestion bar. After `das ist ein`, the phrase gives `test` enough support to win.
-
-## Planned changes
-
-These changes are planned and not yet in the app.
-
-- A keyboard vibration switch, on by default
-- ABC double space after words in ordinary fields
-- Long-press Shift for caps lock
-- Slide onto typing keys
-- Accelerated Backspace
-
 ## Keyboard height
 
 Open Soorsi and tap **Try typing here** to show the keyboard. Drag **Keyboard height** to resize it while you type. The slider saves your choice automatically, from 80% to 130% in 5% steps. **Reset** restores 100%.
