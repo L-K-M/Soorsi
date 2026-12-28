@@ -435,6 +435,41 @@ public class KeyboardTest {
         }
     }
 
+    @Test public void punctuationUpdatesCaseWhenAutomaticSpacingIsDisabled() {
+        Preferences prefs = new Preferences(ime);
+        prefs.setAutoSpace(false);
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        ime.onStartInputView(info, true);
+        tap("H"); tap("e"); tap("y"); ime.type(" ");
+        editor.setSelection(3);
+        SentenceCaseConnection connection = new SentenceCaseConnection(editor);
+        ReflectionHelpers.setField(ime, "mStartedInputConnection", connection);
+        tap(".");
+        assertEquals("Hey. ", editor.getText().toString());
+        assertEquals(1, connection.capsQueries);
+        assertTrue(keyboard.uppercase());
+    }
+
+    private static final class SentenceCaseConnection extends BaseInputConnection {
+        final EditText editor;
+        int capsQueries;
+
+        SentenceCaseConnection(EditText editor) {
+            super(editor, true);
+            this.editor = editor;
+        }
+
+        @Override public int getCursorCapsMode(int requested) {
+            capsQueries++;
+            return editor.getText().toString().endsWith(". ") ? requested : 0;
+        }
+
+        @Override public boolean commitText(CharSequence text, int newCursor) {
+            editor.getText().insert(editor.getSelectionStart(), text);
+            return true;
+        }
+    }
+
     @Test public void sensitiveFields() {
         int text = InputType.TYPE_CLASS_TEXT;
         for (int variation : new int[]{InputType.TYPE_TEXT_VARIATION_PASSWORD,

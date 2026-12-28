@@ -435,7 +435,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 && typedWord.length() < WordLearner.MAX_LENGTH) {
             typedWord += text;
         } else typedWord = "";
-        changed(space || (automaticSpace != null && automaticSpace.fresh())
+        changed(space || mark || (automaticSpace != null && automaticSpace.fresh())
                 || (capsMode & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0);
     }
 
