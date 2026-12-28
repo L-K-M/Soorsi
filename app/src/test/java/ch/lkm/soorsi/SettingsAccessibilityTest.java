@@ -148,6 +148,8 @@ public class SettingsAccessibilityTest {
             MainActivity main = activity.get();
             View content = main.findViewById(android.R.id.content);
             render(content, 320, "settings-2.0-de-320");
+            assertBreaksOnlyBetweenWords((TextView) find(content, main.getString(R.string.enable_hint)));
+            assertTrue("Leave room to enter a word", main.findViewById(R.id.spelling).getWidth() >= 200);
             TextView heading = (TextView) text(content, main.getString(R.string.keyboard_height));
             assertEquals(headingText("Tastaturhöhe", 100), heading.getText().toString());
             assertBreaksOnlyBetweenWords(heading);

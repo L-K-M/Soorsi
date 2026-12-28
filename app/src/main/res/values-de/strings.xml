@@ -1,6 +1,6 @@
 <resources>
     <string name="enable">Einstellungen öffnen</string>
-    <string name="enable_hint">Aktiviere Soorsi in den Tastatureinstellungen von Android. Komm dann zurück, um Soorsi auszuwählen.</string>
+    <string name="enable_hint">Aktiviere Soorsi als Tastatur. Komm dann zurück und wähle Soorsi aus.</string>
     <string name="choose">Tastatur wählen</string>
     <string name="choose_hint">Wähle Soorsi, um in allen drei Sprachen zu schreiben.</string>
     <string name="try_here">Tipptest</string>
