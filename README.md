@@ -98,8 +98,7 @@ The APK is in `app/build/outputs/apk/debug/`. Robolectric tests exercise the inp
 
 The original project code and example phrases use the [Unlicense](LICENSE). Third-party components retain their own terms. The German and English dictionary index is adapted from [AOSP LatinIME](https://android.googlesource.com/platform/packages/inputmethods/LatinIME/+/127336e9f29d69607eab55982324b210279ae8c5/dictionaries/). The APK includes [the upstream license and notices](app/src/main/assets/NOTICE.txt). The Gradle wrapper is distributed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 
-The binary index is checked in. To reproduce it, run `python3 tools/dictionaries.py` with network access. The script fetches pinned Android word lists, checks their Git blob IDs, filters and merges entries, converts ß to ss, and writes the sorted index and notices. Editing the example phrases only requires rebuilding the app.
-
+The binary index is checked in. To reproduce it, run `python3 tools/dictionaries.py` with network access. The script fetches pinned Android word lists, checks their Git blob IDs, filters and merges Latin-script entries, converts ß to ss, and writes the sorted index and notices. Use `python3 tools/dictionaries.py --check` to regenerate and compare both outputs without changing the checkout. Editing the example phrases only requires rebuilding the app.
 ## Release builds
 
 Pull requests and manual runs build and test the release variant. Push a
