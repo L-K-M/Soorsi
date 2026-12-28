@@ -77,7 +77,11 @@ final class Preferences {
         Map<String, String> result = new TreeMap<>();
         for (String item : data.getStringSet("preferred", Collections.emptySet())) {
             String[] pair = item.split(" ", 2);
-            if (pair.length == 2) result.put(pair[0], pair[1]);
+            if (pair.length != 2) continue;
+            // A second space after the key leaves the space in the saved spelling; trim
+            // repairs it and drops whitespace-only values. Valid spellings are trimmed already.
+            String original = pair[0].trim(), spelling = pair[1].trim();
+            if (!original.isEmpty() && !spelling.isEmpty()) result.put(original, spelling);
         }
         return result;
     }
