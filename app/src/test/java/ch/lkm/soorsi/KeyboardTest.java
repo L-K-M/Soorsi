@@ -22,7 +22,9 @@ import android.text.InputType;
 import android.view.View;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.KeyEvent;
 import android.view.ViewGroup;
+import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputConnectionWrapper;
@@ -115,6 +117,11 @@ public class KeyboardTest {
         ime.type(" ");
         ime.type("zäme");
         assertEquals("Grüezi zäme", editor.getText().toString());
+    }
+
+    private void deliverBackspaceKey() {
+        editor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
+        editor.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL));
     }
 
     @Test public void dictionaryCorrectionAndColdStart() {
@@ -294,6 +301,109 @@ public class KeyboardTest {
         ime.onStartInputView(info, true);
         assertNull(ReflectionHelpers.getField(ime, "undo"));
         assertEquals("aa cool ", editor.getText().toString());
+    }
+
+    @Test public void editorActionsUseTheFieldContractAndFallBackToEnter() {
+        int[] actions = {EditorInfo.IME_ACTION_NEXT, EditorInfo.IME_ACTION_PREVIOUS,
+                EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_SEND,
+                EditorInfo.IME_ACTION_DONE, EditorInfo.IME_ACTION_GO};
+        int[] labels = {R.string.next, R.string.previous, R.string.search, R.string.send,
+                R.string.done, R.string.go};
+        for (int i = 0; i < actions.length; i++) {
+            RecordingConnection connection = new RecordingConnection(editor, true);
+            ReflectionHelpers.setField(ime, "mStartedInputConnection", connection);
+            info.imeOptions = actions[i];
+            ime.onStartInputView(info, true);
+            assertEquals(ime.getString(labels[i]), find(keyboard, ime.getString(labels[i]))
+                    .getContentDescription().toString());
+            ime.enter();
+            assertEquals(actions[i], connection.action);
+            assertEquals(0, connection.keyCode);
+        }
+
+        RecordingConnection rejected = new RecordingConnection(editor, false);
+        rejected.rejectAction = true;
+        ReflectionHelpers.setField(ime, "mStartedInputConnection", rejected);
+        info.imeOptions = EditorInfo.IME_ACTION_NEXT;
+        ime.onStartInputView(info, true);
+        ime.enter();
+        assertEquals(EditorInfo.IME_ACTION_NEXT, rejected.action);
+        assertEquals(KeyEvent.KEYCODE_ENTER, rejected.keyCode);
+
+        for (int options : new int[]{EditorInfo.IME_ACTION_NONE, EditorInfo.IME_ACTION_UNSPECIFIED,
+                EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_ENTER_ACTION}) {
+            RecordingConnection noAction = new RecordingConnection(editor, true);
+            ReflectionHelpers.setField(ime, "mStartedInputConnection", noAction);
+            info.imeOptions = options;
+            ime.onStartInputView(info, true);
+            assertEquals(ime.getString(R.string.enter), find(keyboard, ime.getString(R.string.enter))
+                    .getContentDescription().toString());
+            ime.enter();
+            assertEquals(0, noAction.action);
+            assertEquals(KeyEvent.KEYCODE_ENTER, noAction.keyCode);
+        }
+    }
+
+    @Test public void numberPhoneAndDateFieldsNeverPredictOrCorrect() {
+        int[] types = {InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_NUMBER,
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL,
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED,
+                InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_DATE,
+                InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME};
+        for (int type : types) {
+            editor.setText("");
+            info.inputType = type;
+            ime.onStartInputView(info, true);
+            assertFalse(keyboard.wantsSuggestions());
+            assertNull(find(keyboard, "?123"));
+            assertNotNull(find(keyboard, "+"));
+            typeKeys("vool.");
+            assertEquals("vool.", editor.getText().toString());
+        }
+    }
+
+    @Test public void unidentifiedWebFieldsNeverShareCorrectionUndoOrPendingSpace() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT;
+        info.fieldId = 42;
+        ime.onStartInputView(info, false);
+        typeKeys("vool!");
+        assertEquals("cool! ", editor.getText().toString());
+        ime.onStartInputView(info, true);
+        ime.backspace();
+        deliverBackspaceKey();
+        assertEquals("cool!", editor.getText().toString());
+    }
+
+    @Test public void refusedMultilineInsertionNeverSendsHardwareEnter() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        InputConnection refusing = new InputConnectionWrapper(ime.getCurrentInputConnection(), false) {
+            @Override public boolean commitText(CharSequence text, int position) { return false; }
+            @Override public boolean sendKeyEvent(KeyEvent key) {
+                fail("A rejected newline must not send a draft");
+                return false;
+            }
+        };
+        ReflectionHelpers.setField(ime, "mStartedInputConnection", refusing);
+        ime.onStartInputView(info, false);
+        ime.enter();
+    }
+
+    private static final class RecordingConnection extends BaseInputConnection {
+        int action, keyCode;
+        boolean rejectAction;
+
+        RecordingConnection(View target, boolean fullEditor) { super(target, fullEditor); }
+
+        @Override public boolean performEditorAction(int action) {
+            this.action = action;
+            return !rejectAction;
+        }
+
+        @Override public boolean sendKeyEvent(KeyEvent event) {
+            keyCode = event.getKeyCode();
+            return true;
+        }
     }
 
     @Test public void personalSpellingAndCorrectionSetting() {
