@@ -26,6 +26,11 @@ record AutoSpace(String before, String suffix, String local) {
         return text.length() == 1 && ".,!?;:…".contains(text);
     }
 
+    // A question mark or colon can still start a query or a port number.
+    static boolean closesDomain(String text) {
+        return text.length() == 1 && ",.!;…".contains(text);
+    }
+
     static boolean shouldAdd(String current, String mark) {
         int end = current.length();
         if (end == 0 || Character.isWhitespace(current.charAt(end - 1))) return false;

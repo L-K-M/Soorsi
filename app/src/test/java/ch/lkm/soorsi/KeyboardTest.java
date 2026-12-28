@@ -494,6 +494,75 @@ public class KeyboardTest {
         assertTrue(editor.getText().toString().endsWith("MiXeD.OrG "));
     }
 
+    @Test public void completedDomainsJoinBeforeClosingPunctuation() {
+        String[][] cases = {
+                {"soorsi.Ch,", "soorsi.Ch, "},
+                {"soorsi.Ch, ", "soorsi.Ch, "},
+                {"soorsi.Ch.", "soorsi.Ch. "},
+                {"soorsi.Ch!", "soorsi.Ch! "},
+                {"soorsi.Ch;", "soorsi.Ch; "},
+                {"soorsi.Ch…", "soorsi.Ch… "},
+                {"soorsi.Ch)", "soorsi.Ch)"},
+        };
+        for (String[] test : cases) {
+            editor.setText("");
+            editor.setSelection(0);
+            ime.onStartInputView(info, false);
+            typeKeys(test[0]);
+            assertEquals(test[0], test[1], editor.getText().toString());
+        }
+    }
+
+    @Test public void domainColonStaysOpenForPorts() {
+        typeKeys("soorsi.Ch:");
+        assertEquals("soorsi. Ch: ", editor.getText().toString());
+    }
+
+    @Test public void domainPunctuationRespectsAutomaticSpacing() {
+        Preferences prefs = new Preferences(ime);
+        typeKeys("soorsi.Ch");
+        prefs.setAutoSpace(false);
+        try {
+            typeKeys(",");
+            assertEquals("soorsi.Ch,", editor.getText().toString());
+        } finally {
+            prefs.setAutoSpace(true);
+        }
+    }
+
+    @Test public void addressEndingJoinsBeforePunctuation() {
+        typeKeys("Lueg uf soorsi.ch, denn");
+        assertEquals("Lueg uf soorsi.ch, denn", editor.getText().toString());
+        typeKeys(" soorsi.ch!");
+        assertEquals("Lueg uf soorsi.ch, denn soorsi.ch! ", editor.getText().toString());
+        typeKeys("(soorsi.ch) und soorsi.ch.");
+        assertEquals("Lueg uf soorsi.ch, denn soorsi.ch! (soorsi.ch) und soorsi.ch. ",
+                editor.getText().toString());
+        // A slash still continues the address instead of ending it.
+        typeKeys(" soorsi.ch/a");
+        assertTrue(editor.getText().toString().endsWith(" soorsi.ch. soorsi.ch/a"));
+    }
+
+    @Test public void aJoinedEndingUndoesAndFollowsTheSpacingSetting() {
+        typeKeys("Lueg uf soorsi.ch,");
+        assertEquals("Lueg uf soorsi.ch, ", editor.getText().toString());
+        ime.backspace();
+        assertEquals("Lueg uf soorsi. ch", editor.getText().toString());
+        editor.setText("");
+        editor.setSelection(0);
+        new Preferences(ime).setAutoSpace(false);
+        ime.onStartInputView(info, false);
+        typeKeys("Hoi soorsi.ch,denn");
+        assertEquals("Hoi soorsi.ch,denn", editor.getText().toString());
+    }
+
+    @Test public void joiningADomainDoesNotDuplicateAnExistingSpace() {
+        typeKeys(" denn");
+        editor.setSelection(0);
+        typeKeys("soorsi.Ch,");
+        assertEquals("soorsi.Ch, denn", editor.getText().toString());
+    }
+
     @Test public void backspaceCanRetryAPartialDomainEnding() {
         typeKeys("soorsi.Ch");
         assertEquals("soorsi. Ch",

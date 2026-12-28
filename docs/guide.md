@@ -31,7 +31,7 @@ All four switches are on by default. You can change them independently in Soorsi
 - **Key vibration** controls feedback when tapping, holding or sliding across keys.
 - **Learn as I type** remembers unfamiliar words you finish three times. You can turn learning off and still use the words you saved.
 
-Soorsi recognizes addresses starting with `https://` or `www.` and words containing `@`. In a chat, typing `@` in `first.last@example.com` removes spaces Soorsi added after the dots. An explicit space separates sentences. Press Backspace immediately to undo the join. In a chat, if you type `soorsi.ch` you may see `soorsi. Ch` until you press Space, Enter, `/` or `?`. Soorsi then joins the address. This works for `.ch`, `.com`, `.net` and `.org` if you didn't press Space after the dot. For other endings, tap Backspace once just after the dot to remove the automatic space.
+Soorsi recognizes addresses starting with `https://` or `www.` and words containing `@`. In a chat, typing `@` in `first.last@example.com` removes spaces Soorsi added after the dots. An explicit space separates sentences. Press Backspace immediately to undo the join. In a chat, if you type `soorsi.ch` you may see `soorsi. Ch` until you press Space, Enter, `/`, `?` or a closing mark such as `,`, `.`, `!`, `;`, `…` or `)`. Soorsi then joins the address and keeps the capitalization you typed. This works for `.ch`, `.com`, `.net` and `.org` if you didn't press Space after the dot. For other endings, tap Backspace once just after the dot to remove the automatic space.
 
 ### How Soorsi decides
 

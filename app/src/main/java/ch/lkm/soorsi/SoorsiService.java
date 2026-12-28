@@ -540,7 +540,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private boolean followSpace(InputConnection ic, AutoSpace pending, String text) {
         if (!pending.fresh()) {
             if (text.equals("@")) return joinEmail(ic, pending);
-            if (!pending.domain() || !(text.equals(" ") || text.equals("/") || text.equals("?"))) return false;
+            if (!pending.domain() || !(text.equals(" ") || text.equals("/") || text.equals("?")
+                    || text.equals(")") || AutoSpace.closesDomain(text))) return false;
             return joinDomain(ic, pending, text);
         }
         String expected = pending.before();
@@ -574,9 +575,12 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         String expected = tail(pending.before() + pending.suffix());
         String original = " " + pending.suffix();
         String inserted = pending.suffix() + text;
-        if (!replace(ic, expected, original, inserted)) return false;
-        String after = tail(expected.substring(0, expected.length() - original.length()) + inserted);
-        if (!text.isEmpty()) undo = new Undo(after, inserted, original, false);
+        boolean spaced = AutoSpace.closesDomain(text) && prefs.autoSpace();
+        String committed = replaceAtBoundary(ic, expected, original, inserted, spaced);
+        if (committed == null) return false;
+        String after = tail(expected.substring(0, expected.length() - original.length()) + committed);
+        if (!text.isEmpty()) undo = new Undo(after, committed, original, false);
+        if (spaced && committed.endsWith(" ")) automaticSpace = new AutoSpace(after);
         return true;
     }
 
