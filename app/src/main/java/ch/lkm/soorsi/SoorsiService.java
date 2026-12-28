@@ -98,6 +98,9 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (board == null) return;
         active = true;
         typedWord = "";
+        InputConnection ic = getCurrentInputConnection();
+        // Text left composing by another keyboard would be replaced by our first commitText.
+        if (ic != null) ic.finishComposingText();
         undo = null;
         restoredText = null;
         automaticSpace = null;
