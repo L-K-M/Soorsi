@@ -183,6 +183,17 @@ These are optional enhancements to make the keyboard feel more premium and delig
   prediction model loads on first keyboard open.
 - **Easter eggs**: small surprises for power users (e.g. typing "soorsi" five times triggers
   confetti; rare dialect words get a special highlight).
+- **Drag the suggestion bar to move the cursor**, with the same 14 dp step the spacebar uses.
+  The strip is the other wide, dead area of the keyboard, and thumbs already rest there.
+- **A narrower fourth slot for the typed word**, so a strip with one or two alternatives does not
+  look unfinished (`gschribe` currently fills one slot of three).
+- **A first-run undo hint** where the correction happens: a short "Space corrected wvag to what ·
+  Backspace undoes it" the first three times, instead of leaving the gesture to the README. The
+  toast from [#29](https://github.com/L-K-M/Soorsi/pull/29) already proves short messages do not
+  fight the keyboard.
+- **A haptic tick when a spacebar drag reaches the start or end of the text**, so a drag that
+  stops moving says why instead of feeling broken. It is cheap: the drag already knows the
+  boundary from the editor read it makes per step.
 - **Customizable accent color**: let users pick an accent color that overrides each theme's
   primary color for personalization.
 
