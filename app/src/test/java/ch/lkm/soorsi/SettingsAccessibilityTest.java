@@ -31,6 +31,7 @@ import org.robolectric.util.ReflectionHelpers;
 /** TalkBack navigation and spoken values in the settings app. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=31, qualifiers="w360dp-h800dp-mdpi")
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 public class SettingsAccessibilityTest {
     private static View find(View root, String title) {
         if (title.equals(root.getContentDescription())) return root;
@@ -50,8 +51,10 @@ public class SettingsAccessibilityTest {
                 + ", " + percent + "%";
     }
 
+    // Matches a title exactly, or as the start of a heading that carries a value after two spaces.
     private static View text(View root, String title) {
-        if (root instanceof TextView v && title.contentEquals(v.getText())) return root;
+        if (root instanceof TextView v && (title.contentEquals(v.getText())
+                || v.getText().toString().startsWith(title + "  "))) return root;
         if (root instanceof ViewGroup group) {
             for (int i = 0; i < group.getChildCount(); i++) {
                 View match = text(group.getChildAt(i), title);
@@ -81,30 +84,83 @@ public class SettingsAccessibilityTest {
         }
     }
 
-    @Test public void sliderReadsItsPercentageOnce() {
+    private static String headingText(String title, int percent) {
+        return title + "  " + percent + "%";
+    }
+
+    // Lines may only break between words; a word split in the middle is the defect.
+    private static void assertBreaksOnlyBetweenWords(TextView heading) {
+        String text = heading.getText().toString();
+        android.text.Layout layout = heading.getLayout();
+        assertNotNull(layout);
+        for (int line = 1; line < layout.getLineCount(); line++) {
+            assertTrue(text, Character.isWhitespace(text.charAt(layout.getLineStart(line) - 1)));
+        }
+    }
+
+    private static void render(View view, int width, String name) throws Exception {
+        view.measure(android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(0, android.view.View.MeasureSpec.UNSPECIFIED));
+        view.layout(0, 0, width, view.getMeasuredHeight());
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(width, view.getHeight(),
+                android.graphics.Bitmap.Config.ARGB_8888);
+        view.draw(new android.graphics.Canvas(bitmap));
+        java.io.File folder = new java.io.File("build/previews");
+        folder.mkdirs();
+        try (var out = new java.io.FileOutputStream(new java.io.File(folder, name + ".png"))) {
+            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+        }
+    }
+
+    @Test public void heightControlReadsItsPercentageOnce() throws Exception {
         try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity main = activity.get();
             Slider slider = main.findViewById(R.id.height_slider);
-            slider.measure(android.view.View.MeasureSpec.makeMeasureSpec(600, android.view.View.MeasureSpec.EXACTLY),
-                    android.view.View.MeasureSpec.makeMeasureSpec(100, android.view.View.MeasureSpec.EXACTLY));
-            slider.layout(0, 0, 600, 100);
+            TextView heading = (TextView) text(main.findViewById(android.R.id.content), main.getString(R.string.keyboard_height));
+            assertEquals(headingText("Keyboard height", 100), heading.getText().toString());
+            assertTrue(heading.isAccessibilityHeading());
             // TalkBack focuses the slider's thumb; Material speaks the label formatter there.
             AccessibilityNodeInfoCompat thumb = new AccessibilityNodeInfoCompat(
                     slider.getAccessibilityNodeProvider().createAccessibilityNodeInfo(0));
             assertEquals(spoken(main, R.string.keyboard_height, 100), thumb.getContentDescription().toString());
             assertEquals(100f, thumb.getRangeInfo().getCurrent(), 0f);
-            View percent = find(main.findViewById(android.R.id.content), "100%");
-            assertNotNull(percent);
-            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, percent.getImportantForAccessibility());
+            View reset = main.findViewById(R.id.reset_height);
+            assertEquals("Reset", reset.getContentDescription().toString());
+            assertFalse(reset.isEnabled());
             slider.setValue(80);
             shadowOf(Looper.getMainLooper()).idle();
-            thumb = new AccessibilityNodeInfoCompat(slider.getAccessibilityNodeProvider().createAccessibilityNodeInfo(0));
-            assertEquals(spoken(main, R.string.keyboard_height, 80), thumb.getContentDescription().toString());
-            assertEquals("80%", ((TextView) percent).getText().toString());
-            main.findViewById(R.id.reset_height).performClick();
+            assertEquals(headingText("Keyboard height", 80), heading.getText().toString());
+            assertTrue(reset.isEnabled());
+            assertEquals(80, new Preferences(main).heightPercent());
+            reset.performClick();
             shadowOf(Looper.getMainLooper()).idle();
-            assertEquals(spoken(main, R.string.keyboard_height, 100), new AccessibilityNodeInfoCompat(
-                    slider.getAccessibilityNodeProvider().createAccessibilityNodeInfo(0)).getContentDescription().toString());
+            assertEquals(headingText("Keyboard height", 100), heading.getText().toString());
+            assertEquals(100, slider.getValue(), 0);
+        }
+    }
+
+    @Test @Config(qualifiers = "de-rCH-w320dp-h650dp-mdpi")
+    public void heightControlSurvivesDoubleFontScale() throws Exception {
+        android.content.res.Resources r = org.robolectric.RuntimeEnvironment.getApplication().getResources();
+        r.getConfiguration().fontScale = 2.0f;
+        r.getDisplayMetrics().scaledDensity = r.getDisplayMetrics().density * 2f;
+        try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity main = activity.get();
+            View content = main.findViewById(android.R.id.content);
+            render(content, 320, "settings-2.0-de-320");
+            TextView heading = (TextView) text(content, main.getString(R.string.keyboard_height));
+            assertEquals(headingText("Tastaturhöhe", 100), heading.getText().toString());
+            assertBreaksOnlyBetweenWords(heading);
+            View reset = main.findViewById(R.id.reset_height);
+            assertEquals(main.getString(R.string.reset_height), reset.getContentDescription().toString());
+            assertTrue(reset.getWidth() <= 96 && reset.getHeight() <= 96);
+            assertTrue(main.findViewById(R.id.height_slider).getWidth() >= 120);
+            main.<Slider>findViewById(R.id.height_slider).setValue(130);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(headingText("Tastaturhöhe", 130), heading.getText().toString());
+            reset.performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(100, new Preferences(main).heightPercent());
         }
     }
 
@@ -155,12 +211,8 @@ public class SettingsAccessibilityTest {
                 assertNotNull(title, heading);
                 assertTrue(title, heading.isAccessibilityHeading());
             }
-            Slider slider = activity.findViewById(R.id.height_slider);
-            slider.measure(android.view.View.MeasureSpec.makeMeasureSpec(600, android.view.View.MeasureSpec.EXACTLY),
-                    android.view.View.MeasureSpec.makeMeasureSpec(100, android.view.View.MeasureSpec.EXACTLY));
-            slider.layout(0, 0, 600, 100);
-            assertEquals(spoken(activity, R.string.keyboard_height, 100), new AccessibilityNodeInfoCompat(
-                    slider.getAccessibilityNodeProvider().createAccessibilityNodeInfo(0)).getContentDescription().toString());
+            assertEquals(headingText("Tastaturhöhe", 100), text(content, "Tastaturhöhe") instanceof TextView t
+                    ? t.getText().toString() : null);
             ((EditText) content.findViewById(R.id.spelling)).setText("Soorsisch");
             find(content, activity.getString(R.string.add)).performClick();
             Uri uri = Uri.parse("content://test.provider/beispiel.txt");
