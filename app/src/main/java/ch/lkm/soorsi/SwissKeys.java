@@ -8,7 +8,7 @@ import java.util.Map;
 final class SwissKeys {
     static final String TOP = "qwertzuiopü", HOME = "asdfghjklöä", BOTTOM = "yxcvbnm'";
     private static final String LEFT = TOP.substring(0, 5) + HOME.substring(0, 5) + BOTTOM.substring(0, 4);
-    static final float SIDE = 1.6f; // Shift and Backspace flank the third row.
+    static final float SIDE = 1.5f; // Shift and Backspace flank the third row: 8 + 2×1.5 = 11 units.
 
     record Neighbour(char letter, int penalty) {}
     private static final Map<Character, Neighbour[]> NEAR = new HashMap<>();
