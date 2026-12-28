@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -151,8 +152,17 @@ final class ChatImport {
         help.setTextColor(activity.getColor(R.color.muted));
         help.setPadding(0, dp(8), 0, 0);
         heading.addView(help);
+        // Read as "word, 3 messages" instead of the three-space middle-dot label.
+        ArrayAdapter<String> words = new ArrayAdapter<>(activity, R.layout.import_word, labels) {
+            @Override public View getView(int position, View reused, ViewGroup parent) {
+                View row = super.getView(position, reused, parent);
+                row.setContentDescription(editing ? keys[position]
+                        : activity.getString(R.string.word_count, keys[position], available.get(keys[position])));
+                return row;
+            }
+        };
         AlertDialog list = new MaterialAlertDialogBuilder(activity).setCustomTitle(heading)
-                .setAdapter(new ArrayAdapter<>(activity, R.layout.import_word, labels), null)
+                .setAdapter(words, null)
                 .setNeutralButton(R.string.choose_all, null)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.save, null).show();

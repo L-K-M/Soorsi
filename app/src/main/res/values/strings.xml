@@ -10,6 +10,7 @@
     <string name="privacy">Soorsi works offline. Words stay on this device. Messages are never saved.</string>
     <string name="auto_space">Space after punctuation</string>
     <string name="autocorrect">Fix common typos</string>
+    <string name="typing">Typing</string>
     <string name="undo">Backspace undoes a correction.</string>
     <string name="vocabulary">My words</string>
     <string name="word_hint">Add a spelling</string>
@@ -55,6 +56,7 @@
     <string name="no_picker">No file picker is available on this device.</string>
     <string name="no_words">No word was found in three separate messages from this sender.</string>
     <string name="review_title">Choose words to learn</string>
+    <string name="word_count">%1$s, %2$d messages</string>
     <string name="review_help">Each count shows how many of your messages used that word. Only checked words and their counts are saved.</string>
     <string name="learn_count">Learn (%1$d)</string>
     <string name="keyboard_theme">Keyboard theme</string>

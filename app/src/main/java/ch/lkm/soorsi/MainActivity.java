@@ -75,7 +75,7 @@ public final class MainActivity extends Activity {
         setup = new MaterialButton(this);
         setup.setMinHeight(dp(56));
         body.addView(setup);
-        label(body, R.string.keyboard_theme, 16, 12);
+        heading(body, R.string.keyboard_theme, 16, 12);
         themes = new ThemePicker(this, prefs, body);
         heightControl(body);
         TextInputEditText sample = field(body, R.string.try_here, 16);
@@ -86,6 +86,7 @@ public final class MainActivity extends Activity {
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         ((TextInputLayout) sample.getTag()).setPlaceholderText(getString(R.string.example));
 
+        heading(body, R.string.typing, 20, 24);
         typingSwitch(body, R.string.auto_space, prefs.autoSpace())
                 .setOnCheckedChangeListener((v, on) -> prefs.setAutoSpace(on));
         typingSwitch(body, R.string.autocorrect, prefs.correct())
@@ -96,7 +97,7 @@ public final class MainActivity extends Activity {
         label(body, R.string.learning_help, 14, 0);
         imports = new ChatImport(this, prefs, body);
 
-        label(body, R.string.vocabulary, 20, 24);
+        heading(body, R.string.vocabulary, 20, 24);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         spelling = field(row, R.string.word_hint, 0);
@@ -127,7 +128,7 @@ public final class MainActivity extends Activity {
         vocabulary = new ChipGroup(this);
         body.addView(vocabulary);
         showWords();
-        label(body, R.string.chat_title, 20, 24);
+        heading(body, R.string.chat_title, 20, 24);
         label(body, R.string.chat_help, 15, 2);
         imports.addPicker(body);
         label(body, R.string.privacy, 14, 22);
@@ -148,10 +149,12 @@ public final class MainActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(0, dp(8), 0, 0);
-        TextView height = label(header, R.string.keyboard_height, 16, 0);
+        TextView height = heading(header, R.string.keyboard_height, 16, 0);
         height.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
         TextView percent = label(header, 0, 16, 0);
         percent.setTextColor(getColor(R.color.lake));
+        // TalkBack reads the percentage inside the slider's own description.
+        percent.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         MaterialButton reset = new MaterialButton(this, null,
                 androidx.appcompat.R.attr.borderlessButtonStyle);
         reset.setId(R.id.reset_height);
@@ -180,6 +183,13 @@ public final class MainActivity extends Activity {
         });
         reset.setOnClickListener(v -> slider.setValue(Preferences.DEFAULT_HEIGHT));
         body.addView(slider);
+    }
+
+    // Lets TalkBack users jump between the sections with "by headings" navigation.
+    private TextView heading(LinearLayout parent, int id, int size, int gap) {
+        TextView label = label(parent, id, size, gap);
+        ViewCompat.setAccessibilityHeading(label, true);
+        return label;
     }
 
     private TextView label(LinearLayout parent, int id, int size, int gap) {

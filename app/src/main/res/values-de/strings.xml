@@ -7,6 +7,7 @@
     <string name="privacy">Soorsi funktioniert offline. Wörter bleiben auf diesem Gerät. Nachrichten werden nie gespeichert.</string>
     <string name="auto_space">Leerzeichen nach Satzzeichen</string>
     <string name="autocorrect">Tippfehler korrigieren</string>
+    <string name="typing">Tippen</string>
     <string name="undo">Die Löschtaste macht die Korrektur rückgängig.</string>
     <string name="vocabulary">Meine Wörter</string>
     <string name="word_hint">Neues Wort</string>
@@ -52,6 +53,7 @@
     <string name="no_picker">Auf diesem Gerät ist keine Dateiauswahl verfügbar.</string>
     <string name="no_words">Kein Wort kam in drei verschiedenen Nachrichten dieses Absenders vor.</string>
     <string name="review_title">Wörter zum Lernen auswählen</string>
+    <string name="word_count">%1$s, %2$d Nachrichten</string>
     <string name="review_help">Die Zahl zeigt, in wie vielen deiner Nachrichten das Wort vorkam. Nur ausgewählte Wörter und ihre Häufigkeiten werden gespeichert.</string>
     <string name="learn_count">Lernen (%1$d)</string>
     <string name="keyboard_theme">Tastaturdesign</string>
