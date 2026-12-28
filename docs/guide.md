@@ -11,6 +11,8 @@
 
 Tap a suggestion to complete a word. Soorsi adds a space at the end of a message and keeps existing spaces and punctuation in place. If the suggestion replaces what you typed, for example `h3llo` → `hello`, Backspace takes your spelling back. Hold a suggestion to save it under **My words**.
 
+You can leave out an umlaut while typing. For example, type `Lozarn` to see **Lozärn** or `gruezi` to see **grüezi**. Tap the suggestion to use it. When both spellings are words, typing `schon` keeps **schon** ahead of **schön**.
+
 To change an earlier word, tap inside it or select the whole word. The suggestion bar offers alternatives, even for words Soorsi already recognizes. Tap one to replace the word and keep the surrounding spaces and punctuation. Selecting part of a word or several words leaves the bar empty.
 
 When you tap near the edge of a letter, Soorsi also considers nearby keys. On the regular layout, if you type `wvag` with **v** just below **h** and **g** just below **t**, Soorsi can correct it to `what` when you press Space. You can still tap the suggestion with **Fix common typos** and **Learn as I type** turned off.
@@ -39,7 +41,7 @@ If a word appears in the English or German dictionary, any of the three phrase c
 
 The suggestion bar weighs how close your finger was to each letter on the current layout. For words of four letters or more it can combine two near misses. When there’s no good match, it also checks the example phrases for words with neighbouring letters. If the spelling is still unfamiliar, you can hold your typed word in the bar to save it.
 
-Automatic correction can replace two letters in a word of four or more letters when both taps landed near the intended keys. Short words need especially close taps. Longer words allow more leeway because more letters match. Each replacement must still be a neighbouring key on the Swiss QWERTZ layout. Soorsi also checks for a single slip, adjacent letters typed in reverse order and repeated taps.
+Automatic correction can replace two letters in a word of four or more letters when both taps landed near the intended keys. Short words need especially close taps. Longer words allow more leeway because more letters match. Each replacement must still be a neighbouring key on the Swiss QWERTZ layout. Soorsi also checks for a single slip, adjacent letters typed in reverse order and repeated taps. If those checks are inconclusive, it looks for a missing or extra letter. Examples include `chunsh → chunsch`, `Rechung → Rechnung` and `updte → update`.
 
 Soorsi considers word frequency and the previous one or two words. An automatic change needs a strong match and a clear lead over the next candidate. For example, `trst` could mean `test` or `trat`. A tap on **r** very close to **e**, or the preceding words `das ist ein`, can give `test` enough support to win.
 
@@ -79,11 +81,11 @@ Use **Prefer a spelling** to pair a form you see with the version you use, for e
 
 ### Learn as I type
 
-Finish a new word with Space, punctuation or Enter. After three uses, Soorsi offers it as a completion and protects it from autocorrection. The first two uses count only in memory while the keyboard service is running. Turning learning off clears pending counts. Accepted autocorrections and suggestions do not teach the keyboard a new word. Undo a correction and finish the word again to count your own spelling.
+Finish a new word with Space, punctuation or Enter. After three uses, Soorsi offers it as a completion and protects it from autocorrection. The first two uses count only in memory while the keyboard service is running. Deleting the space you just typed takes back a pending use. Turning learning off clears pending counts. Accepted autocorrections and suggestions do not teach the keyboard a new word. Undo a correction and finish the word again to count your own spelling.
 
-Soorsi learns individual words of 3–32 Latin letters with an optional initial capital. It combines upper- and lowercase variants. Paste, existing text and words containing numbers are excluded. Use **My words** for a spelling you want to save immediately.
+Soorsi learns individual words of 3–32 Latin letters, including mixed-case names such as `iPhone` and `eBay`. It combines upper- and lowercase variants. Paste, existing text and words containing numbers are excluded. Use **My words** for a spelling you want to save immediately.
 
-Open **Review learned words** to uncheck words and save. To forget them all, clear the selection, save and confirm. Words approved in earlier versions also appear here.
+Open **Review learned words** to see use counts. Uncheck any words to forget and tap **Save**. To forget them all, clear the selection, save and confirm. Words approved in earlier versions also appear here.
 
 ### Optional WhatsApp import
 
@@ -96,7 +98,7 @@ You can also add words manually from an export, even with **Learn as I type** of
 
 The reader supports common Android and iOS UTF-8 WhatsApp timestamp formats. It uses only the first line of each recognized message with the chosen label. Quoted or forwarded content can appear under your label, so review the list. It looks for Latin words of 3–32 letters, including ß and the apostrophe in `don't`, in at least three separate messages. Media, call and deleted-message notices are ignored. It folds case and offers the 300 most frequent matches. Repeated imports keep the greater count for each chosen word. Counts boost matching completions and existing phrase predictions. They cannot trigger an automatic correction.
 
-Choose a file up to 16 MiB. For ZIP exports, use a single text file and keep both the archive and its unpacked contents under this limit. A very large chat keeps its first 50 000 different words and its first 2 048 sender labels instead of failing.
+Choose a file up to 16 MiB. A ZIP export must contain one text file of up to 16 MiB unpacked. Soorsi skips other entries, up to 128 MiB unpacked in total. A very large chat keeps its first 50 000 different words and its first 2 048 sender labels instead of failing.
 
 ## Local vocabulary
 

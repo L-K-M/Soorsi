@@ -5,7 +5,24 @@ includes #2–22, #25–28, #30–41 and #43–56. The duplicate proposals #23, 
 and #42 were closed. We left out #29 to keep automatic learning quiet.
 Use the remaining ideas as a backlog and the tests as the record of current behaviour.
 
-## Integration checks from the review
+## Soorsi 0.11.0 integration
+
+The second review contributed #58–77 and #79–91. The domain fix from #90
+uses the existing cursor check to avoid duplicate spaces and keeps the casing
+from #59. It also covers the ellipsis and undo cases from the alternative #78.
+
+The combined tests cover interactions between the changes.
+
+- Cancel held keys and slides before reusing a keyboard in another field.
+  A password field must lose the Delete word action, even if it has the same
+  Enter key. Respect the app’s request for a newline over a custom action.
+- Refresh a tapped word when a selection collapses at its start. Checking
+  only the text before the cursor can leave the replacement target stale.
+- Skip the learning checks on Backspace when there are no pending words.
+- Check that all three actions in the saved words dialog fit at 320 and 780 dp
+  in English and German. A slide should give one tick at the new key.
+
+## Integration checks from the first review
 
 The following checks matter even where Git combines the files cleanly.
 
