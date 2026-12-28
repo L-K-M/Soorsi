@@ -531,6 +531,23 @@ public class KeyboardTest {
         assertEquals("Soorsi. hüt", editor.getText().toString());
     }
 
+    private void completeAt(String before, String after, String expected) {
+        editor.setText(before + after);
+        editor.setSelection(before.length());
+        ime.requestPredictions();
+        shadowOf(Looper.getMainLooper()).idle();
+        tap("Soorsi");
+        assertEquals(expected, editor.getText().toString());
+    }
+
+    @Test public void completionInsideAMessage() {
+        completeAt("z Soors", " am See", "z Soorsi am See");
+        completeAt("(z Soors", ")", "(z Soorsi)");
+        completeAt("z Soors", ".", "z Soorsi.");
+        completeAt("z Soors", "\nHoi", "z Soorsi \nHoi");
+        completeAt("z Soors", "", "z Soorsi ");
+    }
+
     private void render(View view, int width, int height, String name) throws IOException {
         view.measure(makeMeasureSpec(width, EXACTLY),
                 height == 0 ? makeMeasureSpec(0, UNSPECIFIED) : makeMeasureSpec(height, EXACTLY));

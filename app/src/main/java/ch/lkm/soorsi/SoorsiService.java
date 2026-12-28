@@ -240,15 +240,30 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (!active || !board.wantsSuggestions()) return;
         InputConnection ic = getCurrentInputConnection();
         offeredFor = ic == null ? null : before(ic);
-        if (offeredFor == null) board.clearSuggestions();
+        CharSequence next = offeredFor == null ? null : following(ic);
+        if (next == null || continuesWord(next)) {
+            offeredFor = null;
+            board.clearSuggestions();
+        }
         else board.suggest(model.suggest(Prediction.Context.parse(offeredFor), board.uppercase(), personal));
     }
 
-    // null means a selection, a mid-word cursor or an editor that can't supply context.
-    private static CharSequence safeFollowing(InputConnection ic) {
+    // null means a selection or an editor that can't supply context.
+    private static CharSequence following(InputConnection ic) {
         CharSequence selection = ic.getSelectedText(0);
         if (selection != null && selection.length() != 0) return null;
-        CharSequence next = ic.getTextAfterCursor(1, 0);
+        return ic.getTextAfterCursor(1, 0);
+    }
+
+    private static boolean continuesWord(CharSequence next) {
+        if (next.length() == 0) return false;
+        char c = next.charAt(0);
+        return Character.isLetterOrDigit(c) || c == '\'' || c == '’';
+    }
+
+    // Also null when the next character isn't whitespace.
+    private static CharSequence safeFollowing(InputConnection ic) {
+        CharSequence next = following(ic);
         return next != null && (next.length() == 0 || Character.isWhitespace(next.charAt(0))) ? next : null;
     }
 
@@ -260,14 +275,19 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private String replaceAtBoundary(InputConnection ic, String expected, String original,
                                      String replacement, boolean addSpace) {
         CharSequence next = safeFollowing(ic);
-        if (next == null || !expected.endsWith(original) || !expected.equals(before(ic))) return null;
+        if (next == null) return null;
         if (addSpace && next.length() == 0) replacement += " ";
+        return swap(ic, expected, original, replacement) ? replacement : null;
+    }
+
+    private static boolean swap(InputConnection ic, String expected, String original, String replacement) {
+        if (!expected.endsWith(original) || !expected.equals(before(ic))) return false;
         ic.beginBatchEdit();
         try {
-            if (!original.isEmpty() && !ic.deleteSurroundingText(original.length(), 0)) return null;
-            if (ic.commitText(replacement, 1)) return replacement;
+            if (!original.isEmpty() && !ic.deleteSurroundingText(original.length(), 0)) return false;
+            if (ic.commitText(replacement, 1)) return true;
             if (!original.isEmpty()) ic.commitText(original, 1);
-            return null;
+            return false;
         } finally {
             ic.endBatchEdit();
         }
@@ -395,9 +415,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         typedWord = "";
         Prediction.Context context = Prediction.Context.parse(offeredFor);
         String original = offeredFor;
-        if (replace(ic, original, context.prefix(), word + " ")) {
-            String after = original.substring(0, original.length() - context.prefix().length()) + word + " ";
-            automaticSpace = new AutoSpace(tail(after));
+        CharSequence next = following(ic);
+        // A line break still gets a space, so that you can carry on with that line.
+        boolean space = next != null && (next.length() == 0 || next.charAt(0) == '\n');
+        String inserted = space ? word + " " : word;
+        if (next != null && !continuesWord(next) && swap(ic, original, context.prefix(), inserted)) {
+            String after = original.substring(0, original.length() - context.prefix().length()) + inserted;
+            if (space) automaticSpace = new AutoSpace(tail(after));
             changed(true);
         } else requestPredictions();
     }
