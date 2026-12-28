@@ -6,6 +6,7 @@
     <string name="choose">Choose keyboard</string>
     <string name="choose_hint">Choose Soorsi to start typing in all three languages.</string>
     <string name="try_here">Try typing here</string>
+    <string name="gesture_hint">Drag the spacebar to move the cursor. Hold backspace to delete repeatedly.</string>
     <string name="example" translatable="false">Ech ha s Update installiert.</string>
     <string name="privacy">Soorsi works offline. Words stay on this device. Messages are never saved.</string>
     <string name="auto_space">Space after punctuation</string>

@@ -66,7 +66,8 @@ public final class MainActivity extends Activity {
         TextView title = label(body, 0, 38, 0);
         title.setText(getApplicationInfo().loadLabel(getPackageManager()));
         title.setLetterSpacing(-0.04f);
-        title.getPaint().setFakeBoldText(true);
+        title.setTypeface(android.graphics.Typeface.create(
+                android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD));
         TextView slogan = label(body, R.string.slogan, 22, 0);
         slogan.setTextColor(getColor(R.color.lake));
         label(body, R.string.languages, 15, 8);
@@ -85,6 +86,7 @@ public final class MainActivity extends Activity {
         sample.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE |
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         ((TextInputLayout) sample.getTag()).setPlaceholderText(getString(R.string.example));
+        label(body, R.string.gesture_hint, 14, 4);
 
         typingSwitch(body, R.string.auto_space, prefs.autoSpace())
                 .setOnCheckedChangeListener((v, on) -> prefs.setAutoSpace(on));
@@ -213,11 +215,6 @@ public final class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         updateSetup();
-    }
-
-    @Override public void onWindowFocusChanged(boolean focused) {
-        super.onWindowFocusChanged(focused);
-        if (focused) updateSetup();
     }
 
     private void updateSetup() {

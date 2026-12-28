@@ -4,6 +4,7 @@
     <string name="choose">Tastatur wählen</string>
     <string name="choose_hint">Wähle Soorsi, um in allen drei Sprachen zu schreiben.</string>
     <string name="try_here">Hier ausprobieren</string>
+    <string name="gesture_hint">Ziehe die Leertaste, um den Cursor zu bewegen. Halte die Löschtaste gedrückt, um wiederholt zu löschen.</string>
     <string name="privacy">Soorsi funktioniert offline. Wörter bleiben auf diesem Gerät. Nachrichten werden nie gespeichert.</string>
     <string name="auto_space">Leerzeichen nach Satzzeichen</string>
     <string name="autocorrect">Tippfehler korrigieren</string>
