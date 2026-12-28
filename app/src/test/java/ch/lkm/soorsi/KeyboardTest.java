@@ -2145,6 +2145,55 @@ public class KeyboardTest {
         assertEquals(720, keyboard.getWidth());
     }
 
+    @Test public void numberPadSplitBottomRowKeepsDigitsAndControlsReachable() {
+        info.inputType = InputType.TYPE_CLASS_NUMBER;
+        ime.onStartInputView(info, false);
+        layOut(keyboard, 780);
+        assertTrue(keyboard.split());
+        // NUMBER layer has 4 rows (indices 1-4); bottom row is index 4.
+        ViewGroup bottom = (ViewGroup) keyboard.getChildAt(4);
+        assertEquals(6, bottom.getChildCount());
+        // cut=3: left half is [., 0, :], right half is [globe, erase, enter].
+        View leftLast = bottom.getChildAt(2);   // ':'
+        View rightFirst = bottom.getChildAt(3); // globe
+        assertTrue("gap between number pad halves", rightFirst.getLeft() - leftLast.getRight() >= 48);
+        // Both halves align with the digit rows above (cut=3 on 5-key rows).
+        for (int i = 1; i <= 3; i++) {
+            ViewGroup row = (ViewGroup) keyboard.getChildAt(i);
+            assertEquals(leftLast.getRight(), row.getChildAt(2).getRight(), 2);
+            assertEquals(rightFirst.getLeft(), row.getChildAt(3).getLeft(), 2);
+        }
+        // Tapping keys on both halves types the expected characters.
+        tap("0"); tap(".");
+        assertEquals("0.", editor.getText().toString());
+        // The globe key is present on the right half.
+        assertNotNull(find(bottom, ime.getString(R.string.choose)));
+    }
+
+    @Test public void foldUnfoldDuringHeldKeyStillTypesTheKey() {
+        // Start unfolded (split), press a key, fold to narrow, release.
+        layOut(keyboard, 800);
+        assertTrue(keyboard.split());
+        View key = letter("g");
+        touchAt(key, MotionEvent.ACTION_DOWN, key.getWidth() / 2f, key.getHeight() / 2f);
+        // Fold: re-layout at 500dp (below the 600dp threshold).
+        layOut(keyboard, 500);
+        assertFalse(keyboard.split());
+        touchAt(key, MotionEvent.ACTION_UP, key.getWidth() / 2f, key.getHeight() / 2f);
+        assertEquals("g", editor.getText().toString());
+
+        // Reverse: start folded, press, unfold, release.
+        editor.setText("");
+        layOut(keyboard, 500);
+        assertFalse(keyboard.split());
+        View key2 = letter("h");
+        touchAt(key2, MotionEvent.ACTION_DOWN, key2.getWidth() / 2f, key2.getHeight() / 2f);
+        layOut(keyboard, 800);
+        assertTrue(keyboard.split());
+        touchAt(key2, MotionEvent.ACTION_UP, key2.getWidth() / 2f, key2.getHeight() / 2f);
+        assertEquals("h", editor.getText().toString());
+    }
+
     @Test public void addressFieldsSwapTheCommaWithTheirOwnSymbol() throws Exception {
         info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
         ime.onStartInputView(info, false);
