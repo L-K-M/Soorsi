@@ -97,9 +97,9 @@ public final class MainActivity extends Activity {
                 .setOnCheckedChangeListener((v, on) -> prefs.setAutoSpace(on));
         typingSwitch(body, R.string.autocorrect, prefs.correct())
                 .setOnCheckedChangeListener((v, on) -> prefs.setCorrect(on));
+        label(body, R.string.undo, 14, 0);
         typingSwitch(body, R.string.haptic, prefs.haptic())
                 .setOnCheckedChangeListener((v, on) -> prefs.setHaptic(on));
-        label(body, R.string.undo, 14, 0);
         typingSwitch(body, R.string.learning, prefs.learning())
                 .setOnCheckedChangeListener((v, on) -> prefs.setLearning(on));
         label(body, R.string.learning_help, 14, 0);

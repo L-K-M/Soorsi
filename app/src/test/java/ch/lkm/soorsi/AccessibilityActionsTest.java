@@ -214,6 +214,7 @@ public class AccessibilityActionsTest {
             @Override public void enter() {}
             @Override public void choose(String word) {}
             @Override public void switchKeyboard() {}
+            @Override public void cursorSettled() {}
             @Override public void moveCursor(int direction) { moves.append(direction > 0 ? 'R' : 'L'); }
             @Override public void requestPredictions() {}
         });

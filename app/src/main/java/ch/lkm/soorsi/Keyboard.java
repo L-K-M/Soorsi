@@ -35,6 +35,7 @@ final class Keyboard extends LinearLayout {
         void saveWord(String word);
         void switchKeyboard();
         void moveCursor(int direction);
+        void cursorSettled();
         void requestPredictions();
         void doubleSpace();
     }
@@ -71,6 +72,7 @@ final class Keyboard extends LinearLayout {
         for (int i = 0; i < suggestions.length; ++i) {
             Key k = key(bar, "", 1, Face.WORD, 16);
             k.setLongClickable(true);
+            k.setHapticFeedbackEnabled(haptic);
             // Keep the typed start and the telling end of a long compound.
             k.setEllipsize(TextUtils.TruncateAt.MIDDLE);
 
@@ -104,7 +106,11 @@ final class Keyboard extends LinearLayout {
         invalidate();
     }
 
-    void setHapticEnabled(boolean enabled) { haptic = enabled; }
+    void setHapticEnabled(boolean enabled) {
+        haptic = enabled;
+        // Android supplies its own long-click feedback for suggestions.
+        for (Key suggestion : suggestions) suggestion.setHapticFeedbackEnabled(enabled);
+    }
 
     void applyTheme(KeyTheme theme) {
         if (theme == art.theme) return;
@@ -236,11 +242,16 @@ final class Keyboard extends LinearLayout {
             }
             type(" ");
         });
-        space.action(R.id.cursor_left, R.string.cursor_left, () -> listener.moveCursor(-1));
-        space.action(R.id.cursor_right, R.string.cursor_right, () -> listener.moveCursor(1));
+        space.action(R.id.cursor_left, R.string.cursor_left, () -> stepCursor(-1));
+        space.action(R.id.cursor_right, R.string.cursor_right, () -> stepCursor(1));
         chars(bottom, abc ? "." : "'");
         enter(bottom, 1.8f);
         updateCase();
+    }
+
+    private void stepCursor(int direction) {
+        listener.moveCursor(direction);
+        listener.cursorSettled();
     }
 
     private void enter(LinearLayout row, float weight) {
@@ -286,11 +297,10 @@ final class Keyboard extends LinearLayout {
         if (lastShift != 0 && now - lastShift < 400) {
             setCapsLock(true);
             return;
-        } else {
-            upper = !upper;
-            locked = false;
-            lastShift = now;
         }
+        upper = !upper;
+        locked = false;
+        lastShift = now;
         updateCase();
         listener.requestPredictions();
     }
@@ -560,6 +570,8 @@ final class Keyboard extends LinearLayout {
                     owner.removeCallbacks(owner.capsLock);
                     owner.removeCallbacks(owner.save);
                     owner.armed = false;
+                    if (dragging && consumed) listener.cursorSettled();
+                    dragging = false;
                     if (click) owner.performClick();
                 }
             }
@@ -634,6 +646,8 @@ final class Keyboard extends LinearLayout {
 
         // Finish a sliding or overlapping character before starting the next one.
         private void rollOver() {
+            if (dragging && consumed) listener.cursorSettled();
+            dragging = false;
             Key owner = delegate != null ? delegate : this;
             boolean type = owner.typesCharacter() || owner.shift || owner.space && layer == Layer.ABC;
             if (!type && !owner.erase && owner.face != Face.WORD) return;
@@ -651,10 +665,7 @@ final class Keyboard extends LinearLayout {
         @Override public boolean performClick() { return super.performClick(); }
 
         @Override public boolean performLongClick() {
-            if (face == Face.WORD) {
-                consumed = true;
-                if (haptic) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            }
+            if (face == Face.WORD) consumed = true;
             return super.performLongClick();
         }
 
@@ -663,6 +674,8 @@ final class Keyboard extends LinearLayout {
             removeCallbacks(capsLock);
             armed = false;
             if (held == this) held = null;
+            if (dragging && consumed) listener.cursorSettled();
+            dragging = false;
             removeCallbacks(save);
             super.onDetachedFromWindow();
         }

@@ -44,7 +44,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if ("haptic".equals(key)) board.setHapticEnabled(prefs.haptic());
     };
     private Vocabulary personal = Vocabulary.EMPTY;
-    private boolean active, predict, multiLine;
+    private boolean active, predict, multiLine, movingCursor;
     private int action, capsMode;
     private String offeredFor, restoredText;
     // Text before the cursor right after a space tap changed it; used to verify
@@ -140,6 +140,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 && info.fieldId > 0 && ic != null && ic == fieldConnection
                 && (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT;
         spaceContext = null;
+        movingCursor = false;
         fieldConnection = ic;
         field = next;
         active = true;
@@ -182,6 +183,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private void reset() {
         active = false;
         field = null;
+        movingCursor = false;
         fieldConnection = null;
         learningAllowed = false;
         typedWord = "";
@@ -205,6 +207,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     @Override public void onUpdateSelection(int oldStart, int oldEnd, int start, int end, int from, int to) {
         super.onUpdateSelection(oldStart, oldEnd, start, end, from, to);
+        if (movingCursor && start == end) return;
         if (active && capsMode != 0) board.followCursor(shouldCapitalize());
         if (active && start != end) {
             typedWord = "";
@@ -261,9 +264,14 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private void refresh() {
         if (!active || !board.wantsSuggestions()) return;
         InputConnection ic = getCurrentInputConnection();
-        offeredFor = ic == null ? null : before(ic);
-        CharSequence next = offeredFor == null ? null : following(ic);
-        if (next == null || continuesWord(next)) {
+        suggest(ic == null ? null : before(ic), false);
+    }
+
+    private void suggest(String text, boolean checkedBoundary) {
+        InputConnection ic = getCurrentInputConnection();
+        CharSequence next = checkedBoundary ? "" : ic == null ? null : following(ic);
+        offeredFor = text;
+        if (text == null || next == null || continuesWord(next)) {
             offeredFor = null;
             board.clearSuggestions();
         }
@@ -315,10 +323,17 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         }
     }
 
-    private void changed(boolean checkCaps) {
+    private void changed(boolean checkCaps) { changed(checkCaps, null, false); }
+
+    // A boundary edit at a verified cursor leaves the text to its right unchanged.
+    // Reuse the result for display only. A later replacement still verifies both ends.
+    private void changed(boolean checkCaps, String after, boolean checkedBoundary) {
         offeredFor = null;
         if (checkCaps) board.autoShift(shouldCapitalize());
-        requestPredictions();
+        main.removeCallbacks(refresh);
+        if (!active || !board.wantsSuggestions() || model == null) return;
+        if (after == null) main.post(refresh);
+        else suggest(after, checkedBoundary);
     }
 
     private boolean followSpace(InputConnection ic, AutoSpace pending, String text) {
@@ -389,11 +404,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         prefs.saveLearned(saved);
     }
 
-    private boolean finishWord(InputConnection ic, String text, boolean mark, AutoSpace pending) {
+    private boolean finishWord(InputConnection ic, String text, boolean mark, AutoSpace pending, String current) {
         boolean correct = model != null && prefs.correct();
         boolean space = mark && prefs.autoSpace();
         if (!correct && !space && typedWord.isEmpty()) return false;
-        String current = before(ic);
         if (current == null || current.isEmpty()) return false;
         Prediction.Context context = correct ? Prediction.Context.parse(current) : null;
         String token = context == null ? "" : context.prefix();
@@ -430,14 +444,16 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
         boolean space = text.equals(" ");
-        // Restricted fields get no context reads and no stored context at all.
-        String prior = (space && predict) ? before(ic) : null;
         undo = null;
         AutoSpace pending = automaticSpace;
         automaticSpace = null;
         boolean mark = AutoSpace.punctuation(text);
         boolean handled = pending != null && followSpace(ic, pending, text);
-        if (!handled && predict && (space || mark)) handled = finishWord(ic, text, mark, pending);
+        String prior = null;
+        if (!handled && predict && (space || mark)) {
+            prior = before(ic);
+            handled = finishWord(ic, text, mark, pending, prior);
+        }
         restoredText = null;
         boolean committed = !handled && ic.commitText(text, 1);
         if (committed && pending != null) automaticSpace = pending.extend(text);
@@ -445,16 +461,14 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 && typedWord.length() < WordLearner.MAX_LENGTH) {
             typedWord += text;
         } else typedWord = "";
-        if (space && predict) {
-            // Remember the context only when this tap actually inserted a space,
-            // so a double-tap can verify its second tap refers to the same insertion.
-            String now = before(ic);
-            spaceContext = now != null && now.endsWith(" ") && !now.equals(prior) ? now : null;
-        } else {
-            spaceContext = null;
-        }
+        String after = null;
+        if (handled && undo != null) after = undo.before();
+        else if (handled && automaticSpace != null) after = automaticSpace.before();
+        else if (prior != null && (committed || handled)) after = tail(prior + text);
+        // A swallowed space after punctuation never arms the double-tap shortcut.
+        spaceContext = space && predict && after != null && after.endsWith(" ") ? after : null;
         changed(space || mark || (automaticSpace != null && automaticSpace.fresh())
-                || (capsMode & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0);
+                || (capsMode & InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0, after, handled);
     }
 
     // A held suggestion adds the word to My words; tap still completes it.
@@ -482,7 +496,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (next != null && !continuesWord(next) && swap(ic, original, context.prefix(), inserted)) {
             String after = original.substring(0, original.length() - context.prefix().length()) + inserted;
             automaticSpace = space ? new AutoSpace(tail(after)) : null;
-            changed(true);
+            changed(true, tail(after), true);
         } else requestPredictions();
     }
 
@@ -527,6 +541,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         restoredText = null;
         automaticSpace = null;
         typedWord = "";
+        spaceContext = null;
         CharSequence selection = ic.getSelectedText(0);
         if (selection != null && selection.length() != 0) {
             // Delete the selection only, as Backspace does.
@@ -575,9 +590,9 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private static boolean atEdge(InputConnection ic, int direction) {
         CharSequence selection = ic.getSelectedText(0);
         if (selection != null && selection.length() != 0) return false;
-        CharSequence before = ic.getTextBeforeCursor(1, 0), after = ic.getTextAfterCursor(1, 0);
-        CharSequence ahead = direction > 0 ? after : before, behind = direction > 0 ? before : after;
+        CharSequence ahead = direction > 0 ? ic.getTextAfterCursor(1, 0) : ic.getTextBeforeCursor(1, 0);
         if (ahead == null || ahead.length() != 0) return false;
+        CharSequence behind = direction > 0 ? ic.getTextBeforeCursor(1, 0) : ic.getTextAfterCursor(1, 0);
         // Terminals report no text at all but still need the arrow keys.
         return behind != null && behind.length() != 0 || ic.getExtractedText(new ExtractedTextRequest(), 0) != null;
     }
@@ -590,8 +605,14 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         restoredText = null;
         automaticSpace = null;
         spaceContext = null;
+        movingCursor = true;
+        main.removeCallbacks(refresh);
         sendDownUpKeyEvents(direction > 0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
-        changed(true);
+    }
+
+    @Override public void cursorSettled() {
+        movingCursor = false;
+        if (active) changed(true);
     }
 
     @Override public void switchKeyboard() {

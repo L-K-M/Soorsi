@@ -875,6 +875,17 @@ public class KeyboardTest {
         assertEquals("Soorsisch ", editor.getText().toString());
     }
 
+    @Test public void vibrationSettingAlsoControlsSuggestionLongPress() {
+        View suggestion = ((ViewGroup) keyboard.getChildAt(0)).getChildAt(0);
+        Preferences settings = new Preferences(ime);
+        settings.setHaptic(false);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(suggestion.isHapticFeedbackEnabled());
+        settings.setHaptic(true);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(suggestion.isHapticFeedbackEnabled());
+    }
+
     @Test public void aChangingSuggestionCancelsThePendingHold() {
         try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
             activity.get().setContentView(keyboard);
