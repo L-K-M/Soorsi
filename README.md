@@ -14,7 +14,7 @@ Soorsi is an offline Android keyboard for typing Swiss German, Swiss Standard Ge
 
 Type `Ech ha grad s Up` in **Try typing here** and tap **Update**. Soorsi ranks suggestions using your taps, the previous one or two words, word frequency and your saved spellings. After a space, it suggests the next word.
 
-Tap inside an earlier word to see replacements. On wide screens the [keyboard splits for thumb typing](docs/guide.md#keyboard-height-and-spacing), with a spacebar on each side.
+Tap inside an earlier word to see replacements. On wide screens the [keyboard splits for thumb typing](docs/guide.md#keyboard-height-and-spacing), with a spacebar on each side. Tap the faint keys with the other thumb or drag in the middle to move the cursor. Hold first to select text.
 
 ## How autocorrection works
 

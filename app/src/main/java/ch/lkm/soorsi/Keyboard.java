@@ -11,7 +11,9 @@ import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewConfiguration;
 import android.util.TypedValue;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -38,14 +40,19 @@ final class Keyboard extends LinearLayout {
         void choose(String word);
         void saveWord(String word);
         void switchKeyboard();
-        void moveCursor(int direction);
+        void arrow(int code, boolean select);
+        default void moveCursor(int direction) {
+            arrow(direction > 0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT, false);
+        }
         void cursorSettled();
         void requestPredictions();
         void doubleSpace();
     }
 
     private enum Layer { ABC, SYMBOLS, MORE, NUMBER }
-    private static final int SPLIT_WIDTH_DP = 600, HALF_WIDTH_DP = 264;
+    private static final int CURSOR_STEP_DP = 14;
+    static final int SPLIT_WIDTH_DP = 600;
+    private static final int HALF_WIDTH_DP = 264;
     private static final int MIN_ROW_DP = 28, MIN_DIGIT_DP = 26, MIN_SUGGESTION_DP = 36;
     private final Listener listener;
     private final Paint focusRing = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -55,6 +62,7 @@ final class Keyboard extends LinearLayout {
     private int leftSpacing, rightSpacing, bottomSpacing;
     private KeyArt art;
     private final LinearLayout bar;
+    private final SplitPad pad;
     private Layer layer;
     private Key shiftKey, enterKey, firstSpace, secondSpace, held;
     // Latest point of the held finger, in case another key commits it before ACTION_UP.
@@ -84,6 +92,11 @@ final class Keyboard extends LinearLayout {
         setBackgroundColor(art.background);
         setWillNotDraw(false);
         applySpacing(prefs);
+        // The last child overlays only the gap. Android can route a second thumb
+        // to another key even while the first thumb is still on the pad.
+        pad = new SplitPad(context);
+        pad.setVisibility(GONE);
+        addView(pad, new LayoutParams(0, 0));
         bar = row(0);
         applyHeight(prefs.heightPercent());
         styleBar();
@@ -127,7 +140,7 @@ final class Keyboard extends LinearLayout {
         digitHeight = dp(Math.max(MIN_DIGIT_DP, digits * scale));
         suggestionHeight = dp(Math.max(MIN_SUGGESTION_DP, suggestions * scale));
         ((LayoutParams) bar.getLayoutParams()).weight = suggestionHeight;
-        for (int i = 1; i < getChildCount(); i++) {
+        for (int i = 1; i < rowCount(); i++) {
             ((LayoutParams) getChildAt(i).getLayoutParams()).weight =
                     i == 1 && layer != Layer.NUMBER ? digitHeight : rowHeight;
         }
@@ -163,15 +176,38 @@ final class Keyboard extends LinearLayout {
         if (gap != lastSplitGap || layer != lastSplitLayer) {
             lastSplitGap = gap;
             lastSplitLayer = layer;
+            pad.finish(false);
+            pad.setVisibility(split && layer != null ? VISIBLE : GONE);
             if (secondSpace != null) secondSpace.setVisibility(split ? VISIBLE : GONE);
             updateSpacebarLabels();
-            for (int i = 1; i < getChildCount(); i++) {
+            for (int i = 1; i < rowCount(); i++) {
                 LinearLayout row = (LinearLayout) getChildAt(i);
-                int cut = layer == Layer.NUMBER ? 3 : i == 5 ? 4 : 5;
-                splitRow(row, cut, gap);
+                splitRow(row, splitIndex(i), gap);
             }
         }
         super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+    }
+
+    int rowCount() { return getChildCount() - 1; }
+
+    private int splitIndex(int row) { return layer == Layer.NUMBER ? 3 : row == 5 ? 4 : 5; }
+
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (pad.getVisibility() != VISIBLE) return;
+        // Rounding weighted keys can shift an edge by a pixel between rows.
+        // Only cover the gap shared by all rows, never a real key or the bar.
+        int l = 0, r = getWidth();
+        for (int i = 1; i < rowCount(); i++) {
+            LinearLayout row = (LinearLayout) getChildAt(i);
+            int cut = splitIndex(i);
+            l = Math.max(l, row.getLeft() + row.getChildAt(cut - 1).getRight());
+            r = Math.min(r, row.getLeft() + row.getChildAt(cut).getLeft());
+        }
+        int t = getChildAt(1).getTop(), b = getChildAt(rowCount() - 1).getBottom();
+        pad.measure(MeasureSpec.makeMeasureSpec(r - l, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(b - t, MeasureSpec.EXACTLY));
+        pad.layout(l, t, r, b);
     }
 
     // Keep one set of keys when a fold or window resize crosses the threshold.
@@ -202,7 +238,8 @@ final class Keyboard extends LinearLayout {
         art = new KeyArt(getContext(), theme);
         setBackgroundColor(art.background);
         styleBar();
-        for (int row = 0; row < getChildCount(); row++) {
+        pad.invalidate();
+        for (int row = 0; row < rowCount(); row++) {
             LinearLayout keys = (LinearLayout) getChildAt(row);
             for (int i = 0; i < keys.getChildCount(); i++) ((Key) keys.getChildAt(i)).style();
         }
@@ -250,6 +287,7 @@ final class Keyboard extends LinearLayout {
 
     // Reused keys must release their old gesture before the next field can receive input.
     void cancelGesture() {
+        pad.finish(false);
         if (held == null) return;
         held.cancelGesture();
         held = null;
@@ -258,6 +296,11 @@ final class Keyboard extends LinearLayout {
 
     boolean started() { return layer != null; }
     boolean split() { return split; }
+    void setLineNavigation(boolean enabled) {
+        if (pad.lines == enabled) return;
+        pad.lines = enabled;
+        pad.invalidate();
+    }
     boolean wantsSuggestions() { return predict && layer == Layer.ABC; }
     boolean uppercase() { return upper; }
 
@@ -350,6 +393,8 @@ final class Keyboard extends LinearLayout {
     }
 
     private void show(Layer next) {
+        pad.finish(false);
+        pad.setVisibility(GONE);
         layer = next;
         lastSpace = 0;
         lastSplitGap = -1;
@@ -359,7 +404,7 @@ final class Keyboard extends LinearLayout {
         enterKey = null;
         firstSpace = null;
         secondSpace = null;
-        removeViews(1, getChildCount() - 1);
+        removeViews(1, rowCount() - 1);
         bar.setVisibility(predict ? VISIBLE : GONE);
         if (!wantsSuggestions()) clearSuggestions();
         if (layer == Layer.NUMBER) {
@@ -521,6 +566,7 @@ final class Keyboard extends LinearLayout {
     }
 
     private void updateCase() {
+        pad.invalidate();
         if (shiftKey == null) return;
         shiftKey.face = upper ? Face.ACTION : Face.CONTROL;
         shiftKey.icon(locked ? R.drawable.caps : R.drawable.shift);
@@ -545,7 +591,7 @@ final class Keyboard extends LinearLayout {
 
     private LinearLayout row(int weight) {
         LinearLayout row = new LinearLayout(getContext());
-        addView(row, new LayoutParams(-1, 0, weight));
+        addView(row, rowCount(), new LayoutParams(-1, 0, weight));
         return row;
     }
 
@@ -556,6 +602,180 @@ final class Keyboard extends LinearLayout {
     }
 
     private int dp(float n) { return Math.round(getResources().getDisplayMetrics().density * n); }
+
+    private final class SplitPad extends View {
+        private int pointer = -1;
+        private float cursorX, cursorY;
+        private Key pending;
+        private boolean moving, selecting, lines, sentArrow;
+        private final Runnable select = () -> {
+            if (pointer == -1 || moving) return;
+            pending = null;
+            selecting = true;
+            if (haptic) performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            invalidate();
+        };
+
+        SplitPad(Context context) {
+            super(context);
+            setContentDescription(context.getString(R.string.trackpad));
+            setFocusable(true);
+        }
+
+        // The faint key beside H is G, sized like H. Reserve an inert centre even
+        // at the minimum gap. Never mirror a control, Space or an editor action.
+        private int strip(Key near) {
+            return Math.min(Math.min(near.getWidth(), dp(48)), (getWidth() - dp(12)) / 2);
+        }
+
+        private Key target(float x, float y) {
+            for (int i = 1; i < rowCount(); i++) {
+                LinearLayout row = (LinearLayout) getChildAt(i);
+                if (y + getTop() < row.getTop() || y + getTop() >= row.getBottom()) continue;
+                int cut = splitIndex(i);
+                Key a = (Key) row.getChildAt(cut - 1), b = (Key) row.getChildAt(cut);
+                if (!a.typesCharacter() || !b.typesCharacter()) return null;
+                if (x < strip(a)) return b;
+                if (getWidth() - x <= strip(b)) return a;
+                return null;
+            }
+            return null;
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            int w = getWidth();
+            for (int i = 1; i < rowCount(); i++) {
+                LinearLayout row = (LinearLayout) getChildAt(i);
+                int cut = splitIndex(i);
+                Key a = (Key) row.getChildAt(cut - 1), b = (Key) row.getChildAt(cut);
+                if (!a.typesCharacter() || !b.typesCharacter()) continue;
+                int y = row.getTop() - getTop();
+                art.echo(canvas, 0, y, strip(a), row.getHeight(), b.getText(), pending == b);
+                art.echo(canvas, w - strip(b), y, strip(b), row.getHeight(), a.getText(), pending == a);
+            }
+            View bottom = getChildAt(rowCount() - 1);
+            art.trackpad(canvas, w, getHeight(), bottom.getHeight(), moving, selecting, lines);
+            if (isFocused()) {
+                focusRing.setColor(art.ink(Face.WORD));
+                canvas.drawRoundRect(dp(1), dp(1), w - dp(1), getHeight() - dp(1),
+                        dp(6), dp(6), focusRing);
+            }
+        }
+
+        @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            action(info, R.id.cursor_left, R.string.cursor_left);
+            action(info, R.id.cursor_right, R.string.cursor_right);
+            action(info, R.id.select_left, R.string.select_left);
+            action(info, R.id.select_right, R.string.select_right);
+            if (lines) {
+                action(info, R.id.cursor_up, R.string.cursor_up);
+                action(info, R.id.cursor_down, R.string.cursor_down);
+                action(info, R.id.select_up, R.string.select_up);
+                action(info, R.id.select_down, R.string.select_down);
+            }
+        }
+
+        private void action(AccessibilityNodeInfo info, int id, int label) {
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(id, getContext().getString(label)));
+        }
+
+        @Override public boolean performAccessibilityAction(int action, Bundle arguments) {
+            int code;
+            if (action == R.id.cursor_left || action == R.id.select_left) code = KeyEvent.KEYCODE_DPAD_LEFT;
+            else if (action == R.id.cursor_right || action == R.id.select_right) code = KeyEvent.KEYCODE_DPAD_RIGHT;
+            else if (lines && (action == R.id.cursor_up || action == R.id.select_up)) code = KeyEvent.KEYCODE_DPAD_UP;
+            else if (lines && (action == R.id.cursor_down || action == R.id.select_down)) code = KeyEvent.KEYCODE_DPAD_DOWN;
+            else return super.performAccessibilityAction(action, arguments);
+            if (getVisibility() != VISIBLE) return false;
+            listener.arrow(code, action == R.id.select_left || action == R.id.select_right
+                    || action == R.id.select_up || action == R.id.select_down);
+            listener.cursorSettled();
+            return true;
+        }
+
+        @android.annotation.SuppressLint("ClickableViewAccessibility") // Taps click the original key.
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            int index = event.getActionIndex();
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                    finish(event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN);
+                    if (held != null) {
+                        held.rollOver();
+                        held = null;
+                    }
+                    pointer = event.getPointerId(index);
+                    cursorX = event.getX(index);
+                    cursorY = event.getY(index);
+                    pending = target(cursorX, cursorY);
+                    postDelayed(select, ViewConfiguration.getLongPressTimeout());
+                    invalidate();
+                }
+                case MotionEvent.ACTION_MOVE -> {
+                    if (pointer == -1) return true;
+                    int i = event.findPointerIndex(pointer);
+                    if (i >= 0) drag(event.getX(i), event.getY(i));
+                }
+                case MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                    if (event.getPointerId(index) == pointer) {
+                        boolean cancelled = Build.VERSION.SDK_INT >= 33
+                                && (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0;
+                        if (!cancelled) drag(event.getX(index), event.getY(index));
+                        finish(!cancelled);
+                    }
+                }
+                case MotionEvent.ACTION_CANCEL -> finish(false);
+            }
+            return true;
+        }
+
+        private void drag(float x, float y) {
+            int step = dp(CURSOR_STEP_DP), line = dp(32);
+            float dx = x - cursorX, dy = y - cursorY;
+            if (!moving) {
+                int threshold = Math.max(step, ViewConfiguration.get(getContext()).getScaledTouchSlop());
+                if (Math.max(Math.abs(dx), Math.abs(dy)) < threshold) return;
+                removeCallbacks(select);
+                pending = null;
+                moving = true;
+                invalidate();
+            }
+            // Each step drops drift on the other axis. A thumb can turn a corner
+            // without an accumulated sideways error after moving several lines.
+            boolean vertical = lines && Math.abs(dy) > Math.abs(dx) * 1.5f;
+            if (vertical && Math.abs(dy) < line) return;
+            if (!vertical && Math.abs(dx) < step) return;
+            boolean forward = (vertical ? dy : dx) > 0;
+            int code = vertical ? (forward ? KeyEvent.KEYCODE_DPAD_DOWN : KeyEvent.KEYCODE_DPAD_UP)
+                    : (forward ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
+            int count = (int) (vertical ? Math.abs(dy)/line : Math.abs(dx)/step);
+            cursorX = vertical ? x : cursorX + count * (forward ? step : -step);
+            cursorY = vertical ? cursorY + count * (forward ? line : -line) : y;
+            sentArrow = true;
+            for (int i = 0; i < count && pointer != -1; ++i) {
+                listener.arrow(code, selecting);
+                if (haptic) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            }
+        }
+
+        void finish(boolean tap) {
+            if (pointer == -1) return;
+            removeCallbacks(select);
+            Key key = pending;
+            boolean settle = sentArrow;
+            pointer = -1;
+            pending = null;
+            moving = selecting = sentArrow = false;
+            invalidate();
+            if (settle) listener.cursorSettled();
+            if (tap && key != null) key.performClick();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            finish(false);
+            super.onDetachedFromWindow();
+        }
+    }
 
     // Draw the gap inside the hit area so that touches between keycaps still type.
     // InputMethodService supplies a platform IME theme without AppCompat attributes.
@@ -735,6 +955,7 @@ final class Keyboard extends LinearLayout {
         @Override public boolean onTouchEvent(MotionEvent event) {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN -> {
+                    pad.finish(true);
                     delegate = null;
                     if (held != null && held != this) held.rollOver();
                     held = this;
@@ -765,7 +986,7 @@ final class Keyboard extends LinearLayout {
                             // Consume the tap only once a full cursor step has been sent.
                             dragging = true;
                         }
-                        int step = dp(14);
+                        int step = dp(CURSOR_STEP_DP);
                         while (dragging && Math.abs(event.getX() - cursorX) >= step) {
                             int direction = event.getX() > cursorX ? 1 : -1;
                             listener.moveCursor(direction);

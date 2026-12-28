@@ -215,7 +215,9 @@ public class AccessibilityActionsTest {
             @Override public void choose(String word) {}
             @Override public void switchKeyboard() {}
             @Override public void cursorSettled() {}
-            @Override public void moveCursor(int direction) { moves.append(direction > 0 ? 'R' : 'L'); }
+            @Override public void arrow(int code, boolean select) {
+                moves.append(code == KeyEvent.KEYCODE_DPAD_RIGHT ? 'R' : 'L');
+            }
             @Override public void requestPredictions() {}
         });
         board.start(false, false, EditorInfo.IME_ACTION_DONE, false);
@@ -308,6 +310,23 @@ public class AccessibilityActionsTest {
             assertEquals("inputType " + field[0], "ech ha", editor.getText().toString());
             editor.setText("");
         }
+    }
+
+    @Test public void splitPadDoesNotReadPrivateTextOrOfferLineMotion() {
+        start(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE, 0);
+        keyboard.measure(View.MeasureSpec.makeMeasureSpec(780, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        keyboard.layout(0, 0, 780, keyboard.getMeasuredHeight());
+        View pad = key(ime.getString(R.string.trackpad));
+        assertEquals(List.of(R.id.cursor_left, R.id.cursor_right, R.id.select_left, R.id.select_right),
+                appActions(pad));
+        connection.reads = 0;
+        assertTrue(pad.performAccessibilityAction(R.id.select_left, null));
+        assertTrue(pad.performAccessibilityAction(R.id.cursor_right, null));
+        assertFalse(pad.performAccessibilityAction(R.id.cursor_up, null));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0, connection.reads);
     }
 
     @Test public void sameActionSwitchingToAndFromPasswordRefreshesBackspace() {

@@ -27,6 +27,7 @@ final class KeyArt {
     private final float density;
     private final Context context;
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint hint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private static Bitmap cachedSkull;
 
@@ -184,6 +185,71 @@ final class KeyArt {
         if (!hasBanner && decorated && face == Face.SPACE && skull != null) {
             skullPair(c, width, height, 22, 6);
         }
+    }
+
+    // Lighter copies of the next key across the split, with the same case as the real key.
+    void echo(Canvas c, int x, int y, int w, int h, CharSequence label, boolean down) {
+        int ink = ink(Face.WORD);
+        float inset = Math.min(w * .08f, 3 * density), r = Math.min(w * .3f, 8 * density);
+        hint.setColor(ink);
+        hint.setAlpha(down ? 255 : 24);
+        c.drawRoundRect(x + inset, y + inset, x + w - inset, y + h - inset, r, r, hint);
+        hint.setColor(down ? background : ink);
+        if (!down) hint.setAlpha(theme == KeyTheme.BUBBLEGUM ? 230 : 195);
+        hint.setTextAlign(Paint.Align.CENTER);
+        hint.setTextSize(Math.min(Math.min(h * .48f, w * .8f),
+                16 * context.getResources().getDisplayMetrics().scaledDensity));
+        c.drawText(label, 0, label.length(), x + w/2f,
+                y + (h - hint.ascent() - hint.descent())/2, hint);
+    }
+
+    // The cursor grip moves between the two spacebars when the split is narrow.
+    void trackpad(Canvas c, int width, int height, int bottom, boolean moving, boolean selecting, boolean lines) {
+        float w = width / density, h = height / density;
+        boolean compact = w < 152;
+        c.save();
+        c.translate(width/2f, compact ? height - bottom/2f : height/2f);
+        c.scale(density, density);
+        int ink = ink(Face.WORD);
+        if (!compact) {
+            int cols = Math.min(7, (int)((w/2 - 56) / 10));
+            int rows = Math.min(9, (int)((h/2 - 12) / 10));
+            for (int i = -cols; i <= cols; ++i) {
+                for (int j = -rows; j <= rows; ++j) {
+                    if (Math.abs(j) <= 2 && Math.abs(i) <= 3) continue;
+                    circle(c, i*10, j*10, 1.15f, (ink & 0xffffff) | (moving ? 0x66000000 : 0x30000000));
+                }
+            }
+        }
+        float scale = compact ? Math.min(1, Math.min((w-6)/52, bottom/((lines ? 50 : 26)*density))) : 1;
+        c.scale(scale, scale);
+        int accent = switch (theme) {
+            case MEMPHIS -> PINK;
+            case SKULL -> SLIME;
+            case BUBBLEGUM -> 0xffab175c;
+            case SUNSET -> ICE;
+            case CLASSIC -> context.getColor(R.color.lake);
+        };
+        if (selecting) box(c, -8, -9, 8, 9, 2, accent);
+        int mark = moving && !selecting ? accent : ink;
+        for (int side = -1; side <= 1; side += 2) {
+            c.save();
+            c.scale(side, 1);
+            shape(c, ink, 15,-5, 18,-5, 23,0, 18,5, 15,5, 20,0);
+            c.restore();
+            if (lines) {
+                c.save();
+                c.scale(1, side);
+                shape(c, ink, -5,15, 0,20, 5,15, 5,18, 0,23, -5,18);
+                c.restore();
+            }
+        }
+        for (int x = selecting ? -8 : 0; x <= 8; x += 16) {
+            box(c, x-1.4f, -9, x+1.4f, 9, 1, mark);
+            box(c, x-4.5f, -10, x+4.5f, -7.5f, 1, mark);
+            box(c, x-4.5f, 7.5f, x+4.5f, 10, 1, mark);
+        }
+        c.restore();
     }
 
     // Reserve the middle of each prediction slot for text, even when the art is dense.

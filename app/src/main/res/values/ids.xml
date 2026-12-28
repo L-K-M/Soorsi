@@ -15,4 +15,10 @@
     <item type="id" name="caps_lock"/>
     <item type="id" name="cursor_left"/>
     <item type="id" name="cursor_right"/>
+    <item type="id" name="select_left"/>
+    <item type="id" name="select_right"/>
+    <item type="id" name="cursor_up"/>
+    <item type="id" name="cursor_down"/>
+    <item type="id" name="select_up"/>
+    <item type="id" name="select_down"/>
 </resources>

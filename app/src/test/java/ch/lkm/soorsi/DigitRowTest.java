@@ -179,7 +179,7 @@ public class DigitRowTest {
         @Override public void switchKeyboard() { pickerRequests++; }
         @Override public void saveWord(String word) {}
         @Override public void cursorSettled() {}
-        @Override public void moveCursor(int direction) {}
+        @Override public void arrow(int code, boolean select) {}
         @Override public void requestPredictions() {}
         @Override public void doubleSpace() {}
     }

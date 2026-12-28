@@ -102,7 +102,8 @@ public final class MainActivity extends Activity {
         sample.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE |
                 InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         ((TextInputLayout) sample.getTag()).setPlaceholderText(getString(R.string.example));
-        label(body, R.string.gesture_hint, 14, 4);
+        boolean wide = getResources().getConfiguration().screenWidthDp >= Keyboard.SPLIT_WIDTH_DP;
+        label(body, wide ? R.string.split_hint : R.string.gesture_hint, 14, 4);
 
         heading(body, R.string.typing, 20, 24);
         typingSwitch(body, R.string.auto_space, prefs.autoSpace())

@@ -1949,7 +1949,7 @@ public class KeyboardTest {
         assertEquals(Boolean.FALSE, ReflectionHelpers.getField(keyboard, "locked"));
     }
 
-    private void layOut(Keyboard board, int width) {
+    private void layOut(View board, int width) {
         board.measure(makeMeasureSpec(width, EXACTLY), makeMeasureSpec(0, UNSPECIFIED));
         board.layout(0, 0, width, board.getMeasuredHeight());
     }
@@ -2208,6 +2208,7 @@ public class KeyboardTest {
         try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
             View content = activity.get().findViewById(android.R.id.content);
             render(content,360,800,"setup");
+            assertNull(find(content, ime.getString(R.string.split_hint)));
             ((EditText) content.findViewById(R.id.spelling)).setText("Soorsisch");
             find(content, ime.getString(R.string.add)).performClick();
             assertTrue(new Preferences(ime).words().contains("Soorsisch"));
@@ -2252,6 +2253,271 @@ public class KeyboardTest {
         render(keyboard, 780, 0, "split-number");
         tap("7"); tap("0");
         assertEquals("A p 70", editor.getText().toString());
+    }
+
+    // Coordinates are relative to the inner edge of the actual key, including side spacing.
+    private float insideGap(View key, int offset) {
+        View row = (View) key.getParent();
+        return row.getLeft() + (offset < 0 ? key.getLeft() : key.getRight()) + offset;
+    }
+
+    private float rowCentre(View key) {
+        View row = (View) key.getParent();
+        return row.getTop() + row.getHeight() / 2f;
+    }
+
+    private void gapTap(String beside, int offset) {
+        View key = find(keyboard, beside);
+        float x = insideGap(key, offset), y = rowCentre(key);
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, x, y);
+        touchAt(keyboard, MotionEvent.ACTION_UP, x, y);
+    }
+
+    @Test public void splitEdgesContinueTheRowUnderEitherThumb() {
+        layOut(keyboard, 780);
+        gapTap("h", -22);
+        gapTap("g", 26);
+        gapTap("t", 24);
+        gapTap("z", -22);
+        gapTap("b", -22);
+        gapTap("v", 22);
+        gapTap("6", -24);
+        gapTap("5", 24);
+        tap(ime.getString(R.string.shift));
+        gapTap("H", -2);
+        gapTap("g", 2);
+        assertEquals("ghztvb56Gh", editor.getText().toString());
+        assertFalse(keyboard.uppercase());
+        gapTap("g", 85);
+        gapTap("h", -85);
+        gapTap(ime.getString(R.string.space_left), 12);
+        assertEquals("ghztvb56Gh", editor.getText().toString());
+    }
+
+    @Test public void splitCopiesUseTheSameDialectSuggestionsAsRegularKeys() {
+        layOut(keyboard, 780);
+        gapTap("h", -20);
+        tap("r"); tap("u"); tap("e");
+        gapTap("t", 20);
+        tap("i");
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("gruezi", editor.getText().toString());
+        assertEquals("grüezi", firstSuggestion());
+        tap("grüezi");
+        assertEquals("grüezi ", editor.getText().toString());
+    }
+
+    @Test public void splitEdgeTargetsFollowTheLayerAndNeverMirrorActions() {
+        tap("?123");
+        layOut(keyboard, 780);
+        gapTap("ê", 12);
+        gapTap("î", -12);
+        tap("=<");
+        layOut(keyboard, 780);
+        gapTap("π", -12);
+        gapTap("√", 12);
+        info.inputType = InputType.TYPE_CLASS_NUMBER;
+        ime.onStartInputView(info, false);
+        layOut(keyboard, 780);
+        gapTap("+", -32);
+        gapTap("3", 32);
+        gapTap(":", 24);
+        gapTap(ime.getString(R.string.choose), -24);
+        assertEquals("îê√π3+", editor.getText().toString());
+    }
+
+    @Test public void splitGapKeepsCentreClearWithAsymmetricInsetsAndCancelsOnFold() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        prefs.setSize(Size.LEFT, 60);
+        prefs.setSize(Size.RIGHT, 4);
+        shadowOf(Looper.getMainLooper()).idle();
+        render(keyboard, 600, 0, "split-tight");
+        gapTap("g", 12);
+        gapTap("h", -12);
+        gapTap("g", 24);
+        View h = letter("h");
+        float x = insideGap(h, -10), y = rowCentre(h);
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, x, y);
+        layOut(keyboard, 599);
+        touchAt(keyboard, MotionEvent.ACTION_UP, x, y);
+        layOut(keyboard, 600);
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, x, y);
+        ime.onStartInputView(info, false);
+        touchAt(keyboard, MotionEvent.ACTION_UP, x, y);
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, x, y);
+        touchAt(keyboard, MotionEvent.ACTION_CANCEL, x, y);
+        assertEquals("hg", editor.getText().toString());
+    }
+
+    @Test public void splitDragCanStartOnAnEdgeAndContinueOverKeys() {
+        layOut(keyboard, 780);
+        editor.setText("Ech bi z Soorsi");
+        editor.setSelection(5);
+        List<Integer> keys = recordKeys(ime.getCurrentInputConnection());
+        float x = insideGap(letter("h"), -10), y = rowCentre(letter("h"));
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, x, y);
+        touchAt(keyboard, MotionEvent.ACTION_MOVE, x + 43, y + 4);
+        touchAt(keyboard, MotionEvent.ACTION_MOVE, x + 13, y);
+        touchAt(keyboard, MotionEvent.ACTION_UP, x + 13, y);
+        assertEquals(List.of(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT,
+                KeyEvent.KEYCODE_DPAD_LEFT), keys);
+        assertFalse((boolean) ReflectionHelpers.getField(ime, "movingCursor"));
+        assertEquals("Ech bi z Soorsi", editor.getText().toString());
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, x, y);
+        touchAt(keyboard, MotionEvent.ACTION_MOVE, x - 8, y + 4);
+        touchAt(keyboard, MotionEvent.ACTION_UP, x - 8, y + 4);
+        assertEquals("Ech bgi z Soorsi", editor.getText().toString());
+    }
+
+    // Route the IME's arrows to the Android EditText just as a window would.
+    private void deliverArrows() {
+        ReflectionHelpers.setField(ime, "mStartedInputConnection",
+                new InputConnectionWrapper(ime.getCurrentInputConnection(), false) {
+                    @Override public boolean sendKeyEvent(KeyEvent event) {
+                        return editor.dispatchKeyEvent(event);
+                    }
+                });
+        editor.setLayoutParams(new ViewGroup.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT));
+        layOut(editor, 400);
+    }
+
+    @Test @Config(qualifiers="w780dp-h800dp-mdpi")
+    public void splitHoldSelectsAndReversesWithoutLeavingShiftDown() throws Exception {
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            editor.setText("Ech bi z Soorsi");
+            editor.setSelection(3);
+            deliverArrows();
+            holdFor(70);
+            layOut(keyboard, 780);
+            float x = 390, y = rowCentre(letter("g"));
+            touchAt(keyboard, MotionEvent.ACTION_DOWN, x, y);
+            holdFor(700);
+            render(keyboard, 780, 0, "split-select");
+            touchAt(keyboard, MotionEvent.ACTION_MOVE, x - 43, y);
+            assertEquals(3, editor.getSelectionStart());
+            assertEquals(0, editor.getSelectionEnd());
+            touchAt(keyboard, MotionEvent.ACTION_UP, x - 28, y);
+            assertEquals(3, editor.getSelectionStart());
+            assertEquals(1, editor.getSelectionEnd());
+            assertFalse((boolean) ReflectionHelpers.getField(ime, "movingCursor"));
+            editor.setSelection(4);
+            touchAt(keyboard, MotionEvent.ACTION_DOWN, x, y);
+            touchAt(keyboard, MotionEvent.ACTION_UP, x + 28, y);
+            assertEquals(6, editor.getSelectionStart());
+            assertEquals(6, editor.getSelectionEnd());
+            assertEquals("Ech bi z Soorsi", editor.getText().toString());
+        }
+    }
+
+    private void twoThumbs(int action, float x0, float x1, float y) {
+        var ids = new MotionEvent.PointerProperties[2];
+        var points = new MotionEvent.PointerCoords[2];
+        for (int i = 0; i < 2; i++) {
+            ids[i] = new MotionEvent.PointerProperties();
+            ids[i].id = i;
+            points[i] = new MotionEvent.PointerCoords();
+            points[i].x = i == 0 ? x0 : x1;
+            points[i].y = y;
+        }
+        MotionEvent event = MotionEvent.obtain(10, 10, action | 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT,
+                2, ids, points, 0, 0, 1, 1, 0, 0, 0, 0);
+        keyboard.dispatchTouchEvent(event);
+        event.recycle();
+    }
+
+    @Test public void splitThumbsCanOverlapAcrossRealAndMirroredKeys() {
+        layOut(keyboard, 780);
+        View g = letter("g"), h = letter("h");
+        float y = rowCentre(g);
+        float copyG = insideGap(h, -20), copyH = insideGap(g, 20);
+        float realG = insideGap(g, 0) - 20, realH = insideGap(h, -1) + 21;
+        for (float[] pair : new float[][]{{realG, copyH}, {copyG, realH}, {copyH, copyG}}) {
+            touchAt(keyboard, MotionEvent.ACTION_DOWN, pair[0], y);
+            twoThumbs(MotionEvent.ACTION_POINTER_DOWN, pair[0], pair[1], y);
+            twoThumbs(MotionEvent.ACTION_POINTER_UP, pair[0], pair[1], y);
+            touchAt(keyboard, MotionEvent.ACTION_UP, pair[0], y);
+        }
+        assertEquals("ghghhg", editor.getText().toString());
+    }
+
+    @Test public void splitTrackpadOffersAccessibleMovementAndSelection() {
+        layOut(keyboard, 780);
+        View pad = find(keyboard, ime.getString(R.string.trackpad));
+        assertTrue(pad.isFocusable());
+        editor.setText("Lozärn");
+        editor.setSelection(2);
+        deliverArrows();
+        assertTrue(pad.performAccessibilityAction(R.id.cursor_right, null));
+        assertTrue(pad.performAccessibilityAction(R.id.select_right, null));
+        assertEquals(3, editor.getSelectionStart());
+        assertEquals(4, editor.getSelectionEnd());
+        assertTrue(pad.performAccessibilityAction(R.id.select_left, null));
+        assertTrue(pad.performAccessibilityAction(R.id.cursor_left, null));
+        assertEquals(2, editor.getSelectionStart());
+        assertEquals(2, editor.getSelectionEnd());
+        layOut(keyboard, 599);
+        assertEquals(View.GONE, pad.getVisibility());
+    }
+
+    @Test public void splitPadMovesByLineThenCharacterOnlyInMultilineText() throws Exception {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        ime.onStartInputView(info, false);
+        editor.setInputType(info.inputType);
+        editor.setText("Ech\nEch\nEch");
+        editor.setSelection(5);
+        deliverArrows();
+        keyboard.suggest(new String[]{"Ech", "Ich", "I"});
+        for (KeyTheme theme : KeyTheme.values()) {
+            keyboard.applyTheme(theme);
+            render(keyboard, 780, 0, "pad-" + theme.name());
+        }
+        float x = 390, y = rowCentre(letter("h"));
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, x, y);
+        touchAt(keyboard, MotionEvent.ACTION_MOVE, x + 8, y - 33);
+        assertEquals(1, editor.getSelectionEnd());
+        touchAt(keyboard, MotionEvent.ACTION_MOVE, x + 23, y - 33);
+        assertEquals(2, editor.getSelectionEnd());
+        touchAt(keyboard, MotionEvent.ACTION_UP, x + 24, y + 32);
+        assertEquals(10, editor.getSelectionEnd());
+        View pad = find(keyboard, ime.getString(R.string.trackpad));
+        assertTrue(pad.performAccessibilityAction(R.id.select_up, null));
+        assertEquals(10, editor.getSelectionStart());
+        assertEquals(6, editor.getSelectionEnd());
+        assertTrue(pad.performAccessibilityAction(R.id.select_down, null));
+        assertEquals(10, editor.getSelectionEnd());
+        info.inputType = InputType.TYPE_CLASS_TEXT;
+        ime.onStartInputView(info, false);
+        layOut(keyboard, 780);
+        assertFalse(pad.performAccessibilityAction(R.id.cursor_up, null));
+        List<Integer> keys = recordKeys(ime.getCurrentInputConnection());
+        float edge = insideGap(letter("h"), -12);
+        touchAt(keyboard, MotionEvent.ACTION_DOWN, edge, y);
+        touchAt(keyboard, MotionEvent.ACTION_UP, edge, y - 70);
+        assertTrue(keys.isEmpty());
+        assertEquals("Ech\nEch\nEch", editor.getText().toString());
+    }
+
+    @Test @Config(qualifiers="de-w600dp-h800dp-mdpi")
+    public void splitHelpGerman() throws Exception { splitHelp(600, "de"); }
+
+    @Test @Config(qualifiers="en-w780dp-h800dp-mdpi")
+    public void splitHelpEnglish() throws Exception { splitHelp(780, "en"); }
+
+    private void splitHelp(int width, String language) throws Exception {
+        try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity app = activity.get();
+            ViewGroup screen = app.findViewById(android.R.id.content);
+            TextView hint = (TextView) find(screen, app.getString(R.string.split_hint));
+            assertNotNull(hint);
+            View scroll = screen.getChildAt(0);
+            screen.measure(makeMeasureSpec(width, EXACTLY), makeMeasureSpec(480, EXACTLY));
+            screen.layout(0, 0, width, 480);
+            scroll.scrollTo(0, hint.getTop() - 240);
+            render(screen, width, 480, "split-help-" + language);
+            assertEquals(0, hint.getLayout().getEllipsisCount(hint.getLineCount() - 1));
+        }
     }
 
     @Test public void splitGapIsNotAKeyNeighbour() {
@@ -2941,13 +3207,13 @@ public class KeyboardTest {
     }
 
     private void assertBottomRowFits() {
-        View bottom = keyboard.getChildAt(keyboard.getChildCount() - 1);
+        View bottom = keyboard.getChildAt(keyboard.rowCount() - 1);
         assertTrue(bottom.getHeight() > 0);
         assertEquals(keyboard.getHeight() - keyboard.getPaddingBottom(), bottom.getBottom());
     }
 
     private void assertSpacing(int left, int right, int bottom) {
-        for (int i = 0; i < keyboard.getChildCount(); ++i) {
+        for (int i = 0; i < keyboard.rowCount(); ++i) {
             View row = keyboard.getChildAt(i);
             if (row.getVisibility() == View.GONE) continue;
             assertEquals(left, row.getLeft());

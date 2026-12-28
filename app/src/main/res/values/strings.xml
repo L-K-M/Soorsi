@@ -7,6 +7,7 @@
     <string name="choose_hint">Choose Soorsi to start typing in all three languages.</string>
     <string name="try_here">Try typing here</string>
     <string name="gesture_hint">Drag the spacebar to move the cursor. Hold backspace to delete repeatedly.</string>
+    <string name="split_hint">The faint keys let you reach G or H with either thumb. Drag a spacebar or the gap to move the cursor. Hold in the gap, then drag to select text. Hold Backspace to keep deleting.</string>
     <string name="example" translatable="false">Ech ha s Update installiert.</string>
     <string name="privacy">Soorsi works offline. Words stay on this device. Messages are never saved.</string>
     <string name="auto_space">Space after punctuation</string>
@@ -31,6 +32,13 @@
     <string name="space_right">Right space</string>
     <string name="cursor_left">Move cursor left</string>
     <string name="cursor_right">Move cursor right</string>
+    <string name="trackpad">Cursor trackpad</string>
+    <string name="select_left">Select to the left</string>
+    <string name="select_right">Select to the right</string>
+    <string name="cursor_up">Move cursor up</string>
+    <string name="cursor_down">Move cursor down</string>
+    <string name="select_up">Select up one line</string>
+    <string name="select_down">Select down one line</string>
     <string name="enter">Return</string>
     <string name="next">Next</string>
     <string name="done">Done</string>

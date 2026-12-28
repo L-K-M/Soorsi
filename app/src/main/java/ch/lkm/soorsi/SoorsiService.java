@@ -5,6 +5,7 @@ import android.content.res.AssetManager;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.View;
@@ -248,6 +249,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         multiLine = type == InputType.TYPE_CLASS_TEXT && (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
         if (same) board.autoShift(shouldCapitalize());
         else board.start(numbers, predict, action, shouldCapitalize(), addressKey(info));
+        board.setLineNavigation(multiLine && predict);
         board.updateAction(action, enterOnly ? null : info.actionLabel);
         requestPredictions();
     }
@@ -298,7 +300,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     @Override public void onUpdateSelection(int oldStart, int oldEnd, int start, int end, int from, int to) {
         super.onUpdateSelection(oldStart, oldEnd, start, end, from, to);
-        if (movingCursor && start == end) return;
+        // Refresh once on release, including when a drag is extending a selection.
+        if (movingCursor) return;
         if (active && capsMode != 0) board.followCursor(shouldCapitalize());
         // A deletion is not a revisit. The selection update of a Backspace looks
         // exactly like a deliberate step to the left, but the writer is still
@@ -858,7 +861,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         return behind != null && behind.length() != 0 || ic.getExtractedText(new ExtractedTextRequest(), 0) != null;
     }
 
-    @Override public void moveCursor(int direction) {
+    @Override public void arrow(int code, boolean select) {
+        boolean vertical = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN;
+        if (vertical && (!multiLine || !predict)) return;
+        int direction = code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : -1;
         slip = null;
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null || (predict && atEdge(ic, direction))) return;
@@ -870,7 +876,23 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         spaceContext = null;
         movingCursor = true;
         main.removeCallbacks(refresh);
-        sendDownUpKeyEvents(direction > 0 ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT);
+        if (!select) {
+            sendDownUpKeyEvents(code);
+            return;
+        }
+        // The editor knows its grapheme boundaries, text direction and selection anchor.
+        // Keep Shift local to each arrow pair so cancellation cannot leave it held.
+        long now = SystemClock.uptimeMillis();
+        KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0,
+                KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON);
+        KeyEvent shift = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 0);
+        ic.sendKeyEvent(shift);
+        try {
+            ic.sendKeyEvent(down);
+            ic.sendKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP));
+        } finally {
+            ic.sendKeyEvent(KeyEvent.changeAction(shift, KeyEvent.ACTION_UP));
+        }
     }
 
     @Override public void cursorSettled() {
