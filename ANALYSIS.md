@@ -779,6 +779,103 @@ Remaining ideas from this review, after removing duplicates already covered abov
   comparisons, then wire the documented offline Gradle verification into CI when release automation
   settles. Do not make network services part of the application itself.
 
+## Mistral-5-flash-split review: split layout, fold/unfold, margins, key layers
+
+Focus: split layout near 600 dp, fold/unfold transitions, bottom row clipping, custom margins
+and all key layers. Baseline: `main` at `745c895`, all tests green through the shared wrapper.
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#58](https://github.com/L-K-M/Soorsi/pull/58): cache the last applied split geometry
+  (gap, layer) so `onMeasure` skips the `splitRow` loop and `secondSpace.setVisibility()`
+  when neither has changed. Previously these ran on every measure pass — including those
+  triggered by suggestion text changes, theme switches and height slider drags. The cache
+  is reset in `show(Layer)` since it rebuilds all rows with default layout params.
+- [#62](https://github.com/L-K-M/Soorsi/pull/62): two new Robolectric tests.
+  `numberPadSplitBottomRowKeepsDigitsAndControlsReachable` pins the NUMBER layer bottom
+  row split at `cut=3` ([., 0, :] left, [globe, erase, enter] right), the gap, and row
+  alignment with the digit rows above. `foldUnfoldDuringHeldKeyStillTypesTheKey` verifies
+  that a key press spanning a fold or unfold across the 600 dp threshold still types the
+  correct character — the `held` reference and `delegate` mechanism survive the
+  `splitRow` parameter rewrite.
+
+Both PRs ran `testDebugUnitTest lintDebug` green through the shared wrapper.
+
+Remaining ideas from this review, not implemented:
+
+### Split layout geometry
+
+- **Split threshold ignores custom spacing.** `split = width >= dp(600)` does not account
+  for left/right spacing. At 600 dp with maximum spacing (64+64 dp), each half gets
+  ~212 dp; with 6 keys on the right half of the top row, keys are ~35 dp wide — below
+  the 48 dp touch-target guideline. Consider factoring post-spacing available width into
+  the split decision, or enforcing a minimum key width before committing to split.
+- **11-key rows split 5/6, making left-half keys 20% wider.** The top and home letter
+  rows have 11 keys; `cut=5` splits 5/6. Each half gets equal width after normalization,
+  so `q`–`t` are visibly wider than `z`–`ü` (see `docs/split.png`). The code comment calls
+  this intentional, but the visual imbalance is noticeable. Alternatives: split 6/5
+  (wider half on the right), or allow unequal half widths to keep key widths uniform.
+  Any change affects `SwissKeys.centre` and the diagonal slip cost — run
+  `PredictionTest` after.
+- **SYMBOLS/MORE third row splits 5/4 on 9 children with weights 5.6 vs 4.6.** After
+  normalization each half gets 50% width, but right-half keys are ~22% wider than
+  left-half keys within that row, and the row's key widths don't align with the rows
+  above. A per-row cut that balances both key count and weight would even this out.
+- **NUMBER layer uses `cut=3` for all rows.** Digit rows (5 keys) split 3/2, making
+  left-half keys narrower than right-half keys. On the number pad where digits are the
+  primary input, uneven key widths are more noticeable. The bottom row (6 children)
+  splits 3/3 cleanly. Consider whether `cut=2` or `cut=3` gives more balanced widths
+  per row.
+
+### Fold/unfold transitions
+
+- **No visual transition when crossing the 600 dp threshold.** Folding snaps the layout
+  instantly — the second spacebar pops in/out and all key widths jump. A short
+  cross-fade or width animation (respecting reduced motion) would make the transition
+  feel intentional. Low priority; the instant snap is functional.
+- **Held-key state across fold/unfold is now tested** (PR #62). The behavior is correct;
+  no code change needed.
+
+### Bottom row and short windows
+
+- **Extreme short windows compress rows below minimum heights.** When the IME window
+  height is less than `minRows` (174 dp), `bottom` padding becomes 0 and weighted rows
+  share less space than their minimums. Keys become small but remain visible and
+  tappable. The fix in `4d3a9d0` handles the common case (host offers less height during
+  editor switches). A hard floor at `minRows` would prevent compression entirely, but
+  the scenario is unlikely in practice — the IME window is rarely shorter than 174 dp.
+
+### Custom margins
+
+- **Left/right spacing limit hardcodes 24 dp minimum key width.**
+  `room = width - dp(SwissKeys.TOP.length() * 24)` assumes 24 dp per key on the widest
+  row. The bottom row has fewer, wider keys; a per-row minimum would be more accurate
+  but adds complexity for marginal benefit. The proportional scaling preserves the
+  user's left/right ratio, which is the important behavior.
+- **Spacing slider changes don't animate.** Dragging a spacing slider snaps keys to new
+  positions instantly. A 100–150 ms animation would feel more polished. Low priority.
+
+### Key layers and projection
+
+- **`nearbyLetters` projection doesn't account for the split gap.** In split mode,
+  `splitRow` normalizes key weights per half; `nearbyLetters` reads these normalized
+  weights to compute key centres. The gap between halves is not represented in the
+  normalized coordinate space. Within each half, relative positions are preserved, so
+  same-half projections are accurate. The split check `(x < .5f) != (mid < .5f)`
+  prevents cross-half projections. Net effect: projections near the inner edges of
+  each half may be slightly off, but the same-half guard prevents egregious errors.
+  Low severity.
+- **Second spacebar label redundancy.** Both spacebars say "Soorsi" in split mode.
+  Consider a space icon or blank label on the right spacebar. Content description is
+  "Space" for both, so accessibility is unaffected. Cosmetic.
+
+### Test coverage gaps (remaining)
+
+- **SYMBOLS/MORE third row split balance** — no test asserts the 5/4 split positions
+  or key width ratios on 9-child rows.
+- **Split at exactly 600 dp with maximum spacing** — no test documents the key width
+  at the threshold with 64+64 dp spacing.
+
 ## Release boundary
 
 Leave versioning, signing, publishing and release automation to the separate release work. Soorsi
