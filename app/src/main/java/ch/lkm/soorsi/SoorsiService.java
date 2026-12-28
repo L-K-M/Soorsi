@@ -56,6 +56,11 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private boolean active, predict, multiLine, movingCursor;
     private int action, capsMode;
     private String offeredFor, restoredText;
+    // What the last suggest() run saw. The editor repeats the selection update
+    // after every keystroke; the duplicate refresh compares against this first.
+    private boolean offeredRevisiting, offeredUpper, offeredSplit;
+    private Vocabulary offeredVocabulary;
+    private Prediction offeredModel;
     private boolean revisiting;
     private WordEdit wordEdit;
     private Slip slip;
@@ -347,13 +352,27 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     }
 
     private void refresh() {
-        if (!active || !board.wantsSuggestions()) return;
+        if (!active || !board.wantsSuggestions() || model == null) return;
         InputConnection ic = getCurrentInputConnection();
-        suggest(ic == null ? null : before(ic), false);
+        String text = ic == null ? null : before(ic);
+        // The context, the case, the layout, the vocabulary and the model are all
+        // the strip depends on. When nothing moved, the revisiting flag cannot
+        // change the outcome either: it only selects between completions and
+        // replacements while a prefix is being typed.
+        if (text != null && text.equals(offeredFor) && board.uppercase() == offeredUpper
+                && board.split() == offeredSplit && personal == offeredVocabulary && model == offeredModel
+                && (revisiting == offeredRevisiting
+                || Prediction.Context.parse(text).prefix().isEmpty())) return;
+        suggest(text, false);
     }
 
     private void suggest(String text, boolean checkedBoundary) {
         InputConnection ic = getCurrentInputConnection();
+        offeredRevisiting = revisiting;
+        offeredUpper = board.uppercase();
+        offeredSplit = board.split();
+        offeredVocabulary = personal;
+        offeredModel = model;
         wordEdit = null;
         offeredSlip = null;
         CharSequence selected = checkedBoundary || ic == null ? null : ic.getSelectedText(0);
