@@ -164,6 +164,37 @@ public class KeyboardTest {
         assertTrue(editor.getText().toString().endsWith(addresses));
     }
 
+    @Test public void dottedEmailLocalPartsStayTogetherInChatFields() {
+        typeKeys("first.last@example.com müller.Hans@example.ch first.middle.last@example.org");
+        assertEquals("first.last@example.com müller.Hans@example.ch first.middle.last@example.org",
+                editor.getText().toString());
+    }
+
+    @Test public void dottedEmailDoesNotCrossSentenceSpaces() {
+        editor.setText("Hoi. ");
+        editor.setSelection(editor.getText().length());
+        typeKeys("a.b@example.ch");
+        assertEquals("Hoi. a.b@example.ch", editor.getText().toString());
+
+        editor.setText("");
+        editor.setSelection(0);
+        typeKeys("Hoi. a.b");
+        editor.setSelection(1);
+        editor.setSelection(editor.getText().length());
+        typeKeys("@example.ch");
+        assertEquals("Hoi. a.b@example.ch", editor.getText().toString());
+
+        editor.setText("");
+        editor.setSelection(0);
+        typeKeys("Hoi. a@example.ch");
+        assertEquals("Hoi. a@example.ch", editor.getText().toString());
+
+        editor.setText("");
+        editor.setSelection(0);
+        typeKeys("Hoi. hans@example.ch");
+        assertEquals("Hoi. hans@example.ch", editor.getText().toString());
+    }
+
     @Test public void onlyJoinCompletedDomainEndingsAfterAnAutomaticSpace() {
         typeKeys("Hoi.Chunsch hüt?gib soorsi.Ch example.com/docs");
         assertEquals("Hoi. Chunsch hüt? gib soorsi.ch example.com/docs", editor.getText().toString());

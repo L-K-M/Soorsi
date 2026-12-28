@@ -301,6 +301,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     private boolean followSpace(InputConnection ic, AutoSpace pending, String text) {
         if (!pending.fresh()) {
+            if (text.equals("@")) return joinEmail(ic, pending);
             if (!pending.domain() || !(text.equals(" ") || text.equals("/") || text.equals("?"))) return false;
             return joinDomain(ic, pending, text);
         }
@@ -315,6 +316,16 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
             automaticSpace = new AutoSpace(tail(expected.substring(0, expected.length() - 1) + joined));
         }
         return true;
+    }
+
+    // While automatic spaces are still being tracked, an at sign is strong evidence that the
+    // dotted fragments typed since the last real boundary are the local part of an email address.
+    private boolean joinEmail(InputConnection ic, AutoSpace pending) {
+        String expected = tail(pending.before() + pending.suffix());
+        String original = pending.local();
+        if (original == null || !original.contains(". ") || !expected.endsWith(original)
+                || pending.capitalized()) return false;
+        return replace(ic, expected, original, original.replace(". ", ".") + "@");
     }
 
     private boolean joinDomain(InputConnection ic, AutoSpace pending, String text) {
@@ -352,7 +363,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         prefs.saveLearned(saved);
     }
 
-    private boolean finishWord(InputConnection ic, String text, boolean mark) {
+    private boolean finishWord(InputConnection ic, String text, boolean mark, AutoSpace pending) {
         boolean correct = model != null && prefs.correct();
         boolean space = mark && prefs.autoSpace();
         if (!correct && !space && typedWord.isEmpty()) return false;
@@ -381,7 +392,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         space = space && next.length() == 0;
         String boundary = space ? text + " " : text;
         if (!ic.commitText(boundary, 1)) return false;
-        if (space) automaticSpace = new AutoSpace(tail(current + boundary));
+        if (space) {
+            String after = tail(current + boundary);
+            automaticSpace = text.equals(".") ? AutoSpace.afterDot(after, current, pending) : new AutoSpace(after);
+        }
         if (learn) remember();
         return true;
     }
@@ -395,7 +409,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         boolean mark = AutoSpace.punctuation(text);
         boolean space = text.equals(" ");
         boolean handled = pending != null && followSpace(ic, pending, text);
-        if (!handled && predict && (space || mark)) handled = finishWord(ic, text, mark);
+        if (!handled && predict && (space || mark)) handled = finishWord(ic, text, mark, pending);
         restoredText = null;
         boolean committed = !handled && ic.commitText(text, 1);
         if (committed && pending != null) automaticSpace = pending.extend(text);

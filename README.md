@@ -21,7 +21,7 @@ All three switches are on by default. You can change them independently in Soors
 - **Fix common typos** checks the word when you type a space or punctuation. For example, `vool!` becomes `cool!`. Press Backspace immediately to undo the correction. You can then press space or punctuation again to keep your spelling this time.
 - **Learn as I type** remembers unfamiliar words you finish three times. You can turn learning off and still use the words you saved.
 
-Soorsi recognizes addresses starting with `https://` or `www.` and words containing `@`. In a chat, if you type `soorsi.ch` you may see `soorsi. Ch` until you press Space, Enter, `/` or `?`. Soorsi then joins the address. This works for `.ch`, `.com`, `.net` and `.org` if you didn't press Space after the dot. For other endings, tap Backspace once just after the dot to remove the automatic space.
+Soorsi recognizes addresses starting with `https://` or `www.` and words containing `@`. If a chat address has a dotted local part, as in `first.last@example.com`, typing `@` joins the tentative spaces after those dots. In a chat, if you type `soorsi.ch` you may see `soorsi. Ch` until you press Space, Enter, `/` or `?`. Soorsi then joins the address. This works for `.ch`, `.com`, `.net` and `.org` if you didn't press Space after the dot. For other endings, tap Backspace once just after the dot to remove the automatic space.
 
 ### How Soorsi decides
 
