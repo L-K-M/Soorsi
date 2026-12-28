@@ -51,6 +51,24 @@ public class PredictionTest {
         contains("keybaord", "keyboard");
     }
 
+    @Test public void aKnownWordWithoutAlternativesIsNotOfferedBackInAnotherCase() {
+        // Tapping a word asks for a better spelling. When Soorsi knows the word and has no
+        // other spelling to offer, an invented capitalisation is not one.
+        String[] choices = engine.replacements(
+                new Prediction.Context("Ech ha grad", "s", "gschribe"), Vocabulary.EMPTY);
+        assertEquals(Arrays.toString(choices), "", String.join("", choices));
+        // An alternative spelling still brings its case twin along.
+        assertTrue(Arrays.asList(engine.replacements(new Prediction.Context("de", "vo", "Update"),
+                Vocabulary.EMPTY)).contains("update"));
+    }
+
+    @Test public void anUnknownNameCanStillBeCapitalisedByTapping() {
+        // The counterpart of the guard above: a word Soorsi has never seen may be recased.
+        String[] choices = engine.replacements(
+                new Prediction.Context("Ech ha grad", "s", "flürrixhüüsli"), Vocabulary.EMPTY);
+        assertTrue(Arrays.toString(choices), Arrays.asList(choices).contains("Flürrixhüüsli"));
+    }
+
     @Test public void nextWordsKeepTheLanguageOfTheSentence() {
         List<String> german = Arrays.asList(engine.suggest(Prediction.Context.parse("Ich habe das "), false, Set.of()));
         assertTrue(german.toString(), german.contains("ist"));
