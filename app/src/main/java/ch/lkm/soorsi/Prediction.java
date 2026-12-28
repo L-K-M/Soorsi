@@ -344,7 +344,9 @@ final class Prediction {
             String word = choices.result[i];
             if (!word.isEmpty()) choices.result[i] = matchCase(word, typed, false);
         }
-        if (choices.result[2].isEmpty()) {
+        // A case twin belongs next to an alternative spelling. A word Soorsi already knows,
+        // with nothing else to offer, would otherwise answer a tap with itself in other case.
+        if (choices.result[2].isEmpty() && !(knows(key) && choices.result[0].isEmpty())) {
             String alternate = typed.equals(key) ? matchCase(key, "", true) : key;
             if (!alternate.equals(typed)) {
                 int slot = choices.result[0].isEmpty() ? 0 : choices.result[1].isEmpty() ? 1 : 2;
