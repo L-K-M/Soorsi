@@ -400,6 +400,26 @@ public class AccessibilityActionsTest {
         assertEquals("Rechte Leertaste", key("Rechte Leertaste").getContentDescription());
     }
 
+    @Test public void focusIsIndependentFromPressedState() {
+        View letter = key("a");
+        assertFalse(letter.isFocused());
+        assertFalse(letter.isPressed());
+        // Request focus: the key should become focused without becoming pressed.
+        letter.requestFocus();
+        assertTrue(letter.isFocused());
+        assertFalse(letter.isPressed());
+        // A pressed key that also has focus should still report both states.
+        letter.setPressed(true);
+        assertTrue(letter.isFocused());
+        assertTrue(letter.isPressed());
+        letter.setPressed(false);
+        assertTrue(letter.isFocused());
+        assertFalse(letter.isPressed());
+        // Clicking still works regardless of focus.
+        assertTrue(letter.performClick());
+        assertEquals("a", editor.getText().toString());
+    }
+
     private void typeKeys(String keys) {
         for (char key : keys.toCharArray()) ime.type(String.valueOf(key));
     }

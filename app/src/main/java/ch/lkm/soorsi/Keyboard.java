@@ -3,6 +3,7 @@ package ch.lkm.soorsi;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.os.Build;
@@ -707,7 +708,7 @@ final class Keyboard extends LinearLayout {
             boolean room = !space || KeyArt.roomForStickers(getWidth(),
                     Math.round(getPaint().measureText(getText().toString())),
                     getResources().getDisplayMetrics().density);
-            art.cap(canvas, getWidth(), getHeight(), face, index, isPressed() || isFocused(),
+            art.cap(canvas, getWidth(), getHeight(), face, index, isPressed(),
                     bar.getVisibility() == VISIBLE, room);
             if (icon == null) super.onDraw(canvas);
             else {
@@ -715,6 +716,16 @@ final class Keyboard extends LinearLayout {
                 int r = Math.max(0, Math.min(dp(12), Math.min(x - dp(2), y - dp(6))));
                 icon.setBounds(x-r, y-r, x+r, y+r);
                 icon.draw(canvas);
+            }
+            // A focused key gets a distinct ring, not the pressed face.
+            if (isFocused() && !isPressed()) {
+                Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+                ring.setStyle(Paint.Style.STROKE);
+                ring.setStrokeWidth(dp(2));
+                ring.setColor(art.ink(face));
+                float inset = dp(1);
+                canvas.drawRoundRect(inset, inset, getWidth() - inset, getHeight() - inset,
+                        dp(6), dp(6), ring);
             }
         }
 
