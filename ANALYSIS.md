@@ -591,6 +591,14 @@ Checked and ruled out: multi-touch shift chords already work because keys are se
 (now test-protected in #46); suggestion keys already receive the same down-haptic as other keys
 through the shared touch handler.
 
+Second pass, on top of the merged gesture work: a key still held when the input restarts kept
+its `held` reference and pressed state, so the next tap rolled it over and committed its stale
+character into the new field before the newly tapped key. [#67](https://github.com/L-K-M/Soorsi/pull/67)
+cancels the in-flight gesture in `start()` and adds a failing-before regression test
+(`KeyboardTest.fieldRestartCancelsTheHeldKey`, mutation-checked). The rest of the gesture focus
+areas re-verified clean: rollover commits fire once per press, ACTION_CANCEL unwinds the repeat,
+caps-lock and drag state, and the split gap re-derives per measure pass without stale key state.
+
 ## Glm-5.4 review: accessibility, focus, foldables and font scales
 
 Focus first: accessibility of the keyboard and the suggestion strip, focus navigation, TalkBack
