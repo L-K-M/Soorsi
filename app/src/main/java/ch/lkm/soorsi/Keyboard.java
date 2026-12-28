@@ -98,6 +98,7 @@ final class Keyboard extends LinearLayout {
     private boolean upper, locked, predict, chosenShift, numbers;
     // What the editing actions can do in this field right now.
     private boolean selected, pasteable, editable;
+    private KeyArt.Strip strip = KeyArt.Strip.WORDS;
     private boolean haptic;
     private boolean split;
     // Cache the last applied split geometry so onMeasure can skip redundant
@@ -316,7 +317,7 @@ final class Keyboard extends LinearLayout {
         super.onDraw(canvas);
         canvas.save();
         canvas.translate(bar.getLeft(), bar.getTop());
-        art.banner(canvas, bar.getWidth(), bar.getHeight(), editing() ? KeyArt.Strip.ACTIONS : KeyArt.Strip.WORDS);
+        art.banner(canvas, bar.getWidth(), bar.getHeight(), strip);
         canvas.restore();
     }
 
@@ -491,12 +492,20 @@ final class Keyboard extends LinearLayout {
                 default -> editable;
             });
         }
-        boolean open = layer == Layer.CLIPBOARD;
-        clipboard.face = open ? Face.CONTROL : Face.WORD;
-        clipboard.setContentDescription(getContext().getString(open ? R.string.close_clipboard : R.string.clipboard));
-        clipboard.style();
         bar.setPadding(0, 0, editing || art.theme == KeyTheme.CLASSIC ? 0 : dp(KeyArt.STICKER), 0);
-        invalidate();
+        // This runs on every keystroke. Redraw only what changed.
+        KeyArt.Strip shown = editing ? KeyArt.Strip.ACTIONS : KeyArt.Strip.WORDS;
+        if (strip != shown) {
+            strip = shown;
+            invalidate();
+        }
+        boolean open = layer == Layer.CLIPBOARD;
+        Face face = open ? Face.CONTROL : Face.WORD;
+        if (clipboard.face != face) {
+            clipboard.face = face;
+            clipboard.setContentDescription(getContext().getString(open ? R.string.close_clipboard : R.string.clipboard));
+            clipboard.style();
+        }
     }
 
     private void closeClipboard() {
