@@ -1,20 +1,262 @@
 # Soorsi review backlog
 
-## Step-5 review changes
+## Combining the open changes
+
+The following checks matter even where Git combines the files cleanly.
+
+- **Suggestions.** #28 handles existing spaces, punctuation and unusable cursor positions.
+  Carry over the typed-input test from #4 and the cursor-move test from #6. Preserve the
+  checks on both sides of a replacement when applying the editor-read changes in #32.
+- **Undo and addresses.** Test #7 with a different field and #37 with a restart of the same
+  field. Try two web fields with identical metadata before relying on that distinction.
+  #8 constructs a two-field `AutoSpace` that #49 replaces. Shorten the tracked address as
+  well as the suffix on Backspace. Check sentence breaks, capitalized names and cursor moves.
+- **Typing and gestures.** Combine the overlapping touches in #33 with the gesture changes
+  in #43–#46. Test a second finger during a held key and a slide towards Send. #53 gives
+  keypad punctuation the control style. Check that #33 and #46 still treat these keys as
+  characters when two touches overlap or a finger slides onto punctuation.
+- **Accessibility.** Keep the actions from #50 and the Shift state from #52 in one
+  `onInitializeAccessibilityNodeInfo` override. Check for duplicate speech with #20 and
+  #45. Preserve the bitmap cache in #20. For #32, refresh after an accessible cursor move
+  as well as after a drag. Keep the field boundary checks in #34. Update every test listener
+  for the callbacks in #15, #22, #32 and #50.
+- **Dictionary and import.** Use the reader from #26 with the generator, assets and
+  dictionary tests from #48. Combine the three changes to `WhatsApp.accept` in #39–#41
+  using the tested resolution on those PRs. Recheck accents, skipped notices and the
+  count of a known word after the import limit.
+
+## Mistral-5-nano review
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#5](https://github.com/L-K-M/Soorsi/pull/5) uses “Löschtaste”, “Eingabe” and “Vorheriges”
+  for Backspace, Return and the previous field. The length limit now says “40 characters”
+  in English and “40 Zeichen” in German. The 0.7.0 privacy text and “Tastaturdesign” stay.
+- [#17](https://github.com/L-K-M/Soorsi/pull/17) cancels a key press when a finger slides
+  off sideways. A separate test explicitly reapplies the saved height at two screen sizes.
+- [#18](https://github.com/L-K-M/Soorsi/pull/18): Setup screen — real bold typeface for the
+  app title (replacing fake bold), removed redundant `updateSetup()` call from
+  `onWindowFocusChanged`, and added a gesture hint below the test field explaining spacebar
+  drag and backspace hold (EN/DE).
+- [#19](https://github.com/L-K-M/Soorsi/pull/19): Haptic controls — added a "Key vibration"
+  toggle switch (EN/DE) backed by a new `Preferences.haptic()` setting, and a light haptic
+  tick per step when dragging the spacebar to move the cursor.
+- [#20](https://github.com/L-K-M/Soorsi/pull/20): Accessibility and performance — announce
+  "Shift on" / "Shift off" / "Caps lock on" via `announceForAccessibility()` on user-initiated
+  shift toggles, and cache the SKULL theme skull bitmap in a static field so it is decoded
+  only once.
+
+Remaining future work from this review:
+
+### Localization
+
+- Non-CLASSIC themes (Memphis, Skull Club, Sunset Drive, Bubblegum) use fixed colors and do
+  not adapt to dark mode. Only Classic follows the system day/night appearance. A MEMPHIS or
+  Bubblegum keyboard in dark mode is glaring. Add night variants for each theme's background
+  and ink colors, selected via `uiMode` configuration.
+- German `languages` label mixes Swiss German ("Soorsidütsch") with standard German
+  ("Deutsch") and English. This is intentional branding but worth confirming with native
+  speakers.
+
+### Performance
+
+- Key cap vector art (`KeyArt.cap()`) is redrawn on every `invalidate()`, including press
+  state changes. Cache each key cap as a Bitmap per theme and pressed state, regenerating
+  only when those change. This is the largest remaining drawing-performance win.
+- `Prediction.suggest()` iterates all seed entries and probes the sorted index on the main
+  thread per keystroke. Likely fast enough on modern hardware but could jank on low-end
+  devices. Consider a background computation with a generation counter.
+- The `Prediction` model (~1.6 MB `words.bin` loaded into memory) is never released.
+  Override `onTrimMemory()` to drop the model under memory pressure and reload lazily.
+- `SoorsiService.refresh()` called `ic.getTextBeforeCursor(96, 0)` on every keystroke — an
+  IPC round-trip to the input connection — and a word ending asked for the text up to three
+  times. Done in [#32](https://github.com/L-K-M/Soorsi/pull/32), which measures the counts.
+- `Prediction.Context.parse()` ran a regex split (`[^\p{L}'’]+`) on every prediction request,
+  allocating a new array each time. Done in [#16](https://github.com/L-K-M/Soorsi/pull/16):
+  a backward scan instead, 1368 → 168 bytes per call.
+- [#20](https://github.com/L-K-M/Soorsi/pull/20) caches the skull bitmap across theme changes.
+  Check memory use before extending the cache to whole `KeyArt` instances.
+
+### Features
+
+- No clipboard access (long-press or dedicated key to paste). Standard keyboard feature.
+- No gesture/swipe typing. Complex to implement well; nice-to-have.
+- No emoji key or panel. The symbol layers have punctuation and math symbols but no emoji.
+- No bulk "clear all" for manually added "My words" — chips can only be removed individually.
+  WhatsApp imports have a forget-all flow; manual words do not.
+- No custom delimiter after suggestion tap — suggestions always insert a trailing space.
+- No export/import of personal vocabulary (My words, spelling preferences, WhatsApp counts).
+  Users lose custom vocabulary when switching devices. Add JSON export/import.
+- No per-app or per-input-type keyboard settings. Height, theme and typing toggles are global.
+  Consider per-app overrides for height (e.g. taller in messaging, shorter in browsers).
+
+### Visual and layout
+
+- Layer switch labels are cryptic: "?123" (ABC→symbols), "=<" (symbols→more), "123"
+  (more→symbols). Content descriptions are proper but the visual labels could be clearer.
+- The space bar displays "Soorsi" as visual branding. Content description is "Space" so
+  accessibility is correct, but some users may find the branding distracting.
+- Minimum keyboard row height is 28dp at 80% on short screens, below the 48dp touch-target
+  guideline. Acceptable tradeoff for a keyboard; users can increase height via the slider.
+- Memphis theme spacebar zigzag/checker decorations may overlap the "Soorsi" text on narrow
+  screens (320dp). Hide decorations when key width is below a threshold.
+- Bubblegum theme heart decorations on the spacebar may overlap text on narrow screens.
+  Same fix: conditionally hide decorations on narrow keys.
+- Theme picker swatches use a generic semi-transparent blue pressed overlay (`0x22007881`)
+  that doesn't match any theme's pressed color. Use a theme-appropriate pressed tint.
+- No visual indicator of the current input layer (ABC vs symbols vs more). Consider a subtle
+  background tint on the active layer's mode key.
+- Spacebar drag-to-move-cursor uses a fixed 14dp step, which feels inconsistent across
+  screen densities. Make the step proportional to key width or use velocity-based movement.
+
+### Code quality
+
+- `startActivityForResult` / `onActivityResult` are deprecated; the Activity Result API is
+  preferred. Low-priority refactor.
+- The settings screen is built programmatically in Java rather than XML, preventing Android
+  Studio layout preview. A rewrite to XML would be a large refactor.
+- Scoring constants in `Prediction.java` (255, 350, 520, 410, etc.) are undocumented. A
+  comment block explaining the scoring tiers would help future maintainers.
+- `KeyArt.java` is a god class (299 lines) with large switch statements for all five themes.
+  Extract each theme into its own renderer class implementing a common interface.
+- No ProGuard/R8 rules. The binary dictionary format and reflection usage in tests may break
+  with minification. Add rules for release builds.
+- `SoorsiService.java` (334 lines) tightly couples input connection handling, predictions,
+  auto-space, undo and keyboard events. Extract auto-space and undo logic into separate classes.
+- Many magic numbers throughout the codebase (14dp cursor step, 400ms double-tap, 64ms repeat,
+  96 context chars, various scoring values). Extract named constants.
+
+## Delight and polish
+
+These are optional enhancements to make the keyboard feel more premium and delightful:
+
+- **Theme transition animation**: cross-fade or slide between themes (0.2–0.3s) instead of
+  instant switching. Feels more polished.
+- **Key press ripple/particle effects**: subtle theme-appropriate feedback on key press
+  (e.g. confetti for Bubblegum, sparks for Sunset Drive). Respect reduced motion settings.
+- **Suggestion bar slide-in animation**: slide suggestions in from bottom or fade in when
+  they change, instead of appearing instantly.
+- **Custom key sounds**: optional audio feedback (typewriter clicks for Classic, pops for
+  Bubblegum). Complements the existing haptic feedback.
+- **Animated spacebar**: subtle idle animation (breathing gradient, scrolling pattern) when
+  the keyboard is idle. Respect reduced motion.
+- **Long-press period key for punctuation menu**: popup with `!`, `?`, `...`, `…` for fast
+  access without switching layers.
+- **Swipe down on suggestion bar to dismiss**: temporarily collapse the suggestion bar to
+  reclaim vertical space. Tap or type to restore.
+- **Quick settings from keyboard**: long-press the globe key to show a quick settings bottom
+  sheet (theme, height, toggles) without leaving the keyboard.
+- **Loading state for suggestions**: show subtle skeleton dots in suggestion slots while the
+  prediction model loads on first keyboard open.
+- **Easter eggs**: small surprises for power users (e.g. typing "soorsi" five times triggers
+  confetti; rare dialect words get a special highlight).
+- **Customizable accent color**: let users pick an accent color that overrides each theme's
+  primary color for personalization.
+
+## Speed and allocation review
+
+The numbers below come from the four pure-Java engine classes (`Prediction`, `SwissKeys`,
+`Vocabulary`, `AutoSpace`) compiled with `javac` (JDK 17) and driven with the checked-in assets,
+replaying synthetic messages one keystroke at a time: `System.nanoTime` for time and
+`com.sun.management.ThreadMXBean.getThreadAllocatedBytes` for allocation, which is deterministic
+where wall clock is not. They are JVM numbers. A phone is slower, but the sizes follow object and
+call counts, so the direction and the rough proportion carry over.
+
+Baseline on `82985d0`: building the model allocated 10.65 MB and retained about 10 MB, load took
+7.8 ms warm (104 ms on a cold JVM), a parse-plus-suggest keystroke cost 23-29 us and 1554 bytes of
+which `Context.parse` was 1368, one-letter prefixes cost 35 us (`a`), 69 us (`s`), 42 us (`e`) and
+72 us for `s` with 300 learned words, and a space or punctuation keystroke asked the editor for its
+text up to three times and parsed it twice.
+
+Open pull requests from this review, not merged by it:
+
+- [#16](https://github.com/L-K-M/Soorsi/pull/16): `Context.parse` reads the last two words with a
+  backward scan instead of splitting the whole 96-character window. 1368 → 168 bytes and
+  0.98 → 0.61 us per keystroke, with a 411 336-input differential run proving identical output.
+- [#32](https://github.com/L-K-M/Soorsi/pull/32): one editor read per keystroke instead of up to
+  three, and a spacebar drag without a caps query per 14 dp step. A counting `InputConnection`
+  test: a correcting punctuation keystroke went from 5 queries to 3, a plain space from 2 to 1.
+- [#26](https://github.com/L-K-M/Soorsi/pull/26): the word index stays one character blob instead
+  of 240 744 strings. 10.65 → 6.98 MB allocated, 9.96 → 4.07 MB retained, load 7.8 → 3.4 ms, at
+  about 140 bytes more per keystroke because a winning spelling is decoded on demand. Of the
+  remaining allocation one 1.6 MB buffer copy is transient, forced by `minSdk 27` having no
+  `readAllBytes`.
+
+Each of the three ran `testDebugUnitTest lintDebug assembleDebug` green on its head commit
+([#16](https://github.com/L-K-M/Soorsi/pull/16) 58 tests, [#32](https://github.com/L-K-M/Soorsi/pull/32)
+58, [#26](https://github.com/L-K-M/Soorsi/pull/26) 64) with the same eight pre-existing lint
+warnings as `main`. These are local Gradle runs. The revised reader closes the index stream
+and rejects malformed records and impossible entry counts. A separate JDK 17 run combined
+the reader at `3f9caaa` with the assets and tests from #48 at `c0f5315`. All 23 tests passed.
+
+Remaining work, each with the measurement that justifies it:
+
+- Measure cold and warm prediction latency and allocations on a low-end Android device.
+  Use the prefixes `a`, `s` and `e` with 300 synthetic learned words. Compare the top three
+  results across all three languages before changing the ranking or caching predictions.
+- The largest remaining per-keystroke allocation is `corrections()`, which builds a `String` for
+  every slip it probes: about 1400 bytes for a three-letter prefix, and most of the ~1500 bytes a
+  keystroke allocates. Probing the sorted index with a `char[]` key would remove it; after
+  [#26](https://github.com/L-K-M/Soorsi/pull/26) the comparison already walks characters, so the
+  change is smaller there.
+- `Keyboard.start()` rebuilds all 50-55 key views on every `onStartInputView`, so moving between
+  two text fields pays for a full rebuild. Reuse the rows when the layer and the editor action are
+  unchanged and rebind only case, bar visibility and the action icon. Assert view identity in a
+  Robolectric test instead of trusting a timer.
+- `applyTheme()` re-styles every key with `setTypeface`, `setPadding`, `setTextColor` and
+  `invalidate`, each of which can request a layout pass. Batch it into one pass.
+- The height slider writes SharedPreferences on every 5 % step, so one drag rewrites the XML
+  eleven times on the main thread. Keep the live preview and persist when the drag ends.
+- Check rotation and unfolding on a device. Compare the resulting row heights with a keyboard
+  opened in the new orientation, including the 70 % cap. The explicit `applyHeight` test in
+  #17 covers the calculation only.
+- The unit-test allocation meter is HotSpot-specific and has to be reached by reflection, because
+  unit tests compile against `android.jar`, which has no `java.lang.management`. Reuse the pattern
+  in `ParsePerformanceTest` for further allocation work.
+
+Other findings from this pass that the sections above do not cover:
+
+- Combine the dialog surfaces in #35 with the slider colours in #51. Check contrast in
+  light and dark mode after applying the new height layout in #56.
+- The launcher icon is the raw vector `@drawable/soorsi`: no adaptive icon and no monochrome layer,
+  so Android 8+ letterboxes it inside a white circle and themed icons cannot use it.
+- On the symbol pages the rows hold 11, then 10, then 7 keys plus two 1.6-weight controls, so key
+  columns drift between rows. The letter pages (11/11/8 + 2) look settled by comparison.
+- At unfolded widths (780 dp) keys stretch with no maximum width; a centred block of phone width
+  would read better on the Mate XT.
+- Check Bubblegum and Sunset ornaments against three long suggestions. The Memphis check
+  below found no overlap at 38 and 50 dp.
+- Empty suggestion slots are `INVISIBLE`, so the bar reads as decoration until a word appears and
+  nothing marks where a tap completes a word. The slots also carry no role or hint for TalkBack.
+  A subtle divider or persistent pressed affordance could show the three targets without flattening
+  the themes.
+- Check the number pad globe from #11 with the punctuation styling in #53. Verify that
+  the smaller bottom-row keys remain easy to tap.
+- `ChatImport.pickFile()` sends `*/*` together with `EXTRA_MIME_TYPES`; providers that ignore the
+  extra show every file, and picking a PDF ends in "Couldn't read this chat".
+
+## Step 5 review changes
 
 These changes are implemented in open pull requests, not merged by this review:
 
 - [#4](https://github.com/L-K-M/Soorsi/pull/4): accepting a completion before existing whitespace no longer inserts a second space.
-- [#10](https://github.com/L-K-M/Soorsi/pull/10): punctuation and digits refresh sentence-case state, including when automatic spacing is disabled.
+- [#10](https://github.com/L-K-M/Soorsi/pull/10) refreshes sentence case after punctuation even when automatic spacing is off.
 - [#6](https://github.com/L-K-M/Soorsi/pull/6): suggestions are hidden at mid-word cursors and over selections where replacement is not allowed.
 - [#8](https://github.com/L-K-M/Soorsi/pull/8): Backspace can retry a partially typed recognized domain ending without deleting the original automatic space.
 - [#7](https://github.com/L-K-M/Soorsi/pull/7): regression coverage for editor actions, rejected actions, no-enter-action fallback, numeric/phone/date opt-outs and restart cleanup.
-- [#9](https://github.com/L-K-M/Soorsi/pull/9): malformed local word counts no longer crash vocabulary loading or hide valid entries.
-- [#14](https://github.com/L-K-M/Soorsi/pull/14): `tail()` no longer splits UTF-16 surrogate pairs (emoji) at the 96-character context boundary, preventing incorrect word-boundary detection during prediction and correction.
-- [#15](https://github.com/L-K-M/Soorsi/pull/15): double-tapping the spacebar within 400ms on the ABC layer inserts ". " (period + space), with correct auto-capitalization and compatibility with automatic spacing and typo correction.
+- [#9](https://github.com/L-K-M/Soorsi/pull/9) tests the 0.7.0 handling of malformed learned and legacy word counts alongside valid entries.
 
-Validation is tracked in the pull requests. The shared Gradle queue prevented a clean local baseline
-from starting during the initial review window; no device installation or real user data was used.
+All six changes together passed 64 tests, lint with eight warnings and debug assembly on a
+temporary integration branch. The reviewer also generated 32 previews.
+
+## Mistral 5 Flash typing review
+
+- [#14](https://github.com/L-K-M/Soorsi/pull/14) drops a partial emoji at the start of the
+  96-unit UTF-16 window from both the expected and editor text. Undo and automatic spacing
+  then agree on the cursor context.
+- [#15](https://github.com/L-K-M/Soorsi/pull/15) turns two spacebar taps within 400 ms on
+  the letter layer into a period and a space. The shortcut skips restricted fields and falls
+  back to an ordinary space when the selection or text changes or the editor refuses deletion.
 
 ## IME editing and field behavior
 
@@ -34,10 +276,10 @@ from starting during the initial review window; no device installation or real u
 
 ## Settings, import and privacy
 
-- `ChatImport` holds the URI, sender and review selection only in memory. Rotation or process
-  recreation loses an in-progress import. Save only non-sensitive UI state (stage and selected
-  word keys), reacquire the content URI safely, and never persist sender names or message bodies.
-  Add lifecycle and privacy tests before changing this flow.
+- [#25](https://github.com/L-K-M/Soorsi/pull/25) covers rotation and unfolding in memory.
+  Decide whether the import should restart after process death. Test a missing URI grant,
+  cancellation and a failed read. Keep sender names, message bodies and unapproved words
+  out of persistent state.
 - My words and spelling preferences are removed immediately by a chip's close icon with no Undo.
   Add a short Undo that restores the exact word or pair. Keep the existing explicit confirmation
   for forgetting all imported words, and do not retain message context.
@@ -47,6 +289,11 @@ from starting during the initial review window; no device installation or real u
 
 ## Prediction, spelling and typing comfort
 
+- [#2](https://github.com/L-K-M/Soorsi/pull/2) keeps an exact spelling preference visible
+  among competing completions. [#3](https://github.com/L-K-M/Soorsi/pull/3) preserves
+  phrase capitalization in tappable typo suggestions. All 11 prediction tests passed with
+  both Astra 6.3 changes together.
+
 - The keyboard has no emoji input method — no emoji key, panel, or long-press variants. Users must
   switch to another keyboard to type emoji, breaking flow in multilingual conversations. Any emoji
   solution must remain offline and avoid network permissions.
@@ -55,12 +302,15 @@ from starting during the initial review window; no device installation or real u
   The final result is correct, but the intermediate state is visible if the user stops mid-number.
   A fix could skip the space when the token is all digits and the mark is a numeric separator,
   but must preserve sentence-ending periods after numbers (e.g. "I have 3. Next").
-- Measure cold and warm prediction latency and allocations on a low-end Android target before
-  changing the ranking engine. Current loading is off the main thread and corrections probe the
-  sorted index; retain that bounded design unless measurements justify more work.
-- `Prediction.suggest` scans the entire matching dictionary range on the main thread for every one-letter prefix. Benchmark cold and warm a, s and e with 300 synthetic imported words. Compare top three and allocations across language contexts before caching anything.
-- Keyboard ellipsizes long suggestions at the end. At 320dp try three saved compounds with the same first 15 letters. Explore middle ellipsis only on collisions, preserve the full accessible name and committed word. Check 780dp and German and English settings at large font scale.
-- `WhatsApp.WORD` accepts only a subset of Latin letters despite the broader README description. Decide supported accents and combining marks with local speakers. Test synthetic café, façade and decomposed umlauts across three messages and keep exclusions for identifiers, links and attachments.
+- JVM measurements of the ranking engine are in the "Speed and allocation" section: a warm
+  keystroke costs 23-29 us and 1554 bytes, and one-letter prefixes stay under 75 us even with
+  300 learned words. What is still missing is the same measurement on a low-end Android target,
+  where ART and its string overheads decide whether a frame is missed. Retain the bounded
+  design until that shows otherwise.
+- Suggestions shorten in the middle below an 11 sp floor once #55 merges; the accessible name and the committed word stay whole. Still to check on a device: 780 dp, German and English at large font scale, and three saved compounds with the same first 15 letters.
+- #39 covers precomposed Latin letters and internal apostrophes. Check decomposed umlauts
+  with local speakers and compare them with precomposed forms across three synthetic
+  messages. Keep exclusions for identifiers, links and attachments.
 - Empty context always returns Ech, Ich, I. Explore applying explicit preferences to those slots without duplicates or changing defaults. Test shift state, preference removal, and absence of personal suggestions in restricted fields.
 - A reversible way to keep a spelling after undo could save repeated visits to My words. Prototype an explicit save action after undo only, with no automatic learning, no retained message context and no action in restricted fields. Verify normal Backspace and separator retry remain one tap.
 - Check long spelling pairs in MainActivity chip removal with TalkBack and large fonts. Keep the close action reachable and announce both forms. Avoid adding permanent controls to the compact typing surface.
@@ -76,6 +326,453 @@ from starting during the initial review window; no device installation or real u
 - Real-device validation is still needed for IME insets, touch comfort, TalkBack focus order,
   hardware keyboard behavior, rotation/unfolding and editor-specific actions. Robolectric previews
   cannot establish those qualities.
+
+## Glm-5-3-flash review
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#11](https://github.com/L-K-M/Soorsi/pull/11): the number pad gains the globe key, so number,
+  phone and datetime fields can open Android's keyboard picker without leaving the field; the
+  keypad's punctuation keys give up a little width to keep erase and enter comfortable.
+- [#12](https://github.com/L-K-M/Soorsi/pull/12): the distinct saved-pair validation. Damaged
+  learned-word counts in `learned()` are handled on main (`5ab7a7f`) and covered by the
+  count-parsing review; this PR closes the pair side: entries with empty halves are skipped, and
+  `split(" ", 2)` artefacts (a second space after the key leaves a leading space in the saved
+  spelling) are repaired by trimming both halves and skipping blank values, using `trim()` only
+  for Android 8.1 compatibility. Covered by the uniquely named `PreferredSpellingPairsTest`, so
+  it cannot clash with the count-parsing coverage; the whitespace cases were reproduced with an
+  independent key (failing before the fix, green after).
+- [#22](https://github.com/L-K-M/Soorsi/pull/22): holding a suggestion for half a second saves it
+  under My words with a short toast; a tap still completes. Standard long-click action for
+  accessibility; unreachable in restricted fields.
+- [#25](https://github.com/L-K-M/Soorsi/pull/25): the import survives a configuration change.
+  `ChatImport` snapshots the pending stage (file URI, sender, parsed words, editing mode,
+  checkbox states) through `onRetainNonConfigurationInstance`; the recreated activity reopens the
+  review with the same selections or re-reads the same file if the first read was interrupted.
+  The snapshot lives only in memory. A failed read, an empty result or a dismissed review
+  releases the pending import. Tests cover the open sender picker and ensure that rotating
+  after a failed read cannot cause a retry.
+- [#13](https://github.com/L-K-M/Soorsi/pull/13): the listener this branch proposed landed on
+  main as `reloadVocabulary()` (`5ab7a7f`). The branch was merged with current main and now adds
+  only the distinct regression test `vocabularyEditsReachTheRunningKeyboard` (a word saved in the
+  settings reaches the running keyboard's suggestion bar without restarting input). Its original
+  compile error at e9b8595 (a forward reference to `predict` in the listener initializer) is gone
+  with the duplicated listener removed. Kept open for the user to decide.
+
+Verification: `testDebugUnitTest lintDebug assembleDebug` on the merged state of #11, #12, #13,
+#22 and #25 on top of main at a5c456d was green with 61 tests, 0 failures, no lint errors. The
+#12 whitespace fix was verified with targeted
+`testDebugUnitTest --tests ch.lkm.soorsi.PreferredSpellingPairsTest` runs: 1 of 3 failed before
+the fix, all green after. Environment: Gradle wrapper 8.14.3 through the shared review wrapper
+(SDK 36, JDK per wrapper), AGP 8.13.2, minSdk 27, Robolectric 4.17 at sdk 31. Not verified on a
+device or emulator; no real user data used.
+
+New ideas from this review (settings/vocabulary scope; 0.7.0 keeps the manual WhatsApp import as
+an optional flow, so import findings stay applicable):
+
+- Long-press accents on letter keys: a small popup per key offering the regional alternates that
+  make sense on a Swiss QWERTZ (for example `a` → `à â`, `s` → `ß`, `u` → `û ù`). Include uppercase
+  forms such as `É`, `À` and `Ç`: the accent row is lowercase-only today and has no shift state.
+  Needs popup infrastructure and a reduced-motion-safe animation; keep the popup keys at the same
+  tap height as the row below.
+- Word-wise backspace deletion: after a hold threshold (about 1.5 s), repeat deletes whole words
+  via `deleteSurroundingTextInCodePoints` instead of characters, with the same undo record shape
+  the correction undo uses so Backspace can restore. Must stay disabled in restricted fields.
+- Theme thumbnails in the picker: draw a miniature three-key motif with `KeyArt.cap` inside each
+  swatch so the dialog previews actual keycaps instead of only the banner art and name. Reuse the
+  existing preview rendering so tests can assert it.
+- Search or filter in the manual import review list (up to 300 rows), and the WhatsApp HEADER
+  regex truncating sender names that contain `:`.
+
+## Deepseek-4-1-flash review
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#21](https://github.com/L-K-M/Soorsi/pull/21): next-word suggestions now follow the language of the
+  sentence. `Prediction.addFollowers` scores a follower with the same `+28`/`+12` language match the
+  completions already used, so `Ich habe das ` continues with `ist` instead of dialect `goht` and
+  `chunsch du ` stays dialect instead of offering `heute`. Four contexts pin the intent in
+  `PredictionTest.nextWordsKeepTheLanguageOfTheSentence`.
+- [#29](https://github.com/L-K-M/Soorsi/pull/29): a word that graduates into the vocabulary after its
+  third use shows one short confirmation (`Learned “wort”` / `„wort“ gelernt`). Later count bumps stay
+  quiet. `remember()` reads the stored counts instead of the field snapshot for the known/unknown
+  decision.
+- [#35](https://github.com/L-K-M/Soorsi/pull/35): alert dialogs use Soorsi's paper instead of
+  Material 3's lavender `colorSurfaceContainerHigh` (`#ECE6F0` measured in the generated previews against
+  `#FAFCFD` for the settings surface). A small `ThemeOverlay.Soorsi.Dialog` fixes every dialog — sender
+  picker, word review, theme picker, spelling pair — with light `#F1F6F8` and night `#1B262A`.
+- [#39](https://github.com/L-K-M/Soorsi/pull/39): the import reads Latin words instead of `a-z` plus five
+  accents. `WhatsApp.WORD` becomes `[\p{IsLatin}'’]{3,32}` and the edge strip becomes a `String`, so a new
+  `word()` helper trims quotes in one character pass instead of running two regular expressions per token.
+  `Grüße`, `Straße`, `heißt`, `don't` and `I'm` were dropped before, although the bundled dictionary folds
+  `ß` to `ss` and holds 1 704 apostrophe words. `WhatsAppTest.latinLettersAndApostrophes` keeps Cyrillic,
+  Greek, digits, hyphens, addresses and the 3–32 letter rule out.
+- [#40](https://github.com/L-K-M/Soorsi/pull/40): WhatsApp's own placeholders are no longer learned. A
+  synthetic chat of six repeated placeholders used to yield `image`, `video`, `omitted`, `deleted`, `diese`,
+  `gelöscht`, `was` and `you` with counts up to 6, and `Alex added Bob: +41 79 4…` was offered as a sender
+  label. `notice()` drops media, deletion and call text in English and German, `groupNotice()` drops labels
+  that name an action; `chatNoticesAreNotLearned` and `groupNoticesAreNotSenders` cover both.
+- [#41](https://github.com/L-K-M/Soorsi/pull/41): a chat that crosses 50 000 distinct words or 2 048 sender
+  labels used to abort the whole import with "Couldn't read this chat". Both caps now truncate instead: the
+  first 50 000 words and the first 2 048 labels are kept, and a word already counted keeps counting. The
+  synthetic cases measure `{alpha=4}` across 50 100 filler words and `senders=2048` with 2 100 labels.
+- [#47](https://github.com/L-K-M/Soorsi/pull/47): a test for the optional import while **Learn as I type** is
+  off. Typing an unknown word three times stores nothing, a manual import still stores its word, and that
+  word then completes from the suggestion bar. Checked against a mutation that drops the learned-word
+  completion loop in `Prediction.suggest`: the test then fails at the suggestion tap.
+
+Verified with the shared Gradle wrapper, each branch against `main` at 54 tests: 55 green on #21, 55 on
+#29, 54 on #35 (it adds no test), 56 on #41, 55 on #47; `lintDebug` green on #35 with the same eight
+pre-existing warnings. The shared Gradle slots were saturated for long stretches, so runs waited 10–25
+minutes for one. Not verified on a device; only synthetic words, synthetic chats and the bundled phrases
+were used.
+
+The three importer branches (#39, #40, #41) each merge cleanly into `main` alone. Merged together they need
+a small hand resolution in `WhatsApp.accept`, because all three rewrite the same token loop; the exact
+resolution is a comment on each pull request, and the merged result is 59 tests green.
+
+Remaining importer ideas, all still on `main`:
+
+- **The export is read twice.** Once to discover sender labels, once to count the chosen sender's words. A
+  15 MiB synthetic export takes roughly 1 s per pass per 12 MiB of text in a warm JVM, so the writer waits
+  for both passes. Keeping the first pass's counts per sender in the `ChatImport` instance, or scanning once
+  and counting every label the picker offers, would halve it; the 50 000-word cap bounds the memory.
+- **Every failure reads the same.** "Export too large", "Ambiguous archive", "Too many entries" and "No
+  matching chat" all surface as `R.string.no_chat` ("Couldn't read this chat"), so a writer whose export is
+  20 MiB is told to check the sender. Distinct strings for too large, more than one text file and no
+  messages would answer it. Keep provider names out of the text: the existing catch-all is deliberate.
+- **The sender picker shows no sizes.** One label per row, with no hint which of six participants holds the
+  messages. A count per label, from what the discovery pass already sees, would make the choice one glance.
+- **The saved-words editor hides the counts.** `ChatImport.review` appends `· N` only while importing
+  (`editing ? keys[i] : keys[i] + "   ·   " + …`), so **Review saved words** is a flat list with no hint
+  which entry rests on one import and which on nine uses. Show the count in both modes, or sort by it, so
+  the writer can prune the weak ones.
+
+Numbers and behaviours worth keeping:
+
+- `Prediction.suggest` costs about 10 µs warm for a full call on this Mac (1 000 calls in 10 ms); the
+  dictionary loads in 11–21 ms warm (0.8 s cold JIT) off the main thread. That answers the "benchmark
+  cold and warm a, s and e" item above for the ranking path: the scan is not the bottleneck, so caching
+  or moving the engine off the main thread needs a phone measurement first, not a redesign.
+- Suggestions only offer personal words and preference pairs while a prefix is being typed
+  (`if (!prefix.isEmpty())`), so they cannot hijack next-word slots. Verified by probe.
+- A word in **My words**, either side of a preference pair or a learned count never triggers an automatic
+  correction (`Vocabulary.protectedSpelling`). Verified by probe.
+- The confirmed dialect spellings get a floor of 218 once two characters are typed, even in clear English
+  (`The ec` → `ech, economic, EC`). Limiting that floor to German, dialect or unknown contexts is an open
+  question, not a settled fix.
+- A word that exists in both German and dialect cannot disambiguate its follower: `Ich weiss ` gives
+  `es, ned, no`, with dialect `ned` ahead of German `nicht`, because both get the same language bonus.
+  Weighting the older word higher, or dropping the `+12` when the two words disagree, would decide it.
+- Dialect numerals are missing from the examples: `zwöi`, `föif`, `nüün`, `zäh`, `ölf` produce unrelated
+  suggestions (`ölf` → `öle, Ölfelder, Ölförderung`). Adding them needs a source for the spellings, per
+  DIALECT.md.
+- Learned words keep their typed case through `matchCase`, but the store and the review ledger use the
+  lower-case key, so a writer who always types `Soorsisch` sees `soorsisch` in **Review learned words**.
+- `WordLearner.eligible` requires every letter after the first to be lower case, so `iPhone`, `eBay` and
+  `MacBook` can never be learned by typing; only **My words** accepts them.
+- A completion the writer immediately undoes still counts toward the pending three, so typing a word,
+  pressing Space and then Backspace three times graduates a word that was never kept.
+- The learned set has no size cap and is rewritten whole on every completion of any learned word
+  (`remember` → `saveLearned`); measure it at 1 000 learned words before shipping more learning paths.
+- The third letter row is still 1.8 % wider than the two above it: `SwissKeys.BOTTOM` holds eight letters
+  flanked by shift and backspace at `SIDE = 1.6`, so the row sums to 11.2 key units against 11 for
+  `qwertzuiopü` and `asdfghjklöä`. `SIDE = 1.5` makes the drawing and `SwissKeys.centre` exact; any change
+  moves the bottom-row diagonal slip cost by one point, so run `PredictionTest` after it.
+- Dialog buttons stack vertically at 320 dp (`Learn (0)` above `Cancel` above `Select all`), and a
+  review with few matching words leaves a large empty vertical area. Material's column order puts
+  the newest action lowest; if that reads oddly, shorten the primary label or move select-all into
+  the title row.
+
+## Opus-5-6 review: input connection and cursor
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#27](https://github.com/L-K-M/Soorsi/pull/27): finish text another keyboard left composing, so the first key doesn't delete it.
+- [#28](https://github.com/L-K-M/Soorsi/pull/28): complete words inside a message without a second space, before punctuation, and with no
+  dead suggestions inside a word. Overlaps with #4 and #6.
+- [#30](https://github.com/L-K-M/Soorsi/pull/30): Shift follows cursor moves, and name fields get the capitals they ask for. May overlap with #10.
+- [#31](https://github.com/L-K-M/Soorsi/pull/31): Enter writes a line break as text in multi-line fields and runs a field's own labelled action.
+- [#33](https://github.com/L-K-M/Soorsi/pull/33): overlapping touches in fast typing keep their order.
+- [#34](https://github.com/L-K-M/Soorsi/pull/34): dragging the spacebar never moves the focus out of the field.
+- [#36](https://github.com/L-K-M/Soorsi/pull/36): `@` or `/` on the letter page in email and web address fields.
+- [#37](https://github.com/L-K-M/Soorsi/pull/37): symbols, Caps Lock and undo survive when an app restarts the same field.
+- [#38](https://github.com/L-K-M/Soorsi/pull/38): no suggestions in capitals after `I'`.
+
+All nine also pass the unit tests together. The merge conflicts between them are small: imports in
+`KeyboardTest`, two field declarations in `Keyboard`, a README line and `SoorsiService.onStartInputView`.
+There, keep one `if (same) board.autoShift(...) else board.start(..., addressKey(info))` and clear undo
+only when the field isn't the same.
+
+Remaining ideas from this review:
+
+- **Undo and automatic spaces after a much shorter replacement.** `SoorsiService.tail()` works on a context
+  already cut to 96 characters. If a replacement plus its space is shorter than the typed word, the
+  expected text is shorter than what the editor returns, the exact comparison fails and the next
+  punctuation mark lands after the space. A spelling preference can cause it in a long message.
+  When the context was cut, compare by suffix. Test with 120 characters before a preference pair
+  that saves at least two letters.
+- **Domains followed by punctuation.** `soorsi.ch,` and `soorsi.ch.` stay split as `soorsi. Ch, `, because
+  `followSpace` only joins on space, `/` and `?`. Accept `, . ! : ; )` too and add the usual space.
+  Keep `Hoi. Ch` intact when the user typed the space.
+- **English abbreviations.** `e.g.` and `i.e.` become `e. g. ` and `i. e. `. In German `z. B.` is right. Try a short
+  list for the English forms in `AutoSpace.shouldAdd`, not a rule for every single letter.
+- **Predictions run twice per key.** `changed()` posts `refresh()` and the editor's `onUpdateSelection`
+  posts it again. Skip the second run when context, shift, vocabulary and model are unchanged.
+  Count `suggest` calls in a test that sends the selection update after each key.
+- **Undo a tapped suggestion.** Backspace right after a tap only removes the space. Consider restoring the
+  typed letters, as for corrections. Check first that it doesn't annoy people who just want to delete the space.
+- **Label of a custom enter action.** With #31, Enter runs a field's own action but shows the usual icon.
+  Show or at least announce `EditorInfo.actionLabel`. Test long German labels at 320 dp.
+- **Restarts in browsers.** Android reports a move between two web fields as a restart. With #37, symbols or Caps Lock can carry over between similar fields. Check on a phone
+  whether Chrome sets anything in `EditorInfo` that tells them apart.
+- **Spelling preference dialog.** Rotating or unfolding closes it and loses both words. Keep them in
+  `onSaveInstanceState`, or use a dialog fragment.
+- **Unfolded width.** At 780 dp letter keys are about 70 dp wide and the thumbs have to stretch. Prototype
+  a split layout with the same key order, and compare it with the current one at 600, 780 and 900 dp.
+- **Before the first unlock.** The service isn't `directBootAware`, so Soorsi can't be used for a password
+  right after a restart. Supporting it needs device-protected storage for theme and height only. Never put
+  words there.
+- **Seasonal theme details.** Confetti in Memphis on Schmutziger Donnerstag, or a skull that blinks when
+  tapped. Compute dates on the device, keep key targets unchanged and respect reduced motion.
+
+Checked and ruled out: the bottom row doesn't need its own navigation bar padding. In the Android 16
+framework, `InputMethodService` already fits its window to the status and navigation bars.
+
+## Glm-5-3-flash-gestures review
+
+Focus: touch handling, spacebar dragging, repeat deletion, caps lock, symbol layers and
+interruptions during gestures. Implemented in open pull requests, each with focused Robolectric
+regression tests; the full `testDebugUnitTest lintDebug assembleDebug` run was green on the
+stacked tip at review time.
+
+- [#43](https://github.com/L-K-M/Soorsi/pull/43): the held-backspace repeat accelerates
+  (one delete after the 380 ms initial delay, then repeats from 64 ms towards 28 ms), every
+  repeated delete ticks haptically (`CLOCK_TICK`), and gesture interruptions are handled: the
+  press cancels when the finger leaves the key in any direction and re-arms when it comes back.
+  The tests count Delete events through a recording `InputConnection` proxy because an
+  unattached Robolectric editor drops key events — a reusable trick for future IME tests.
+- [#44](https://github.com/L-K-M/Soorsi/pull/44): the spacebar cursor drag engages only past
+  the touch slop, so sub-slop wiggles still type a space and an aborted drag types nothing;
+  each cursor step ticks haptically.
+- [#45](https://github.com/L-K-M/Soorsi/pull/45): a long press on shift (500 ms) engages caps
+  lock in addition to double-tap; both routes give a `LONG_PRESS` haptic and the key announces
+  "Caps lock" while locked.
+- [#46](https://github.com/L-K-M/Soorsi/pull/46) transfers a slide to another typing key.
+  Enter, Send and Backspace require a deliberate press. A consumed long press cannot
+  become a letter on release. Tests cover these cases and the multi-touch Shift chord.
+
+#44 builds on #43, #45 builds on #44 and #46 contains all four changes. All four tips passed
+the tests, lint and debug assembly individually. Keep the extra tests from #17 when taking
+#43, and use the vibration setting in #19 for a single tick per cursor step in #44.
+
+Remaining ideas from this review:
+
+- **Key-press popup bubble**, themed per design (Memphis pink, Skull slime, Sunset ice,
+  Bubblegum candy). The same popup infrastructure should later host long-press alternate
+  characters (accents on vowels, `.` → `: ; ! ?`, `$` → `€ £`, `'` → `’`). Verify at 320 dp and
+  780 dp in all five themes with the Robolectric previews, and keep the shift chord working.
+- **Symbol layer gaps**: no comma or period on ?123 — the bottom row is only `_` between globe
+  and space. Add small `,` and `.` keys, move `_` to the MORE layer, and replace `•` on MORE
+  with `…` (`AutoSpace.punctuation` already treats `…` as a word mark but no key types it).
+  Keep tap targets identical across themes per README.
+- **Space drag drops a pending auto-space**: `SoorsiService.moveCursor` clears `automaticSpace`,
+  so Backspace after a space-drag no longer undoes an auto-space from immediately before.
+  Decide whether to preserve the pending state or document the behaviour.
+- **Focus looks pressed**: `Key.onDraw` renders the pressed face for `isPressed() || isFocused()`,
+  so a D-pad-focused key looks held. Separate the focus ring from the pressed face.
+- **Sliding onto shift** does not arm the caps long-press (deliberate). Re-check once long-press
+  alternates land.
+
+Checked and ruled out: multi-touch shift chords already work because keys are separate views
+(now test-protected in #46); suggestion keys already receive the same down-haptic as other keys
+through the shared touch handler.
+
+## Glm-5.4 review: accessibility, focus, foldables and font scales
+
+Focus first: accessibility of the keyboard and the suggestion strip, focus navigation, TalkBack
+actions, foldable resizing and unusual font scales; then the whole project. Baseline on `main` at
+`3089740`: 54 tests green through the shared wrapper, eight pre-existing lint warnings, APK builds.
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#50](https://github.com/L-K-M/Soorsi/pull/50): Backspace, the spacebar and Shift offer named
+  accessibility actions for the gestures that touch exploration cannot perform: **Delete word**
+  (removes the whitespace before the cursor with the chunk of text before it in one
+  `deleteSurroundingText`, and replaces the correction undo), **Move cursor left / right** and
+  **Caps lock** (toggles). German labels `Wort löschen`, `Cursor nach links/rechts`, existing
+  `Feststelltaste`. After review (247741f): **Delete word** is offered only in fields that show
+  suggestions, never on the number pad or in restricted fields, where a stale node gets ordinary
+  Backspace with zero context reads; it reads one 96-unit window (the documented limit) after one
+  selection check, deletes a selection alone without the preceding word, and never starts
+  deleting inside a surrogate pair when a token is longer than the window. The tests count editor
+  reads and Delete key events through a recording `InputConnection` proxy.
+- [#52](https://github.com/L-K-M/Soorsi/pull/52): Shift reads "Shift, on" / "Shift, off" /
+  "Caps lock, on" (`setStateDescription` on Android 11+, checkable + checked below), and user
+  initiated layer switches announce "Numbers and symbols", "More symbols" or "Letters"; `start()`
+  on field focus stays silent. Complements #20 (announces the toggle) and #45 (long-press caps
+  lock); whichever of #50 and #52 merges second resolves a one-line conflict in
+  `Key.onInitializeAccessibilityNodeInfo` by keeping both bodies.
+- [#55](https://github.com/L-K-M/Soorsi/pull/55): `TextView` auto-sizing only shrinks text that
+  can wrap, so a single glyph never shrank below its key. Measured at 320 dp: `m` was 38 px in a
+  24 px content box at 2.0x and touched both neighbouring outlines; 1.3x already overflowed.
+  Single-glyph keys now cap their auto-size maximum at the key's content width in `onMeasure`
+  (all letters keep one size; nothing changes at 1.0x). Suggestions get an 11 sp floor instead of
+  11 dp and middle ellipsis, so a 13-letter dialect word at 2.0x stays 22 px instead of 11 px.
+- [#56](https://github.com/L-K-M/Soorsi/pull/56): settings section titles are accessibility
+  headings (the typing switches get a **Typing** / **Tippen** heading); the height heading carries
+  the percentage and wraps between words while **Reset** becomes a 48 dp icon button beside the
+  slider, because at 1.3x on 320 dp the German heading broke as `Tastaturhö/he` and at 2.0x the
+  English one as `Keybo/ard`; import-review rows describe "soorsisch, 3 messages".
+
+Each branch ran `testDebugUnitTest lintDebug assembleDebug` green through the shared wrapper
+with the same eight pre-existing lint warnings (re-run on every final tip): 67 tests on #50, 59
+on #52 (one on SDK 28), 59 on #55, 59 on #56. Two slips caught on the way, for the next IME test:
+`CharSequence.isEmpty()` is API 35 (`NewApi` error on minSdk 27; use `length() > 0`), and
+"%d messages" is a `PluralsCandidate` warning (use `<plurals>`). Previews under `build/previews/` (`font-*.png`, `settings-2.0-de-320.png`) were
+rendered and inspected at 320 and 780 dp, 1.0x, 1.3x and 2.0x, all five themes, English and
+German. Not verified: a device, the real TalkBack service, Switch Access, hardware key events.
+
+Robolectric limits met on the way, for the next IME test: key events sent through an unattached
+editor are dropped (so cursor moves are asserted at the `Keyboard` listener), there is no font-scale
+qualifier (set `fontScale` and `scaledDensity` on the application resources before the view is
+built), `announceForAccessibility` needs the view attached to a window and
+`ShadowAccessibilityManager.setEnabled(true)`, and standard actions added through
+`addAction(int)` do not appear in `getActionList()`, only actions added as `AccessibilityAction`.
+
+Remaining ideas from this review:
+
+- **Optional "Read top suggestion" setting.** Suggestions change silently after every key, so a
+  TalkBack user has to re-explore the strip per letter. A live region on the strip would read all
+  three words per key. Announce only the first slot when it changes and the typed prefix has at
+  least two letters; off by default; never in restricted fields. Needs a TalkBack trial first.
+- **Haptic on accessibility activation.** `performClick()` skips the pressed face and the
+  `KEYBOARD_TAP` haptic that `onTouchEvent` applies, so a TalkBack or D-pad activation gives no
+  touch feedback. Vibrate in `performClick()` when the key is not pressed. Coordinate with #19
+  and #43, which add a vibration setting and repeat ticks.
+- **Side cutouts in landscape.** The keyboard ignores window insets and pads 2 dp horizontally, so
+  `q`, `ü`, Shift and Enter can sit under a side cutout or inside a side gesture zone. Apply
+  `displayCutout()` left/right insets as padding (zero when the window already avoids the cutout).
+  Navigation-bar padding is already ruled out below.
+- **Split-screen height cap.** `applyHeight` caps the height at 70 % of `screenHeightDp`, which is
+  the whole display for the IME process while the app may own half of it. Check on a device and
+  base the cap on the window configuration bounds (API 30+) if the keyboard starves the editor.
+- **Caps and predictions during a held Backspace.** Every repeat (64 ms, faster with #43) calls
+  `changed(true)`, which queries `getCursorCapsMode` and posts a `refresh` that reads 96
+  characters: up to 30 synchronous editor calls per second. Run both only when the last deletion
+  is more than 150 ms old, and the same for the caps query after a plain space, which only matters
+  after a sentence ender. Extends #32.
+- **Shift + slide for one capital.** Press Shift and slide to a letter for a single capital, as
+  Gboard and SwiftKey do. Pairs with the state work in #52; keep the #46 shift chord working.
+- **Language tag on the spacebar.** Soorsi is trilingual on one layout; a small CH / DE / EN tag
+  on the spacebar showing which vocabulary leads the current suggestions would make that visible.
+  `Prediction.suggest` already computes the leading language (`last`, `prior`).
+- **Word delete as a touch long-press.** The accessible action is in #50; the touch route above
+  (hold past the repeat delay, first repeat deletes the word) is still open.
+- **Filter for the learned-word review.** 300 words in one dialog with no search. A filter field
+  and an alphabetical toggle; counts stay visible.
+- **German setup button and Add row at 2.0x on 320 dp.** "Tastatureinstellungen öffnen" breaks
+  mid-word inside the button and the word field next to **Hinzufügen** shrinks to a stub. Shorten
+  the label or stack the Add button below the field when the row would overflow.
+- **Header levels in settings.** "Keyboard theme" and "Keyboard height" are 16 sp muted, "Typing",
+  "My words" and "Import from WhatsApp" 20 sp ink. Decide on one level for section titles.
+- **Suggestion strip alignment (taste call).** Each word is centred in a third of the width, which
+  reads as three buttons. Left-aligned text inside each slot scans faster and leaves more room for
+  compounds. Compare in the previews before changing.
+- **Landscape default height.** 214 of 360 dp (59 %) at 100 %. The `h < 400` base sizes 35/32/38
+  could drop to 32/30/34 so the default is nearer 50 %; the slider still goes up.
+- **Local word of the week.** A small card in the app with one Sursee word and an original example
+  sentence from `soorsi.txt`; tapping inserts it into the test field. Offline, no new sources.
+- **Pause learning quick toggle.** Long-press the globe for a "Pause learning" pill for the next
+  field. Nothing is ever written; pairs with the quick-settings idea above.
+
+Checked and ruled out: the Memphis banner ornaments do not overlap suggestion text (the checker
+sits at the top edge, the zigzag at the bottom, confirmed at 38 and 50 dp); the IME view is rebuilt
+on every configuration change (`InputMethodService.resetStateForNewConfiguration` calls
+`initViews()`, verified with javap on the Android 12 framework jar), so font scale, density and
+unfold size are picked up without extra code on that version. A
+`setStateDescription` on the Material `Slider` host node never reaches TalkBack because it
+focuses the thumb, whose description Material composes from the label formatter, so #56 relies on
+that instead.
+
+## Swe-2-1 review: dictionary, addresses and visual consistency
+
+Focus: dictionary reproducibility and Unicode coverage, the shipped index and phrase assets,
+automatic spacing in addresses, and narrow/wide English/German visual review. The baseline at the
+start of this pass was 42 tests green; `main` gained the learning and importer work while the
+review ran, so each branch was rebased immediately before publication.
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#48](https://github.com/L-K-M/Soorsi/pull/48): dictionary generation is Latin-Unicode-aware
+  instead of limited to a small accent list, regenerating the pinned index from 120 372 to
+  120 462 entries. Swiss and loan words such as `Neuchâtel`, `français`, `façade`, `château`,
+  `naïve`, `Côte` and `Rhône` are now indexed. The generator has a `--check` mode, builds both
+  outputs before replacing them atomically and prints the artifact hash; `Prediction` decodes the
+  explicit length-prefixed bytes as standard UTF-8 instead of relying on Java modified UTF-8.
+  `DictionaryTest` pins the count/hash, ordering, representative Unicode entries, supplementary
+  UTF-8 decoding and phrase-file hygiene.
+- [#49](https://github.com/L-K-M/Soorsi/pull/49): dotted email local parts in ordinary chat
+  fields. Typing `first.last@example.com` no longer leaves `first. last`. The revised
+  implementation tracks the exact automatic gaps in the uninterrupted live candidate instead of
+  scanning the whole 96-character editor context at `@`; pre-populated text, sentence whitespace
+  and cursor moves are covered. A capitalized opening fragment is treated conservatively as a
+  possible sentence start. Restricted email/URL/number fields remain unchanged.
+- [#51](https://github.com/L-K-M/Soorsi/pull/51): the height slider's inactive track uses muted
+  lake tones in light and dark instead of Material's unrelated lavender, with the tint pinned in
+  a Robolectric assertion.
+- [#53](https://github.com/L-K-M/Soorsi/pull/53): punctuation on the compact numeric keypad uses
+  the control face while digits stay prominent. Geometry, labels and tap targets are unchanged.
+- [#54](https://github.com/L-K-M/Soorsi/pull/54): the night preview now renders Classic as well
+  as Memphis and asserts Classic's resolved dark background and letter ink, so the only
+  system-following theme has real light/dark regression coverage.
+
+Verification: every branch ran `testDebugUnitTest lintDebug assembleDebug` through the shared
+wrapper green — 58 tests on #48, 56 on #49, 54 on #51, 55 on #53 and 54 on #54. Robolectric
+previews were inspected at narrow, ordinary, landscape and unfolded widths in English/German and
+light/dark where relevant. At publication the five pull requests were open, mergeable and clean,
+with no configured GitHub checks and no review comments. Not verified on a device or emulator;
+only synthetic text was used.
+
+Remaining ideas from this review, after removing duplicates already covered above:
+
+- **Correction on a final newline.** Automatic correction promises space/punctuation, but writers
+  often finish with Enter. Newline Enter is a safer first experiment than Send/Go because it does
+  not submit one-way text; make any Send-time correction explicit and never rewrite in restricted
+  fields.
+- **Missing/extra single-letter corrections.** The current model handles neighbour slips,
+  transpositions and one half of a repeated pair. Add only high-confidence one-letter insertion or
+  deletion corrections (`helo`/`helllo` → `hello`) with strong frequency/context thresholds so
+  dialect spellings are not flattened.
+- **Hyphenated vocabulary.** The pinned English source contains forms such as `full-time`,
+  `e-mail` and `t-shirts`, and mixed-language chats use them, but the word-boundary model is
+  letters/apostrophes only. Decide whether hyphens join words, split them into independent parts,
+  or remain unsupported; test correction, learning and cursor positioning before expanding the
+  format.
+- **Theme-picker grouping.** At narrow width the radio/state is visually far from the swatch that
+  acts as the row's main target. Group or hide the redundant control while preserving a 48 dp row,
+  a clear checked state and the theme thumbnail work proposed elsewhere.
+- **Settings readiness and grouping.** Once Soorsi is active the setup instruction disappears but
+  the chooser button remains, leaving a slightly unresolved top section. Add a quiet ready state
+  and consider compact section grouping without decorative card soup; verify German at 320 dp and
+  large font scale with the newer accessibility work.
+- **Dialect strength.** A restrained ↔ local ranking control could personalize dialect suggestions
+  without changing protected spellings. Keep the model offline, expose the effect in the test
+  field, and do not let it alter the confirmed spellings required by `DIALECT.md`.
+- **Phrase coverage.** 96 German, 88 English and 391 dialect phrase lines give limited next-word
+  coverage. More synthetic, locally reviewed examples would help, especially dialect numerals and
+  common service/chat phrases; dialect additions need the sourcing discipline in `DIALECT.md`.
+- **Opt-in personal phrases.** Some writers expect next-word learning beyond imported frequency
+  boosts. Any personal phrase model must be explicitly opt-in, visibly separate from the current
+  no-typing-history promise, capped, reviewable/erasable and never enabled in restricted fields.
+- **Privacy and asset invariants.** Add automated checks that the manifest keeps the keyboard
+  offline, backup/extraction rules stay restrictive, sender names/message bodies are not persisted,
+  and the shipped binary/notice pair remains paired. These complement #48 rather than replacing
+  device-independent behavior tests.
+- **Golden layout checks and CI.** The generated previews are still write-only artifacts unless a
+  human inspects them. Add either structured pixel/geometry assertions or small-permutation golden
+  comparisons, then wire the documented offline Gradle verification into CI when release automation
+  settles. Do not make network services part of the application itself.
 
 ## Release boundary
 
