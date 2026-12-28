@@ -24,6 +24,8 @@
     <string name="state_on">Ein</string>
     <string name="state_off">Aus</string>
     <string name="space">Leerschlag</string>
+    <string name="space_left">Linke Leertaste</string>
+    <string name="space_right">Rechte Leertaste</string>
     <string name="cursor_left">Cursor nach links</string>
     <string name="cursor_right">Cursor nach rechts</string>
     <string name="enter">Eingabe</string>

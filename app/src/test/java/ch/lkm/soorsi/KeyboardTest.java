@@ -2997,8 +2997,10 @@ public class KeyboardTest {
         assertTrue(keyboard.getPaddingBottom() < 184);
         TextView g = (TextView) letter("g");
         float compactTextSize = g.getTextSize();
-        for (int action : new int[]{R.string.space, R.string.enter}) {
-            View key = find(keyboard, ime.getString(action));
+        // Find the spacebar by its visible text, not its content description, which
+        // differs between single ("Space") and split ("Left space") modes.
+        for (String label : new String[]{"Soorsi", ime.getString(R.string.enter)}) {
+            View key = find(keyboard, label);
             fingers(MotionEvent.ACTION_DOWN, key);
             fingers(MotionEvent.ACTION_UP, key);
         }
