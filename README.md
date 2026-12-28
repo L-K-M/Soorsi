@@ -16,6 +16,18 @@ Type `Ech ha grad s Up` in **Try typing here** and tap **Update**. Soorsi ranks 
 
 You can leave out umlauts. Type `gruezi` and tap **grüezi**. To change an earlier word, tap inside it and pick a replacement.
 
+## Copy, paste and undo
+
+Tap the clipboard button above the keys to see what you copied, in any app. Tap a copy to insert it, or hold the button to paste straight away.
+
+![Clipboard panel with recent copies, two pinned clips and buttons for undo, redo, select all, cut, copy and paste](docs/clipboard.png)
+
+- **Pin what you use often**, such as an address. Pinned text stays. Other copies are kept in memory only and disappear after an hour.
+- **Edit without the pop-up menu.** Undo, redo, select all, cut, copy and paste sit above the list. Password, number and address fields show them right above the keys.
+- **Private stays private.** Soorsi doesn’t list text that a password manager marks as sensitive, and it shows no copies on a locked phone.
+
+See [the clipboard](docs/guide.md#clipboard-and-editing) in the typing guide for details, including how to turn the history off.
+
 ## Typing with two thumbs
 
 On a wide screen, such as an unfolded phone or a tablet, the keys split into two halves so your thumbs can reach them. The spacebar runs across both.
@@ -40,6 +52,6 @@ Press **Backspace** immediately to undo. This also works when you tapped a sugge
 
 Hold a suggestion to save it. With **Learn as I type** on, Soorsi remembers unfamiliar words after three uses. Prefer `esch` to `isch`? Save that pair to get a suggestion without an automatic replacement.
 
-Soorsi requests no internet permission. It saves words and counts locally, never messages or tap locations. It skips suggestions, corrections and learning in fields marked for passwords or private typing.
+Soorsi requests no internet permission. It saves words, counts and the text you pin locally, never messages or tap locations. It skips suggestions, corrections and learning in fields marked for passwords or private typing.
 
 [Typing guide, themes and privacy](docs/guide.md) · [Dialect notes](DIALECT.md) · [Build and release](docs/development.md) · [License](LICENSE) · [Dictionary credits](docs/development.md#data-and-licensing)

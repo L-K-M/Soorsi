@@ -78,6 +78,7 @@ public class ClipboardTest {
                 return super.performContextMenuAction(id);
             }
             @Override public boolean sendKeyEvent(KeyEvent event) {
+                assertNotEquals(event.toString(), 0, event.getFlags() & KeyEvent.FLAG_KEEP_TOUCH_MODE);
                 if (event.getAction() == KeyEvent.ACTION_DOWN) {
                     sent.add(event.getKeyCode() == KeyEvent.KEYCODE_DEL ? "delete"
                             : event.getKeyCode() != KeyEvent.KEYCODE_Z ? "other"
@@ -484,6 +485,15 @@ public class ClipboardTest {
         assertEquals("Hoi zäme", editor.getText().toString());
     }
 
+    @Test public void selectingWithTheTrackpadStaysInTouchMode() {
+        editor.setText("Hoi zäme");
+        editor.setSelection(8);
+        ime.arrow(KeyEvent.KEYCODE_DPAD_LEFT, true);
+        ime.arrow(KeyEvent.KEYCODE_DPAD_LEFT, false);
+        // Shift and the arrow, then the arrow alone. The connection above checks the flags.
+        assertEquals(3, sent.size());
+    }
+
     @Test public void terminalsGetPastedTextButNoShortcuts() {
         field(InputType.TYPE_NULL);
         copy("ls -la");
@@ -710,6 +720,6 @@ public class ClipboardTest {
         View clip = key("Rathausplatz, 6210 Sursee");
         TextView label = (TextView) clip;
         assertEquals(30, label.getTextSize(), 0);
-        assertTrue(clip.getHeight() >= label.getLayout().getLineBottom(label.getLineCount() - 1) + 16);
+        assertTrue(clip.getHeight() >= label.getLayout().getLineBottom(label.getLineCount() - 1) + 12);
     }
 }

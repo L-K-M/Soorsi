@@ -882,6 +882,21 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         changed(true);
     }
 
+    private static final int SHIFT = KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON;
+    private static final int CTRL = KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON;
+
+    // Without these flags Android leaves touch mode and draws a focus ring around a key.
+    private static KeyEvent softKey(int code, int meta) {
+        long now = SystemClock.uptimeMillis();
+        return new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+                KeyEvent.FLAG_SOFT_KEYBOARD | KeyEvent.FLAG_KEEP_TOUCH_MODE);
+    }
+
+    private static void press(InputConnection ic, KeyEvent down) {
+        ic.sendKeyEvent(down);
+        ic.sendKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP));
+    }
+
     // An arrow key at the end of the text would move the focus to another view.
     private static boolean atEdge(InputConnection ic, int direction) {
         CharSequence selection = ic.getSelectedText(0);
@@ -909,14 +924,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         }
         // The editor knows its grapheme boundaries, text direction and selection anchor.
         // Keep Shift local to each arrow pair so cancellation cannot leave it held.
-        long now = SystemClock.uptimeMillis();
-        KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0,
-                KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON);
-        KeyEvent shift = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 0);
+        KeyEvent shift = softKey(KeyEvent.KEYCODE_SHIFT_LEFT, 0);
         ic.sendKeyEvent(shift);
         try {
-            ic.sendKeyEvent(down);
-            ic.sendKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP));
+            press(ic, softKey(code, SHIFT));
         } finally {
             ic.sendKeyEvent(KeyEvent.changeAction(shift, KeyEvent.ACTION_UP));
         }
@@ -932,9 +943,9 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (!active || ic == null || raw && action != Keyboard.Edit.PASTE) return;
         forgetTyping();
         switch (action) {
-            // Browsers and Compose fields know these shortcuts but not the matching menu actions.
-            case UNDO -> undoKey(ic, 0);
-            case REDO -> undoKey(ic, KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON);
+            // Shortcuts, because they work in ordinary text fields as well as in Chrome.
+            case UNDO -> press(ic, softKey(KeyEvent.KEYCODE_Z, CTRL));
+            case REDO -> press(ic, softKey(KeyEvent.KEYCODE_Z, CTRL | SHIFT));
             case SELECT_ALL -> ic.performContextMenuAction(android.R.id.selectAll);
             case CUT -> ic.performContextMenuAction(android.R.id.cut);
             case COPY -> ic.performContextMenuAction(android.R.id.copy);
@@ -948,15 +959,6 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
             }
         }
         changed(true);
-    }
-
-    private static void undoKey(InputConnection ic, int shift) {
-        long now = SystemClock.uptimeMillis();
-        KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Z, 0,
-                KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON | shift, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
-                KeyEvent.FLAG_SOFT_KEYBOARD | KeyEvent.FLAG_KEEP_TOUCH_MODE);
-        ic.sendKeyEvent(down);
-        ic.sendKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP));
     }
 
     @Override public void paste(String text) {

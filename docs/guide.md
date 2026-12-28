@@ -13,7 +13,7 @@ Tap a suggestion to complete a word. Soorsi adds a space at the end of a message
 
 You can leave out an umlaut while typing. For example, type `Lozarn` to see **Lozärn** or `gruezi` to see **grüezi**. Tap the suggestion to use it. When both spellings are words, typing `schon` keeps **schon** ahead of **schön**.
 
-To change an earlier word, tap inside it or select the whole word. The suggestion bar offers alternatives, even for words Soorsi already recognizes. Tap one to replace the word and keep the surrounding spaces and punctuation. Selecting part of a word or several words leaves the bar empty.
+To change an earlier word, tap inside it or select the whole word. The suggestion bar offers alternatives, even for words Soorsi already recognizes. Tap one to replace the word and keep the surrounding spaces and punctuation. Selecting part of a word or several words brings up the [editing buttons](#clipboard-and-editing) instead.
 
 When you tap near the edge of a letter, Soorsi also considers nearby keys. On the regular layout, if you type `wvag` with **v** just below **h** and **g** just below **t**, Soorsi can correct it to `what` when you press Space. You can still tap the suggestion with **Fix common typos** and **Learn as I type** turned off.
 
@@ -22,7 +22,7 @@ When you tap near the edge of a letter, Soorsi also considers nearby keys. On th
 - Drag the spacebar sideways to move the cursor. On the letter layout in ordinary text fields, tap Space twice quickly after a word to insert a period and a space.
 - In email fields, `@` takes the place of the comma. In web address fields, `/` takes its place. The comma moves to the symbol page. The globe opens Android’s keyboard picker.
 
-With TalkBack or Switch Access, the same gestures are available as actions. Backspace offers **Delete word** in fields that offer suggestions, the spacebar offers **Move cursor left** and **Move cursor right**, and Shift offers **Caps lock**.
+With TalkBack or Switch Access, the same gestures are available as actions. Backspace offers **Delete word** in fields that offer suggestions, the spacebar offers **Move cursor left** and **Move cursor right**, Shift offers **Caps lock**, and the clipboard button offers **Paste**.
 
 ## Typing settings
 
@@ -47,6 +47,30 @@ Soorsi considers word frequency and the previous one or two words. An automatic 
 
 A single digit, comma, full stop or apostrophe can also be a slip. Soorsi checks the neighbouring letters and can correct `h3llo` to `hello` or `ti.e` to `time` at the next space or punctuation mark. It can remove a space it added itself. Pressing Space yourself keeps the words separate.
 
+## Clipboard and editing
+
+Tap the clipboard button at the left above the keys. The list opens in place of the letters, with your latest copy first, then pinned clips, then older copies. Tap one to insert it at the cursor or over the selection. Soorsi then returns to the keys. **ABC**, Space and the clipboard button also take you back.
+
+![Clipboard panel with recent copies, two pinned clips and the editing buttons](clipboard.png)
+
+- **Paste quickly.** Hold the clipboard button to paste without opening the list.
+- **Pin a clip** to keep it. Tap the pin again to let it go. It then stays for another hour, so you can pin it again if that was a slip.
+- **Remove a copy** with the ×. If it’s still on Android’s clipboard, it is removed there too. **Clear recent copies** at the end of the list does this for all of them and keeps your pins.
+
+The row above the list has undo, redo, select all, cut, copy and paste. Cut and copy need a selection. The same row replaces the suggestions wherever Soorsi has none to offer: in password, number, web and email address fields, on the symbol pages and when you select more than one word. If you select a single word, the bar offers other spellings. Open the clipboard to cut or copy it.
+
+Soorsi asks the app to do the editing. Most text fields support all six actions, but an app can ignore some of them. In a terminal only paste is available, because a terminal could take undo as a command to pause the running program.
+
+### What Soorsi keeps
+
+- **Recent copies** stay in memory for an hour, 20 at most. They are never saved and are gone when Android restarts the keyboard. The current clipboard then shows up again if you copied it within the hour.
+- **Pinned clips** are saved in private app storage until you unpin them. They are not backed up.
+- **Not listed:** text that an app marks as sensitive, as password managers do, text you copy while typing in a password or incognito field, pictures, and text over 100 000 characters. You can still paste these with the paste button.
+- If an app empties the clipboard, the copy it held leaves the list as well.
+- While the phone is locked, the list is empty and paste is off.
+
+Not every app marks passwords as sensitive. To keep no copies at all, turn off **Clipboard history** in Soorsi. Your pinned clips and the paste button still work.
+
 ## Split keyboard
 
 At a keyboard width of 600 dp or more, the keys split into two groups for thumb typing. The spacebar runs across both, so you can tap, double-tap or drag it with either thumb. The suggestion bar also stays together. Folding the phone or narrowing the app window brings the keys back together below 600 dp.
@@ -70,7 +94,7 @@ Open Soorsi and tap **Try typing here** to see the keyboard while you adjust it.
 
 Each spacing slider runs from 0 to 64 dp in steps of 1 dp. Android uses dp (density-independent pixels) to keep distances similar across displays. In a narrow or short window, Soorsi can temporarily reduce the gaps to keep the keys usable. Your saved spacing returns when there’s room.
 
-The keyboard stays the same height when you switch fields. The number pad and fields without suggestions use the extra space for taller keys. On short screens, Soorsi limits the maximum height to leave room for the text field.
+The keyboard stays the same height when you switch fields. The number pad uses the space of its missing row for taller keys. On short screens, Soorsi limits the maximum height to leave room for the text field.
 
 ## Keyboard themes
 
@@ -119,4 +143,4 @@ Soorsi ranks completions from all three vocabularies. It checks the preceding on
 
 The keyboard runs on the device and requests no internet permission. In supported text fields it reads up to 96 characters before the cursor and up to 41 after it. To replace a word it checks the selection and the text on both sides again. Nearby letter choices are kept in memory only for the current word. Tap positions are never saved. Soorsi skips predictions, automatic spacing and corrections in password, number, URL, email address and other restricted fields, including those marked for no suggestions or no personalized learning. It relies on apps to identify those fields.
 
-Learning also skips fields marked for search or filtering. Soorsi saves your theme, keyboard height and spacing, typing settings, manual spellings, preference pairs and learned words with counts in private app storage. It stores no messages, timestamps, app names or typing history. Optional import reads only the export you choose. Soorsi saves no sender names or copy of the file.
+Learning also skips fields marked for search or filtering. Soorsi saves your theme, keyboard height and spacing, typing settings, manual spellings, preference pairs, pinned clips and learned words with counts in private app storage. It stores no messages, timestamps, app names or typing history. Android lets the active keyboard read text you copy in any app. Soorsi keeps recent copies in memory for an hour, as described under [What Soorsi keeps](#what-soorsi-keeps). Optional import reads only the export you choose. Soorsi saves no sender names or copy of the file.

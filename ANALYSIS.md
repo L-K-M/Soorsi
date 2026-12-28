@@ -125,7 +125,7 @@ Remaining future work from this review:
 
 ### Features
 
-- No clipboard access (long-press or dedicated key to paste). Standard keyboard feature.
+- Done in 0.13.0. No clipboard access (long-press or dedicated key to paste). Standard keyboard feature.
 - No gesture/swipe typing. Complex to implement well; nice-to-have.
 - No emoji key or panel. The symbol layers have punctuation and math symbols but no emoji.
 - No bulk "clear all" for manually added "My words" — chips can only be removed individually.
@@ -439,7 +439,7 @@ temporary integration branch. The reviewer also generated 32 previews.
   parentheses and pause/wait without taking space from decimal or signed-number entry. Keep
   predictions, corrections, automatic spacing and personal vocabulary disabled in every variant.
   Cover narrow and landscape layouts with Robolectric.
-- The keyboard has no select-all, cut, copy or paste actions. Add a compact keyboard-tools surface
+- Done in 0.13.0. The keyboard has no select-all, cut, copy or paste actions. Add a compact keyboard-tools surface
   using `InputConnection.performContextMenuAction`, with correct enabled states and no action when
   the connection is unavailable. Test selection/cursor behavior and keep the main layout uncluttered.
 - `joinDomain` lowercases the typed suffix, so `Example.Ch ` becomes `example.ch `. Preserve the
@@ -461,7 +461,8 @@ temporary integration branch. The reviewer also generated 32 previews.
 - My words and spelling preferences are removed immediately by a chip's close icon with no Undo.
   Add a short Undo that restores the exact word or pair. Keep the existing explicit confirmation
   for forgetting all imported words, and do not retain message context.
-- Clipboard history, text expansion and one-handed layouts are possible future conveniences, but
+- Clipboard history arrived in 0.13.0: in memory for an hour, pins saved on request, sensitive and
+  locked-device copies left out. Text expansion and one-handed layouts are possible future conveniences, but
   each needs an explicit local-storage, expiry and discoverability design. Do not add cloud
   suggestions, network permissions or automatic learning to implement them.
 
@@ -1172,14 +1173,14 @@ Remaining findings from this review, not yet implemented:
 
 ### Missing features
 
-- No clipboard access (long-press or dedicated key to paste). Standard keyboard feature.
+- Done in 0.13.0. No clipboard access (long-press or dedicated key to paste). Standard keyboard feature.
 - No gesture/swipe typing. Complex to implement well; nice-to-have.
 - No emoji key or panel. Any solution must remain offline and avoid network permissions.
 - No bulk "clear all" for manually added "My words". WhatsApp imports have a forget-all flow.
 - No custom delimiter after suggestion tap — suggestions always insert a trailing space.
 - No export/import of personal vocabulary. Users lose custom vocabulary when switching devices.
 - No per-app or per-input-type keyboard settings. Consider per-app overrides for height.
-- No select-all, cut, copy or paste actions. Add a compact keyboard-tools surface using
+- Done in 0.13.0. No select-all, cut, copy or paste actions. Add a compact keyboard-tools surface using
   `InputConnection.performContextMenuAction`.
 - No long-press accent popup on letter keys. Needs popup infrastructure.
 - No word-wise backspace deletion via touch. The accessible action exists (#50); the touch
