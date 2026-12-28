@@ -801,6 +801,81 @@ public class KeyboardTest {
         }
     }
 
+    @Test public void customEditorActionShowsAndAnnouncesTheFieldsLabel() {
+        RecordingConnection connection = new RecordingConnection(editor, true);
+        ReflectionHelpers.setField(ime, "mStartedInputConnection", connection);
+        info.actionLabel = "Teile";
+        info.actionId = 77;
+        ime.onStartInputView(info, false);
+        layOut(keyboard, 320);
+        TextView action = (TextView) find(keyboard, "Teile");
+        assertNotNull(action);
+        assertEquals("Teile", action.getContentDescription().toString());
+        assertEquals(android.text.TextUtils.TruncateAt.END, action.getEllipsize());
+        assertEquals(2, action.getMaxLines());
+        action.performClick();
+        assertEquals(77, connection.action);
+        tap("?123");
+        assertNotNull(find(keyboard, "Teile"));
+        tap("ABC");
+        assertNotNull(find(keyboard, "Teile"));
+    }
+
+    @Test public void sameFieldRestartUpdatesTheCustomActionWithoutRebuildingRows() {
+        info.fieldId = 77;
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        info.actionLabel = "Teile";
+        info.actionId = 77;
+        ime.onStartInputView(info, false);
+        tap(ime.getString(R.string.shift));
+        tap(ime.getString(R.string.shift));
+        tap("?123");
+        View digits = keyboard.getChildAt(1);
+
+        info.actionLabel = "Absenden";
+        info.actionId = 78;
+        ime.onStartInputView(info, true);
+
+        assertSame(digits, keyboard.getChildAt(1));
+        assertEquals(Boolean.TRUE, ReflectionHelpers.getField(keyboard, "locked"));
+        assertNotNull(find(keyboard, "ABC"));
+        TextView action = (TextView) find(keyboard, "Absenden");
+        assertNotNull(action);
+        assertEquals("Absenden", action.getContentDescription().toString());
+        assertNull(find(keyboard, "Teile"));
+
+        info.actionLabel = null;
+        info.actionId = 0;
+        ime.onStartInputView(info, true);
+        assertSame(digits, keyboard.getChildAt(1));
+        TextView standard = (TextView) find(keyboard, ime.getString(R.string.enter));
+        assertNotNull(standard);
+        assertEquals("", standard.getText().toString());
+        assertNull(find(keyboard, "Absenden"));
+
+        tap("ABC");
+        tap("A");
+        assertEquals("A", editor.getText().toString());
+    }
+
+    @Test @Config(qualifiers="en-rUS-w320dp-h650dp-mdpi")
+    public void customEditorActionEnglishNarrowPreview() throws IOException {
+        info.actionLabel = "Send message";
+        info.actionId = 77;
+        ime.onStartInputView(info, false);
+        render(keyboard, 320, 0, "custom-action-en-320");
+        assertNotNull(find(keyboard, "Send message"));
+    }
+
+    @Test @Config(qualifiers="de-rCH-w780dp-h650dp-mdpi")
+    public void customEditorActionGermanUnfoldedPreview() throws IOException {
+        info.actionLabel = "Nachricht senden";
+        info.actionId = 77;
+        ime.onStartInputView(info, false);
+        render(keyboard, 780, 0, "custom-action-de-780");
+        assertNotNull(find(keyboard, "Nachricht senden"));
+    }
+
     @Test public void numberPhoneAndDateFieldsNeverPredictOrCorrect() {
         int[] types = {InputType.TYPE_CLASS_PHONE, InputType.TYPE_CLASS_NUMBER,
                 InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL,

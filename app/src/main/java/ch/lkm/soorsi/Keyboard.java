@@ -54,13 +54,14 @@ final class Keyboard extends LinearLayout {
     private KeyArt art;
     private final LinearLayout bar;
     private Layer layer;
-    private Key shiftKey, secondSpace, held;
+    private Key shiftKey, enterKey, secondSpace, held;
     // Latest point of the held finger, in case another key commits it before ACTION_UP.
     private float heldX, heldY;
     private boolean upper, locked, predict, chosenShift;
     private boolean haptic;
     private boolean split;
     private int action;
+    private String actionLabel;
     private String comma = ",";
     private long lastShift, lastSpace;
 
@@ -219,6 +220,7 @@ final class Keyboard extends LinearLayout {
     void start(boolean numbers, boolean predictions, int editorAction, boolean caps) {
         predict = predictions;
         action = editorAction;
+        actionLabel = null;
         upper = caps;
         locked = chosenShift = false;
         lastShift = 0;
@@ -231,6 +233,32 @@ final class Keyboard extends LinearLayout {
     boolean split() { return split; }
     boolean wantsSuggestions() { return predict && layer == Layer.ABC; }
     boolean uppercase() { return upper; }
+
+    // A same-field restart can change a custom action label without changing the
+    // field identity. Keep the rows and their state, but rebind the action itself.
+    void updateAction(int editorAction, CharSequence label) {
+        action = editorAction;
+        actionLabel = label == null || label.length() == 0 ? null : label.toString();
+        if (enterKey == null) return;
+        int icon = R.drawable.enter, desc = R.string.enter;
+        if (actionLabel == null) {
+            switch (action) {
+                case EditorInfo.IME_ACTION_NEXT -> { icon = R.drawable.next; desc = R.string.next; }
+                case EditorInfo.IME_ACTION_PREVIOUS -> { icon = R.drawable.previous; desc = R.string.previous; }
+                case EditorInfo.IME_ACTION_SEARCH -> { icon = R.drawable.search; desc = R.string.search; }
+                case EditorInfo.IME_ACTION_SEND -> { icon = R.drawable.send; desc = R.string.send; }
+                case EditorInfo.IME_ACTION_DONE -> { icon = R.drawable.done; desc = R.string.done; }
+                case EditorInfo.IME_ACTION_GO -> { icon = R.drawable.go; desc = R.string.go; }
+            }
+        }
+        enterKey.setText(actionLabel == null ? "" : actionLabel);
+        enterKey.setMaxLines(actionLabel == null ? 1 : 2);
+        enterKey.setEllipsize(actionLabel == null ? TextUtils.TruncateAt.MIDDLE : TextUtils.TruncateAt.END);
+        enterKey.setContentDescription(actionLabel == null ? getContext().getString(desc) : actionLabel);
+        if (actionLabel == null) enterKey.icon(icon);
+        else enterKey.icon = null;
+        enterKey.invalidate();
+    }
 
     // Project the non-letter onto adjacent letter rows using the very same key
     // weights as the layout. This works for accessibility clicks with no coordinates.
@@ -296,6 +324,7 @@ final class Keyboard extends LinearLayout {
         lastSpace = 0;
         letters.clear();
         shiftKey = null;
+        enterKey = null;
         secondSpace = null;
         removeViews(1, getChildCount() - 1);
         bar.setVisibility(predict ? VISIBLE : GONE);
@@ -378,18 +407,9 @@ final class Keyboard extends LinearLayout {
     }
 
     private void enter(LinearLayout row, float weight) {
-        Key k = key(row, "", weight, Face.ACTION, 16);
-        int icon = R.drawable.enter, desc = R.string.enter;
-        switch (action) {
-            case EditorInfo.IME_ACTION_NEXT -> { icon = R.drawable.next; desc = R.string.next; }
-            case EditorInfo.IME_ACTION_PREVIOUS -> { icon = R.drawable.previous; desc = R.string.previous; }
-            case EditorInfo.IME_ACTION_SEARCH -> { icon = R.drawable.search; desc = R.string.search; }
-            case EditorInfo.IME_ACTION_SEND -> { icon = R.drawable.send; desc = R.string.send; }
-            case EditorInfo.IME_ACTION_DONE -> { icon = R.drawable.done; desc = R.string.done; }
-            case EditorInfo.IME_ACTION_GO -> { icon = R.drawable.go; desc = R.string.go; }
-        }
-        k.icon(icon);
-        k.command(desc, listener::enter);
+        enterKey = key(row, "", weight, Face.ACTION, 16);
+        enterKey.command(R.string.enter, listener::enter);
+        updateAction(action, actionLabel);
     }
 
     private void erase(LinearLayout row, float weight) {
