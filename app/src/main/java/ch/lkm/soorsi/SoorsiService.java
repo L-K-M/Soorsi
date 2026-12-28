@@ -535,7 +535,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private boolean joinDomain(InputConnection ic, AutoSpace pending, String text) {
         String expected = tail(pending.before() + pending.suffix());
         String original = " " + pending.suffix();
-        String inserted = Prediction.lower(pending.suffix()) + text;
+        String inserted = pending.suffix() + text;
         if (!replace(ic, expected, original, inserted)) return false;
         String after = tail(expected.substring(0, expected.length() - original.length()) + inserted);
         if (!text.isEmpty()) undo = new Undo(after, inserted, original, false);
