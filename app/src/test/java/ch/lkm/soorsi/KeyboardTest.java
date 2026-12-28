@@ -395,6 +395,23 @@ public class KeyboardTest {
         assertTrue(editor.getText().toString().endsWith(addresses));
     }
 
+    @Test public void digitSeparatorDoesNotLeaveTransientSpace() {
+        typeKeys("12:");
+        assertEquals("12:", editor.getText().toString());
+        typeKeys("30");
+        assertEquals("12:30", editor.getText().toString());
+        editor.setText("");
+        editor.setSelection(0);
+        typeKeys("4,");
+        assertEquals("4,", editor.getText().toString());
+        typeKeys("50");
+        assertEquals("4,50", editor.getText().toString());
+        editor.setText("");
+        editor.setSelection(0);
+        typeKeys("Note: 12: next");
+        assertEquals("Note: 12: next", editor.getText().toString());
+    }
+
     @Test public void dottedEmailLocalPartsStayTogetherInChatFields() {
         typeKeys("first.last@example.com müller.Hans@example.ch first.middle.last@example.org");
         assertEquals("first.last@example.com müller.Hans@example.ch first.middle.last@example.org",
