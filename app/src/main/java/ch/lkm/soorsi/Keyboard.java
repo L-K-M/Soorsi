@@ -60,7 +60,8 @@ final class Keyboard extends LinearLayout {
         styleBar();
         for (int i = 0; i < suggestions.length; ++i) {
             Key k = key(bar, "", 1, Face.WORD, 16);
-            k.setEllipsize(TextUtils.TruncateAt.END);
+            // Keep the typed start and the telling end of a long compound.
+            k.setEllipsize(TextUtils.TruncateAt.MIDDLE);
 
             k.setOnClickListener(v -> listener.choose(k.getText().toString()));
             suggestions[i] = k;
@@ -274,6 +275,8 @@ final class Keyboard extends LinearLayout {
         private Drawable icon;
         private boolean space, erase, consumed;
         private float cursorX;
+        private final int min, max;
+        private int fitted;
         private final Runnable repeat = new Runnable() {
             @Override public void run() {
                 if (!isPressed() || !isAttachedToWindow()) return;
@@ -289,16 +292,38 @@ final class Keyboard extends LinearLayout {
             this.face = face;
             setText(value);
             setTextSize(size);
-            int max = (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size,
-                    getResources().getDisplayMetrics());
-            setAutoSizeTextTypeUniformWithConfiguration(dp(11), Math.max(dp(12), max),
-                    1, TypedValue.COMPLEX_UNIT_PX);
+            max = Math.max(dp(12), (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size,
+                    getResources().getDisplayMetrics()));
+            // Suggestions shrink no further than 11 sp, so a large system font stays readable
+            // and long words are ellipsized instead of becoming tiny.
+            min = face == Face.WORD ? sp(11) : dp(11);
+            fit(max);
             style();
             setMaxLines(1);
             setGravity(Gravity.CENTER);
             setIncludeFontPadding(false);
             setFocusable(true);
             setClickable(true);
+        }
+
+        private int sp(float n) {
+            return Math.round(getResources().getDisplayMetrics().scaledDensity * n);
+        }
+
+        private void fit(int upper) {
+            if (upper == fitted) return;
+            fitted = upper;
+            setAutoSizeTextTypeUniformWithConfiguration(min, Math.max(min, upper), 1, TypedValue.COMPLEX_UNIT_PX);
+        }
+
+        // A single glyph cannot wrap, so the platform never shrinks it below the key width.
+        // At large font scales on narrow screens m, w and W would otherwise overlap their neighbours.
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (value.length() == 1 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                int room = MeasureSpec.getSize(widthMeasureSpec) - getPaddingLeft() - getPaddingRight();
+                fit(Math.min(max, Math.round(room / .95f)));
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec);
         }
 
         void style() {

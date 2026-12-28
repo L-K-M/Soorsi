@@ -37,7 +37,7 @@ The same setting applies to letters, symbols and the number pad in every theme. 
 
 ## Keyboard themes
 
-Tap **Keyboard theme** in Soorsi to switch designs. The change takes effect immediately and carries across apps. All five layouts have the same tap targets and keep the digits in place on both symbol pages. Number and phone fields still open a dedicated keypad.
+Tap **Keyboard theme** in Soorsi to switch designs. The change takes effect immediately and carries across apps. All five layouts have the same tap targets and keep the digits in place on both symbol pages. Key labels follow the system font size and stay inside their keys, and a long suggestion is shortened in the middle so its ending stays visible. Number and phone fields still open a dedicated keypad.
 
 | Memphis (default) | Skull Club |
 | --- | --- |
