@@ -365,6 +365,31 @@ public class AccessibilityActionsTest {
         assertEquals(ime.getString(R.string.caps), label(key(ime.getString(R.string.shift)), R.id.caps_lock));
     }
 
+    @Test public void suggestionKeysAnnounceAsSuggestions() {
+        // Type a prefix that produces suggestions.
+        ime.type("Soo");
+        shadowOf(Looper.getMainLooper()).idle();
+        // Find a suggestion key with text.
+        View suggestion = null;
+        for (int i = 0; i < keyboard.getChildCount(); i++) {
+            View bar = keyboard.getChildAt(i);
+            if (bar instanceof ViewGroup group) {
+                for (int j = 0; j < group.getChildCount(); j++) {
+                    View child = group.getChildAt(j);
+                    if (child instanceof TextView tv && tv.getVisibility() == View.VISIBLE
+                            && tv.getText().length() > 0 && tv.getText().toString().matches("[A-Za-zäöüÄÖÜ]+")) {
+                        suggestion = child;
+                        break;
+                    }
+                }
+            }
+            if (suggestion != null) break;
+        }
+        assertNotNull("Expected a visible suggestion key", suggestion);
+        String desc = suggestion.getContentDescription().toString();
+        assertTrue(desc, desc.startsWith(ime.getString(R.string.suggestion) + ": "));
+    }
+
     private void typeKeys(String keys) {
         for (char key : keys.toCharArray()) ime.type(String.valueOf(key));
     }

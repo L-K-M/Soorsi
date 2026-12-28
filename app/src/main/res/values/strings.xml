@@ -39,6 +39,7 @@
     <string name="symbols">Numbers and symbols</string>
     <string name="more">More symbols</string>
     <string name="letters">Letters</string>
+    <string name="suggestion">Suggestion</string>
     <string name="prefer">Prefer a spelling</string>
     <string name="prefer_title">Which spelling do you use?</string>
     <string name="prefer_hint">For example, suggest esch when isch comes up. This never replaces text automatically.</string>
