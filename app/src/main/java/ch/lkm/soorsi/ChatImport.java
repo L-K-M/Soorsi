@@ -222,12 +222,13 @@ final class ChatImport {
         help.setTextColor(activity.getColor(R.color.muted));
         help.setPadding(0, dp(8), 0, 0);
         heading.addView(help);
-        // Read as "word, 3 messages" instead of the three-space middle-dot label.
+        // Import counts are messages; saved counts are typing uses. Read accordingly.
         ArrayAdapter<String> words = new ArrayAdapter<>(activity, R.layout.import_word, labels) {
             @Override public View getView(int position, View reused, ViewGroup parent) {
                 View row = super.getView(position, reused, parent);
                 int count = available.get(keys[position]);
-                row.setContentDescription(activity.getResources().getQuantityString(R.plurals.word_count, count, keys[position], count));
+                int plural = editing ? R.plurals.saved_word_count : R.plurals.word_count;
+                row.setContentDescription(activity.getResources().getQuantityString(plural, count, keys[position], count));
                 return row;
             }
         };

@@ -215,7 +215,7 @@ public class SettingsAccessibilityTest {
             find(content, activity.getString(R.string.review_saved, 1)).performClick();
             AlertDialog saved = (AlertDialog) ShadowDialog.getLatestDialog();
             View savedRow = saved.getListView().getAdapter().getView(0, null, saved.getListView());
-            assertEquals("soorsisch, 3 messages", savedRow.getContentDescription().toString());
+            assertEquals("soorsisch, used 3 times", savedRow.getContentDescription().toString());
         }
     }
 
