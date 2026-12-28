@@ -347,10 +347,12 @@ What these settle, so nobody re-derives them:
 
 Bugs and qualities found in this pass that the sections above do not cover:
 
-- **A replacement can be a case-only change.** `Ech ha grad gschribe`, tap the word: the single
-  suggestion is `Gschribe`. `replacements()` falls back to `matchCase(key, "", true)`, which
-  capitalises the word it just read. It reads as a wrong suggestion; it would be better as the
-  last slot, or only for words Soorsi does not know.
+- **A replacement could be a case-only change.** `Ech ha grad gschribe`, tap the word, and the
+  single suggestion was `Gschribe`, from a fallback that fills the first free slot with the word
+  recased. Fixed in [#84](https://github.com/L-K-M/Soorsi/pull/84): the twin is kept next to a
+  real alternative (`Update` -> `Updates, Updated, update`) and for words Soorsi does not know
+  (`flürrixhüüsli` -> `Flürrixhüüsli`), and a known word with nothing else now leaves the strip
+  empty instead of offering itself.
 - **The third replacement slot is often empty**: `gschribe` -> `[Gschribe, , ]`, `Laptop` ->
   `[Laptops, laptop, ]`. Two filled slots out of three makes the strip look unfinished.
 - **`Soorsi` -> `[Door, Soot, soorsi]`.** A one-edit dictionary probe outranks the keyboard's own
@@ -370,9 +372,13 @@ Open pull requests from this pass:
   moves between two fields with the same layer, return action and address key, refreshing only
   the bar, the field's capitalisation and the cleared suggestions. A different action or address
   key still rebuilds. Three tests pin the reuse, the rebuild and the kept keyboard's caps.
+- [#84](https://github.com/L-K-M/Soorsi/pull/84) stops a tapped word that Soorsi knows, with no
+  alternative spelling, from answering with itself in another case. Two `PredictionTest` cases
+  cover both directions, and restoring the old fallback makes one of them fail.
 
-Verified with the shared Gradle wrapper: 228 tests green (225 on `main` plus three) and
-`lintDebug` green with the same six pre-existing warnings. Not verified on a device; all input
+Verified with the shared Gradle wrapper: 228 tests green for #75 and #69's branch needs no test
+run, 227 for #84 (225 on `main` plus its two), and `lintDebug` green with the same six
+pre-existing warnings. Not verified on a device; all input
 is synthetic and the bundled example phrases.
 
 ## Step 5 review changes
