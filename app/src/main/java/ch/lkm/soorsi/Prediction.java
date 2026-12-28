@@ -1,6 +1,7 @@
 package ch.lkm.soorsi;
 
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -31,13 +32,19 @@ final class Prediction {
             for (int i = 0; i < n; i++) {
                 german[i] = data.readByte();
                 english[i] = data.readByte();
-                words[i] = data.readUTF();
+                words[i] = readWord(data);
                 keys[i] = lower(words[i]);
             }
         }
         readPhrases(de, DE);
         readPhrases(en, EN);
         readPhrases(lu, LU);
+    }
+
+    private static String readWord(DataInputStream data) throws IOException {
+        byte[] encoded = new byte[data.readUnsignedShort()];
+        data.readFully(encoded);
+        return new String(encoded, StandardCharsets.UTF_8);
     }
 
     private void readPhrases(InputStream input, int language) throws IOException {
