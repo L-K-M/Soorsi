@@ -393,8 +393,8 @@ public class KeyboardTest {
     @Test public void slidingOffALetterKeyCancelsIt() {
         View button = find(keyboard, "ä");
         touch(button, MotionEvent.ACTION_DOWN, 12);
-        touch(button, MotionEvent.ACTION_MOVE, 300, 15);
-        touch(button, MotionEvent.ACTION_UP, 300, 15);
+        touchAt(button, MotionEvent.ACTION_MOVE, 300, 15);
+        touchAt(button, MotionEvent.ACTION_UP, 300, 15);
         assertEquals("", editor.getText().toString());
     }
 
