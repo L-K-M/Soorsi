@@ -343,11 +343,14 @@ final class Keyboard extends LinearLayout {
         Key globe = key(bottom, "", 1.2f, Face.CONTROL, 16);
         globe.icon(R.drawable.world);
         globe.command(R.string.choose, listener::switchKeyboard);
-        chars(bottom, abc ? comma : "_");
+        // The symbols page carries the comma (or the address key) and both pages a full
+        // stop, so a clause mark never needs a trip back to the letters. The underscore
+        // moves to the second page.
+        chars(bottom, more ? "_" : comma);
         spacebar(bottom, 4.4f);
         secondSpace = spacebar(bottom, 3.4f);
         secondSpace.setVisibility(GONE);
-        chars(bottom, abc ? "." : "'");
+        chars(bottom, ".");
         enter(bottom, 1.8f);
         updateCase();
     }

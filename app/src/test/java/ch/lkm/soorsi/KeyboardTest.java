@@ -387,6 +387,26 @@ public class KeyboardTest {
         assertEquals("cool?! jo...", editor.getText().toString());
     }
 
+    @Test public void symbolPagesKeepACommaAndAFullStop() {
+        typeKeys("Hoi");
+        tap("?123");
+        assertNull(find(keyboard, "'"));
+        assertNotNull(find(keyboard, ","));
+        tap(".");
+        assertEquals("Hoi. ", editor.getText().toString());
+
+        editor.setText("");
+        editor.setSelection(0);
+        ime.onStartInputView(info, false);
+        typeKeys("Ja");
+        tap("?123");
+        tap("=<");
+        assertNull(find(keyboard, "'"));
+        assertNotNull(find(keyboard, "_"));
+        tap(".");
+        assertEquals("Ja. ", editor.getText().toString());
+    }
+
     @Test public void noExtraSpacesInNumbersLinksOrBeforeClosingMarks() {
         typeKeys("Ziit:12:30, 3.14 4,50 27.12.2026 (echt!) Ja.");
         assertEquals("Ziit: 12:30, 3.14 4,50 27.12.2026 (echt!) Ja. ", editor.getText().toString());
@@ -1858,7 +1878,10 @@ public class KeyboardTest {
         assertNull(find(keyboard, ","));
         tap("?123");
         render(keyboard,320,0,"email-symbols");
-        assertNull(find(keyboard, "@"));
+        // The address key stays on the symbol page, with the comma on the row above it.
+        assertNotNull(find(keyboard, "@"));
+        assertNotNull(find(keyboard, ","));
+        assertNull(find(keyboard, "_"));
         tap(","); tap("ABC");
         info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI;
         ime.onStartInputView(info, false);
@@ -1868,7 +1891,9 @@ public class KeyboardTest {
         info.inputType = InputType.TYPE_CLASS_TEXT;
         ime.onStartInputView(info, false);
         tap(","); tap("?123"); tap("@"); tap("/");
-        assertNull(find(keyboard, ","));
+        // A chat field keeps the comma and the at sign on the symbol page.
+        assertNotNull(find(keyboard, ","));
+        assertNotNull(find(keyboard, "@"));
     }
 
     @Test @Config(qualifiers="de-rCH-w360dp-h750dp-night-mdpi")
