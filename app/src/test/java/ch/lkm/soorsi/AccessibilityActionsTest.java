@@ -219,7 +219,9 @@ public class AccessibilityActionsTest {
                 moves.append(code == KeyEvent.KEYCODE_DPAD_RIGHT ? 'R' : 'L');
             }
             @Override public void requestPredictions() {}
-        });
+            @Override public void edit(Keyboard.Edit action) {}
+            @Override public void paste(String text) {}
+        }, new Clips(ime, new Preferences(ime), () -> {}));
         board.start(false, false, EditorInfo.IME_ACTION_DONE, false);
         View space = find(board, ime.getString(R.string.space));
         assertNotNull(space);

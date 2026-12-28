@@ -77,6 +77,11 @@ final class Preferences {
     boolean haptic() { return data.getBoolean("haptic", true); }
     void setHaptic(boolean enabled) { data.edit().putBoolean("haptic", enabled).apply(); }
 
+    static final String CLIPBOARD = "clipboard";
+
+    boolean clipboard() { return data.getBoolean(CLIPBOARD, true); }
+    void setClipboard(boolean enabled) { data.edit().putBoolean(CLIPBOARD, enabled).apply(); }
+
     static final String LEARNING = "learn_from_typing";
     static final String LEARNED = "learned";
 

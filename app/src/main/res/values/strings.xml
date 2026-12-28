@@ -8,8 +8,9 @@
     <string name="try_here">Try typing here</string>
     <string name="gesture_hint">Drag the spacebar to move the cursor. Hold backspace to delete repeatedly.</string>
     <string name="split_hint">The faint keys let you reach G or H with either thumb. Drag the spacebar or the gap to move the cursor. Hold in the gap, then drag to select text. Hold Backspace to keep deleting.</string>
+    <string name="clipboard_hint">Tap the clipboard button above the keys for recent copies and editing. Hold it to paste.</string>
     <string name="example" translatable="false">Ech ha s Update installiert.</string>
-    <string name="privacy">Soorsi works offline. Words stay on this device. Messages are never saved.</string>
+    <string name="privacy">Soorsi works offline. Words and pinned clips stay on this device. Other copied text is forgotten after an hour. Messages are never saved.</string>
     <string name="auto_space">Space after punctuation</string>
     <string name="autocorrect">Fix common typos</string>
     <string name="haptic">Key vibration</string>
@@ -85,6 +86,24 @@
     </plurals>
     <string name="review_help">Each count shows how many of your messages used that word. Only checked words and their counts are saved.</string>
     <string name="learn_count">Learn (%1$d)</string>
+    <string name="undo_edit">Undo</string>
+    <string name="redo_edit">Redo</string>
+    <string name="select_all">Select all</string>
+    <string name="cut">Cut</string>
+    <string name="copy">Copy</string>
+    <string name="paste">Paste</string>
+    <string name="clipboard">Clipboard</string>
+    <string name="close_clipboard">Close clipboard</string>
+    <string name="pin">Pin %1$s</string>
+    <string name="unpin">Unpin %1$s</string>
+    <string name="clear_clips">Clear recent copies</string>
+    <string name="clips_empty">Text you copy shows up here for an hour. Pin it to keep it.</string>
+    <string name="clip_unlisted">Your latest copy isn’t listed here. Tap Paste above to insert it.</string>
+    <string name="clips_locked">Unlock your device to see copied text.</string>
+    <string name="clips_off">Clipboard history is off.</string>
+    <string name="turn_on">Turn on</string>
+    <string name="clipboard_history">Clipboard history</string>
+    <string name="clipboard_help">Soorsi lists copied text for an hour. Pinned text stays until you unpin it. Text that apps mark as private, such as passwords, isn’t listed.</string>
     <string name="keyboard_theme">Keyboard theme</string>
     <string name="current_theme">Keyboard theme, %1$s</string>
     <string name="keyboard_height">Keyboard height</string>

@@ -12,7 +12,11 @@ import android.graphics.Shader;
 
 /** Theme artwork for the keyboard and its chooser. */
 final class KeyArt {
-    enum Face { WORD, LETTER, DIGIT, CONTROL, ACTION, SPACE }
+    enum Face { WORD, LETTER, DIGIT, CONTROL, ACTION, SPACE, CLIP }
+    /** What the strip above the keys holds, and so where its artwork has room. */
+    enum Strip { SAMPLE, WORDS, ACTIONS }
+    /** Free ends of the strip in dp: the clipboard button on the left, a sticker on the right. */
+    static final int TOOLS = 40, STICKER = 34;
 
     private static final int INK = 0xff151330, PAPER = 0xfffffae9, PINK = 0xffff61b5,
             JADE = 0xff35eddf, YELLOW = 0xffffdf36;
@@ -84,8 +88,7 @@ final class KeyArt {
         return width - label >= 68 * density;
     }
 
-    void cap(Canvas c, int width, int height, Face face, int index, boolean down, boolean hasBanner,
-             boolean decorated) {
+    void cap(Canvas c, int width, int height, Face face, int index, boolean down, boolean decorated) {
         if (face == Face.WORD && !down) return;
         c.save();
         c.scale(density, density);
@@ -130,7 +133,7 @@ final class KeyArt {
                 box(c, 1.5f, t, w-1.5f, h-(down ? 2 : 5), 4,
                         down && face != Face.ACTION && face != Face.SPACE ? 0xff822178 : fill);
                 box(c, 4, t, w-4, t+1.6f, 0, 0x44ffffff);
-                if (face == Face.SPACE && hasBanner && decorated) {
+                if (face == Face.SPACE && decorated) {
                     checker(c, 6, h/2-7, 4, 4, 3, VOID);
                     checker(c, w-22, h/2-7, 4, 4, 3, VOID);
                 }
@@ -182,9 +185,6 @@ final class KeyArt {
             }
         }
         c.restore();
-        if (!hasBanner && decorated && face == Face.SPACE && skull != null) {
-            skullPair(c, width, height, 22, 6);
-        }
     }
 
     // Lighter copies of the next key across the split, with the same case as the real key.
@@ -253,9 +253,13 @@ final class KeyArt {
     }
 
     // Reserve the middle of each prediction slot for text, even when the art is dense.
-    void banner(Canvas c, int width, int height, boolean sample) {
+    // The clipboard button replaces the left sticker, and the editing icons need both ends.
+    void banner(Canvas c, int width, int height, Strip strip) {
         if (height <= 0 || theme == KeyTheme.CLASSIC) return;
         float w = width/density, h = height/density;
+        boolean words = strip == Strip.WORDS;
+        int first = strip == Strip.SAMPLE ? 0 : words ? 1 : 2;
+        float slot = (w - TOOLS - STICKER) / 3;
         c.save();
         c.clipRect(0, 0, width, height);
         c.scale(density, density);
@@ -264,19 +268,23 @@ final class KeyArt {
                 for (int side = 0; side < 2; side++) {
                     c.save();
                     if (side == 1) { c.translate(w, h); c.rotate(180); }
-                    shape(c, INK, 2, 5, 27, 10, 10, 31);
-                    shape(c, side == 0 ? PINK : JADE, 4, 7, 24, 11, 11, 27);
-                    circle(c, 22, h-11, 7, INK);
-                    circle(c, 22, h-11, 5, YELLOW);
-                    circle(c, 22, h-11, 2, PAPER);
-                    checker(c, w*.22f, 1, 3, 6, 2, INK);
-                    zigzag(c, w*.38f, h-5, side == 0 ? PINK : 0xff137a83);
+                    if (side >= first) {
+                        shape(c, INK, 2, 5, 27, 10, 10, 31);
+                        shape(c, side == 0 ? PINK : JADE, 4, 7, 24, 11, 11, 27);
+                        circle(c, 22, h-11, 7, INK);
+                        circle(c, 22, h-11, 5, YELLOW);
+                        circle(c, 22, h-11, 2, PAPER);
+                    }
+                    if (strip != Strip.ACTIONS) {
+                        checker(c, w*.22f, 1, 3, 6, 2, INK);
+                        zigzag(c, w*.38f, h-5, side == 0 ? PINK : 0xff137a83);
+                    }
                     c.restore();
                 }
             }
             case SKULL -> {
-                for (int i = 0; !sample && i < 2; i++) {
-                    float x = 34 + (w-68)*(i+1)/3;
+                for (int i = 1; words && i < 3; i++) {
+                    float x = TOOLS + i * slot;
                     shape(c, SLIME, x+1, h/2-9, x-5, h/2+1, x-1, h/2+1, x-3, h/2+9,
                             x+5, h/2-2, x+1, h/2-2);
                 }
@@ -286,7 +294,7 @@ final class KeyArt {
                 for (int i = 0; i < w; i += 17) {
                     circle(c, i, (i*13)%9+1, .9f, 0xfff3cfff);
                 }
-                for (int side = 0; side < 2; side++) {
+                for (int side = first; side < 2; side++) {
                     c.save();
                     if (side == 1) { c.translate(w, 0); c.scale(-1, 1); }
                     c.translate(14, h*.53f);
@@ -303,27 +311,23 @@ final class KeyArt {
                 box(c, 0, h-2, w, h, 0, ROSE);
             }
             case BUBBLEGUM -> {
-                for (int side = 0; side < 2; side++) {
+                for (int side = first; side < 2; side++) {
                     c.save();
                     if (side == 1) { c.translate(w, 0); c.scale(-1, 1); }
                     heart(c, 15, h/2, 12);
                     circle(c, 26, 7, 4, 0xfffffcbb);
                     circle(c, 5, h-6, 3, 0xffffffff);
-                    if (!sample) circle(c, 34+(w-68)/3, h/2, 3, 0xffffffff);
                     c.restore();
                 }
+                for (int i = 1; words && i < 3; i++) circle(c, TOOLS + i * slot, h/2, 3, 0xffffffff);
             }
             default -> { }
         }
         c.restore();
-        if (skull != null) skullPair(c, width, height, 34, 1);
-    }
-
-    private void skullPair(Canvas c, int width, int height, int limit, int inset) {
-        int scale = Math.max(1, (int)(Math.min(height-4*density, limit*density)/skull.getWidth()));
-        int size = scale * skull.getWidth(), y = (height-size)/2;
-        for (int side = 0; side < 2; side++) {
-            int margin = Math.round(inset * density);
+        if (skull == null) return;
+        int scale = Math.max(1, (int)(Math.min(height-4*density, STICKER*density)/skull.getWidth()));
+        int size = scale * skull.getWidth(), y = (height-size)/2, margin = Math.round(density);
+        for (int side = first; side < 2; side++) {
             int x = side == 0 ? margin : width-size-margin;
             dst.set(x, y, x+size, y+size);
             c.drawBitmap(skull, null, dst, pixels);

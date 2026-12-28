@@ -22,7 +22,8 @@ import org.robolectric.util.ReflectionHelpers;
 public class DigitRowTest {
     private static final String DIGITS = "1234567890";
     private final RecordingListener listener = new RecordingListener();
-    private final Keyboard keyboard = new Keyboard(getApplication(), listener);
+    private final Keyboard keyboard = new Keyboard(getApplication(), listener,
+            new Clips(getApplication(), new Preferences(getApplication()), () -> {}));
 
     @Test public void digitRowIsPermanentAcrossLayersAndPredictionModes() {
         for (boolean predictions : new boolean[]{true, false}) {
@@ -182,5 +183,7 @@ public class DigitRowTest {
         @Override public void arrow(int code, boolean select) {}
         @Override public void requestPredictions() {}
         @Override public void doubleSpace() {}
+        @Override public void edit(Keyboard.Edit action) {}
+        @Override public void paste(String text) {}
     }
 }

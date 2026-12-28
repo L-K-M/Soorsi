@@ -6,7 +6,8 @@
     <string name="try_here">Tipptest</string>
     <string name="gesture_hint">Ziehe die Leertaste, um den Cursor zu bewegen. Halte die Löschtaste gedrückt, um wiederholt zu löschen.</string>
     <string name="split_hint">Mit den blassen Tasten erreichst du G und H mit beiden Daumen. Ziehe auf der Leertaste oder in der Mitte, um den Cursor zu bewegen. Zum Markieren in der Mitte kurz gedrückt halten und ziehen. Halte die Löschtaste gedrückt, um weiterzulöschen.</string>
-    <string name="privacy">Soorsi funktioniert offline. Wörter bleiben auf diesem Gerät. Nachrichten werden nie gespeichert.</string>
+    <string name="clipboard_hint">Tippe auf die Zwischenablage über den Tasten, um kopierte Texte zu sehen und Text zu bearbeiten. Halte sie gedrückt, um einzufügen.</string>
+    <string name="privacy">Soorsi funktioniert offline. Wörter und angeheftete Texte bleiben auf diesem Gerät. Andere kopierte Texte vergisst Soorsi nach einer Stunde. Nachrichten werden nie gespeichert.</string>
     <string name="auto_space">Leerzeichen nach Satzzeichen</string>
     <string name="autocorrect">Tippfehler korrigieren</string>
     <string name="haptic">Vibration</string>
@@ -82,6 +83,24 @@
     </plurals>
     <string name="review_help">Die Zahl zeigt, in wie vielen deiner Nachrichten das Wort vorkam. Nur ausgewählte Wörter und ihre Häufigkeiten werden gespeichert.</string>
     <string name="learn_count">Lernen (%1$d)</string>
+    <string name="undo_edit">Rückgängig</string>
+    <string name="redo_edit">Wiederholen</string>
+    <string name="select_all">Alles auswählen</string>
+    <string name="cut">Ausschneiden</string>
+    <string name="copy">Kopieren</string>
+    <string name="paste">Einfügen</string>
+    <string name="clipboard">Zwischenablage</string>
+    <string name="close_clipboard">Zwischenablage ausblenden</string>
+    <string name="pin">%1$s anheften</string>
+    <string name="unpin">%1$s nicht mehr anheften</string>
+    <string name="clear_clips">Letzte Kopien löschen</string>
+    <string name="clips_empty">Kopierter Text erscheint hier für eine Stunde. Hefte ihn an, um ihn zu behalten.</string>
+    <string name="clip_unlisted">Deine letzte Kopie wird hier nicht angezeigt. Tippe oben auf Einfügen, um sie zu verwenden.</string>
+    <string name="clips_locked">Entsperre dein Gerät, um kopierte Texte zu sehen.</string>
+    <string name="clips_off">Der Verlauf der Zwischenablage ist aus.</string>
+    <string name="turn_on">Einschalten</string>
+    <string name="clipboard_history">Verlauf der Zwischenablage</string>
+    <string name="clipboard_help">Soorsi zeigt kopierten Text eine Stunde lang. Angehefteter Text bleibt, bis du ihn löst. Texte, die Apps als privat markieren, zum Beispiel Passwörter, erscheinen nicht.</string>
     <string name="keyboard_theme">Tastaturdesign</string>
     <string name="current_theme">Tastaturdesign, %1$s</string>
     <string name="keyboard_height">Tastaturhöhe</string>

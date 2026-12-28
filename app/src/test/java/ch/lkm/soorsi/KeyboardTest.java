@@ -1197,7 +1197,7 @@ public class KeyboardTest {
     }
 
     @Test public void vibrationSettingAlsoControlsSuggestionLongPress() {
-        View suggestion = ((ViewGroup) keyboard.getChildAt(0)).getChildAt(0);
+        View suggestion = ((ViewGroup) keyboard.getChildAt(0)).getChildAt(1);
         Preferences settings = new Preferences(ime);
         settings.setHaptic(false);
         shadowOf(Looper.getMainLooper()).idle();
@@ -1212,7 +1212,7 @@ public class KeyboardTest {
             activity.get().setContentView(keyboard);
             ime.type("Soo");
             shadowOf(Looper.getMainLooper()).idle();
-            View suggestion = ((ViewGroup) keyboard.getChildAt(0)).getChildAt(0);
+            View suggestion = ((ViewGroup) keyboard.getChildAt(0)).getChildAt(1);
             touchAt(suggestion, MotionEvent.ACTION_DOWN, 12, 15);
             keyboard.suggest(new String[]{"Another", "", ""});
             holdFor(600);
@@ -1513,6 +1513,17 @@ public class KeyboardTest {
         assertNotNull(ReflectionHelpers.getField(ime, "wordEdit"));
     }
 
+    @Test public void aLookAtTheSymbolsKeepsTheSuggestions() {
+        typeKeys("Ech ha grad s Up");
+        shadowOf(Looper.getMainLooper()).idle();
+        String offered = suggestionText();
+        assertFalse(offered.isEmpty());
+        tap("?123");
+        tap("ABC");
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(offered, suggestionText());
+    }
+
     private String suggestionText() {
         ViewGroup bar = (ViewGroup) keyboard.getChildAt(0);
         StringBuilder text = new StringBuilder();
@@ -1539,7 +1550,7 @@ public class KeyboardTest {
     }
 
     private String firstSuggestion() {
-        return ((TextView) ((ViewGroup) keyboard.getChildAt(0)).getChildAt(0)).getText().toString();
+        return ((TextView) ((ViewGroup) keyboard.getChildAt(0)).getChildAt(1)).getText().toString();
     }
 
     @Test public void twoCloseTapsCanBeAcceptedOrCorrectedOnSpace() throws IOException {
@@ -3285,7 +3296,10 @@ public class KeyboardTest {
             ime.onStartInputView(info, false);
             layOut(keyboard, 2048);
             assertEquals(height, keyboard.getHeight());
-            assertEquals(type == comment ? View.VISIBLE : View.GONE, keyboard.getChildAt(0).getVisibility());
+            // Editing actions take the strip where there are no words to suggest.
+            View cut = find(keyboard, ime.getString(R.string.cut));
+            assertEquals(type == comment ? View.GONE : View.VISIBLE, cut.getVisibility());
+            assertTrue(keyboard.getChildAt(0).getHeight() > 0);
             assertBottomRowFits();
         }
         ime.type("Yes");

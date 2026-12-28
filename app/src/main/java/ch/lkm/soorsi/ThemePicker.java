@@ -103,7 +103,7 @@ final class ThemePicker {
         @Override public CharSequence getAccessibilityClassName() { return Button.class.getName(); }
 
         @Override protected void onDraw(Canvas c) {
-            art.banner(c, getWidth(), getHeight(), true);
+            art.banner(c, getWidth(), getHeight(), KeyArt.Strip.SAMPLE);
             if (isPressed() || isFocused()) c.drawColor(0x22007881);
             super.onDraw(c);
         }

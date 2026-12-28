@@ -15,11 +15,13 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.ViewGroup;
 import android.util.TypedValue;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
@@ -47,9 +49,27 @@ final class Keyboard extends LinearLayout {
         void cursorSettled();
         void requestPredictions();
         void doubleSpace();
+        void edit(Edit action);
+        void paste(String text);
     }
 
-    private enum Layer { ABC, SYMBOLS, MORE, NUMBER }
+    enum Edit {
+        UNDO(R.string.undo_edit, R.drawable.undo),
+        REDO(R.string.redo_edit, R.drawable.redo),
+        SELECT_ALL(R.string.select_all, R.drawable.select_all),
+        CUT(R.string.cut, R.drawable.cut),
+        COPY(R.string.copy, R.drawable.copy),
+        PASTE(R.string.paste, R.drawable.paste);
+
+        final int label, icon;
+
+        Edit(int label, int icon) {
+            this.label = label;
+            this.icon = icon;
+        }
+    }
+
+    private enum Layer { ABC, SYMBOLS, MORE, NUMBER, CLIPBOARD }
     private static final int CURSOR_STEP_DP = 14;
     static final int SPLIT_WIDTH_DP = 600;
     private static final int HALF_WIDTH_DP = 264;
@@ -60,7 +80,11 @@ final class Keyboard extends LinearLayout {
     private static final int MIN_ROW_DP = 28, MIN_DIGIT_DP = 26, MIN_SUGGESTION_DP = 36;
     private final Listener listener;
     private final Paint focusRing = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Clips clips;
     private final Key[] suggestions = new Key[3];
+    private final Key[] edits = new Key[Edit.values().length];
+    private final Key clipboard;
+    private ClipPanel panel;
     private final List<Key> letters = new ArrayList<>();
     private int rowHeight, digitHeight, suggestionHeight, maxHeight;
     private int leftSpacing, rightSpacing, bottomSpacing;
@@ -71,7 +95,9 @@ final class Keyboard extends LinearLayout {
     private Key shiftKey, enterKey, held;
     // Latest point of the held finger, in case another key commits it before ACTION_UP.
     private float heldX, heldY;
-    private boolean upper, locked, predict, chosenShift;
+    private boolean upper, locked, predict, chosenShift, numbers;
+    // What the editing actions can do in this field right now.
+    private boolean selected, pasteable, editable;
     private boolean haptic;
     private boolean split;
     // Cache the last applied split geometry so onMeasure can skip redundant
@@ -83,9 +109,10 @@ final class Keyboard extends LinearLayout {
     private String comma = ",";
     private long lastShift, lastSpace;
 
-    Keyboard(Context context, Listener listener) {
+    Keyboard(Context context, Listener listener, Clips clips) {
         super(context);
         this.listener = listener;
+        this.clips = clips;
         focusRing.setStyle(Paint.Style.STROKE);
         focusRing.setStrokeWidth(dp(2));
         Preferences prefs = new Preferences(context);
@@ -103,7 +130,19 @@ final class Keyboard extends LinearLayout {
         addView(pad, new LayoutParams(0, 0));
         bar = row(0);
         applyHeight(prefs.heightPercent());
-        styleBar();
+        clipboard = key(bar, "", 0, Face.WORD, 16);
+        clipboard.getLayoutParams().width = dp(KeyArt.TOOLS);
+        clipboard.icon(R.drawable.clipboard);
+        clipboard.command(R.string.clipboard, () -> {
+            if (layer == Layer.CLIPBOARD) closeClipboard();
+            else show(Layer.CLIPBOARD, R.string.clipboard);
+        });
+        clipboard.setHapticFeedbackEnabled(haptic);
+        clipboard.setOnLongClickListener(v -> {
+            listener.edit(Edit.PASTE);
+            return true;
+        });
+        clipboard.action(AccessibilityNodeInfo.ACTION_LONG_CLICK, R.string.paste, () -> listener.edit(Edit.PASTE));
         for (int i = 0; i < suggestions.length; ++i) {
             Key k = key(bar, "", 1, Face.WORD, 16);
             k.setLongClickable(true);
@@ -117,6 +156,12 @@ final class Keyboard extends LinearLayout {
                 return true;
             });
             suggestions[i] = k;
+        }
+        for (Edit edit : Edit.values()) {
+            Key k = key(bar, "", 1, Face.WORD, 16);
+            k.icon(edit.icon);
+            k.command(edit.label, () -> listener.edit(edit));
+            edits[edit.ordinal()] = k;
         }
         clearSuggestions();
     }
@@ -145,17 +190,21 @@ final class Keyboard extends LinearLayout {
         suggestionHeight = dp(Math.max(MIN_SUGGESTION_DP, suggestions * scale));
         ((LayoutParams) bar.getLayoutParams()).weight = suggestionHeight;
         for (int i = 1; i < rowCount(); i++) {
-            ((LayoutParams) getChildAt(i).getLayoutParams()).weight =
-                    i == 1 && layer != Layer.NUMBER ? digitHeight : rowHeight;
+            ((LayoutParams) getChildAt(i).getLayoutParams()).weight = layer == Layer.NUMBER ? numberHeight()
+                    : i > 1 ? rowHeight : layer == Layer.CLIPBOARD ? panelHeight() : digitHeight;
         }
         requestLayout();
         invalidate();
     }
 
+    // Four number rows, or the clipboard and a bottom row, fill the space of the five text rows.
+    private int numberHeight() { return rowHeight + digitHeight / 4; }
+    private int panelHeight() { return digitHeight + 3 * rowHeight; }
+
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         // A host can keep the previous IME bounds while switching editors. Request the
-        // same height even without suggestions or on the number pad. Weighted rows
-        // share the actual space, so a shorter window never pushes Enter off screen.
+        // same height on every layer. Weighted rows share the actual space, so a
+        // shorter window never pushes Enter off screen.
         int rows = suggestionHeight + digitHeight + 4 * rowHeight;
         int height = resolveSize(Math.min(rows + bottomSpacing, maxHeight), heightSpec);
 
@@ -181,8 +230,10 @@ final class Keyboard extends LinearLayout {
             lastSplitGap = gap;
             lastSplitLayer = layer;
             pad.finish(false);
-            pad.setVisibility(split && layer != null ? VISIBLE : GONE);
-            for (int i = 1; i < rowCount(); i++) splitRow((LinearLayout) getChildAt(i), gap);
+            pad.setVisibility(split && layer != null && layer != Layer.CLIPBOARD ? VISIBLE : GONE);
+            for (int i = 1; i < rowCount(); i++) {
+                if (getChildAt(i) instanceof LinearLayout row) splitRow(row, gap);
+            }
         }
         super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
     }
@@ -240,40 +291,40 @@ final class Keyboard extends LinearLayout {
         haptic = enabled;
         // Android supplies its own long-click feedback for suggestions.
         for (Key suggestion : suggestions) suggestion.setHapticFeedbackEnabled(enabled);
+        clipboard.setHapticFeedbackEnabled(enabled);
     }
 
     void applyTheme(KeyTheme theme) {
         if (theme == art.theme) return;
         art = new KeyArt(getContext(), theme);
         setBackgroundColor(art.background);
-        styleBar();
+        updateBar();
         pad.invalidate();
-        for (int row = 0; row < rowCount(); row++) {
-            LinearLayout keys = (LinearLayout) getChildAt(row);
-            for (int i = 0; i < keys.getChildCount(); i++) ((Key) keys.getChildAt(i)).style();
-        }
+        style(this);
         invalidate();
     }
 
-    private void styleBar() {
-        int inset = art.theme == KeyTheme.CLASSIC ? 0 : dp(34);
-        bar.setPadding(inset, 0, inset, 0);
+    private void style(View view) {
+        if (view instanceof Key key) key.style();
+        else if (view instanceof TextView note) note.setTextColor(art.ink(Face.WORD));
+        else if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) style(group.getChildAt(i));
+        }
     }
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        if (bar.getVisibility() == VISIBLE) {
-            canvas.save();
-            canvas.translate(bar.getLeft(), bar.getTop());
-            art.banner(canvas, bar.getWidth(), bar.getHeight(), false);
-            canvas.restore();
-        }
+        canvas.save();
+        canvas.translate(bar.getLeft(), bar.getTop());
+        art.banner(canvas, bar.getWidth(), bar.getHeight(), editing() ? KeyArt.Strip.ACTIONS : KeyArt.Strip.WORDS);
+        canvas.restore();
     }
 
     // Email and web addresses swap the comma with the symbol they need most.
     void start(boolean numbers, boolean predictions, int editorAction, boolean caps, String address) {
         cancelGesture();
-        Layer next = numbers ? Layer.NUMBER : Layer.ABC;
+        this.numbers = numbers;
+        Layer next = home();
         // Prediction access also determines which actions Backspace advertises.
         boolean rebuild = layer != next || action != editorAction || predict != predictions
                 || !comma.equals(address);
@@ -302,6 +353,9 @@ final class Keyboard extends LinearLayout {
         held = null;
         heldX = heldY = 0;
     }
+
+    // The keys a field opens with, and returns to from the symbols and the clipboard.
+    private Layer home() { return numbers ? Layer.NUMBER : Layer.ABC; }
 
     boolean started() { return layer != null; }
     boolean split() { return split; }
@@ -397,8 +451,65 @@ final class Keyboard extends LinearLayout {
             // Tell TalkBack this is a suggestion, not just bare text.
             key.setContentDescription(words[i].isEmpty() ? null
                     : getContext().getString(R.string.suggestion) + ": " + words[i]);
-            suggestions[i].setVisibility(words[i].isEmpty() ? INVISIBLE : VISIBLE);
         }
+        updateBar();
+    }
+
+    /** Cut and Copy follow the selection. */
+    void setSelection(boolean selection) {
+        if (selected == selection) return;
+        selected = selection;
+        updateBar();
+    }
+
+    /** Whether the field takes editing commands, and whether there is something to paste. */
+    void setEditing(boolean commands, boolean paste) {
+        editable = commands;
+        pasteable = paste;
+        updateBar();
+    }
+
+    // The strip belongs to the words. Editing actions fill it where there are none to offer:
+    // in fields without suggestions, on the other layers and over a longer selection.
+    private boolean editing() {
+        if (!wantsSuggestions()) return true;
+        for (Key key : suggestions) if (key.getText().length() > 0) return false;
+        return selected;
+    }
+
+    private void updateBar() {
+        boolean editing = editing();
+        for (Key key : suggestions) {
+            key.setVisibility(editing ? GONE : key.getText().length() == 0 ? INVISIBLE : VISIBLE);
+        }
+        for (Edit edit : Edit.values()) {
+            Key key = edits[edit.ordinal()];
+            key.setVisibility(editing ? VISIBLE : GONE);
+            key.setEnabled(switch (edit) {
+                case CUT, COPY -> editable && selected;
+                case PASTE -> pasteable;
+                default -> editable;
+            });
+        }
+        boolean open = layer == Layer.CLIPBOARD;
+        clipboard.face = open ? Face.CONTROL : Face.WORD;
+        clipboard.setContentDescription(getContext().getString(open ? R.string.close_clipboard : R.string.clipboard));
+        clipboard.style();
+        bar.setPadding(0, 0, editing || art.theme == KeyTheme.CLASSIC ? 0 : dp(KeyArt.STICKER), 0);
+        invalidate();
+    }
+
+    private void closeClipboard() {
+        show(home(), numbers ? R.string.symbols : R.string.letters);
+        listener.requestPredictions();
+    }
+
+    /** Shows a new copy, or removes one that expired, while the list is open. */
+    void refreshClips() {
+        if (layer != Layer.CLIPBOARD) return;
+        // A card can move under the finger. Never paste a clip that was not touched.
+        cancelGesture();
+        panel.fill();
     }
 
     private void show(Layer next) {
@@ -411,18 +522,29 @@ final class Keyboard extends LinearLayout {
         letters.clear();
         shiftKey = null;
         enterKey = null;
+        panel = null;
         removeViews(1, rowCount() - 1);
-        bar.setVisibility(predict ? VISIBLE : GONE);
-        if (!wantsSuggestions()) clearSuggestions();
+        updateBar();
         if (layer == Layer.NUMBER) {
-            for (String values : new String[]{"123+*", "456-#", "789,/"}) chars(row(rowHeight), values);
-            LinearLayout bottom = row(rowHeight);
+            for (String values : new String[]{"123+*", "456-#", "789,/"}) chars(row(numberHeight()), values);
+            LinearLayout bottom = row(numberHeight());
             chars(bottom, 2 / 3f, ".0:");
-            Key globe = key(bottom, "", 2 / 3f, Face.CONTROL, 16);
-            globe.icon(R.drawable.world);
-            globe.command(R.string.choose, listener::switchKeyboard);
+            globe(bottom, 2 / 3f);
             erase(bottom, 1);
             enter(bottom, 1);
+            return;
+        }
+        if (layer == Layer.CLIPBOARD) {
+            panel = new ClipPanel();
+            addView(panel, rowCount(), new LayoutParams(-1, 0, panelHeight()));
+            panel.fill();
+            LinearLayout bottom = row(rowHeight);
+            key(bottom, numbers ? "123" : "ABC", 1.6f, Face.CONTROL, 15)
+                    .command(numbers ? R.string.symbols : R.string.letters, this::closeClipboard);
+            globe(bottom, 1.2f);
+            spacebar(bottom);
+            erase(bottom, 2);
+            enter(bottom, 1.8f);
             return;
         }
         boolean abc = layer == Layer.ABC;
@@ -454,9 +576,7 @@ final class Keyboard extends LinearLayout {
                     show(abc ? Layer.SYMBOLS : Layer.ABC, abc ? R.string.symbols : R.string.letters);
                     listener.requestPredictions();
                 });
-        Key globe = key(bottom, "", 1.2f, Face.CONTROL, 16);
-        globe.icon(R.drawable.world);
-        globe.command(R.string.choose, listener::switchKeyboard);
+        globe(bottom, 1.2f);
         // The symbols page carries the comma (or the address key) and both pages a full
         // stop, so a clause mark never needs a trip back to the letters. The underscore
         // moves to the second page.
@@ -465,6 +585,12 @@ final class Keyboard extends LinearLayout {
         chars(bottom, ".");
         enter(bottom, 1.8f);
         updateCase();
+    }
+
+    private void globe(LinearLayout row, float weight) {
+        Key globe = key(row, "", weight, Face.CONTROL, 16);
+        globe.icon(R.drawable.world);
+        globe.command(R.string.choose, listener::switchKeyboard);
     }
 
     private void spacebar(LinearLayout bottom) {
@@ -577,7 +703,7 @@ final class Keyboard extends LinearLayout {
     private void type(String text, List<SwissKeys.Neighbour> nearby) {
         if (layer == Layer.ABC) autoShift(false);
         if (!text.equals(" ")) lastSpace = 0;
-        if (text.equals(" ") && layer != Layer.NUMBER && layer != Layer.ABC) show(Layer.ABC, R.string.letters);
+        if (text.equals(" ") && layer != home()) show(home(), numbers ? R.string.symbols : R.string.letters);
         listener.type(text, nearby);
     }
 
@@ -594,6 +720,124 @@ final class Keyboard extends LinearLayout {
     }
 
     private int dp(float n) { return Math.round(getResources().getDisplayMetrics().density * n); }
+
+    // Copied text takes the place of the character rows. The strip above it keeps the actions.
+    private final class ClipPanel extends ScrollView {
+        private final TextView note = new TextView(getContext());
+        private final ClipGrid grid = new ClipGrid();
+        private final View enable, clear;
+
+        ClipPanel() {
+            super(Keyboard.this.getContext());
+            LinearLayout body = new LinearLayout(getContext());
+            body.setOrientation(VERTICAL);
+            addView(body);
+            note.setTextSize(15);
+            note.setTextColor(art.ink(Face.WORD));
+            note.setPadding(dp(12), dp(8), dp(12), dp(8));
+            body.addView(note);
+            enable = button(body, R.string.turn_on, Face.CONTROL, clips::enable);
+            body.addView(grid);
+            clear = button(body, R.string.clear_clips, Face.WORD, clips::clear);
+        }
+
+        private View button(LinearLayout body, int label, Face face, Runnable action) {
+            LinearLayout row = new LinearLayout(getContext());
+            body.addView(row, new LayoutParams(-1, dp(48)));
+            Key key = key(row, "", 1, face, 15);
+            key.setText(label);
+            key.setOnClickListener(v -> action.run());
+            return row;
+        }
+
+        void fill() {
+            List<Clips.Clip> items = clips.items();
+            boolean locked = clips.locked(), off = !clips.enabled();
+            int message = locked ? R.string.clips_locked : off ? R.string.clips_off
+                    : clips.unlisted() ? R.string.clip_unlisted : items.isEmpty() ? R.string.clips_empty : 0;
+            if (message != 0) note.setText(message);
+            note.setVisibility(message != 0 ? VISIBLE : GONE);
+            enable.setVisibility(off && !locked ? VISIBLE : GONE);
+            // Keep the cards in place, so that TalkBack stays on the button it just pressed.
+            for (int i = grid.getChildCount(); i > items.size(); i--) grid.removeViewAt(i - 1);
+            for (int i = grid.getChildCount(); i < items.size(); i++) grid.addView(new Card());
+            boolean recent = false;
+            for (int i = 0; i < items.size(); i++) {
+                ((Card) grid.getChildAt(i)).show(items.get(i));
+                recent |= !items.get(i).pinned();
+            }
+            clear.setVisibility(recent ? VISIBLE : GONE);
+        }
+    }
+
+    // One column of cards, or two on a split keyboard. Neighbours share the taller one's height.
+    private final class ClipGrid extends ViewGroup {
+        ClipGrid() { super(Keyboard.this.getContext()); }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int columns = split ? 2 : 1, width = MeasureSpec.getSize(widthSpec), total = 0;
+            int cell = MeasureSpec.makeMeasureSpec(width / columns, MeasureSpec.EXACTLY);
+            for (int i = 0; i < getChildCount(); i += columns) {
+                int height = 0, end = Math.min(getChildCount(), i + columns);
+                for (int j = i; j < end; j++) {
+                    getChildAt(j).measure(cell, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+                    height = Math.max(height, getChildAt(j).getMeasuredHeight());
+                }
+                for (int j = i; j < end; j++) {
+                    getChildAt(j).measure(cell, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+                }
+                total += height;
+            }
+            setMeasuredDimension(width, total);
+        }
+
+        @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            int columns = split ? 2 : 1, y = 0;
+            for (int i = 0; i < getChildCount(); i++) {
+                View card = getChildAt(i);
+                int x = i % columns * card.getMeasuredWidth();
+                card.layout(x, y, x + card.getMeasuredWidth(), y + card.getMeasuredHeight());
+                if (i % columns == columns - 1) y += card.getMeasuredHeight();
+            }
+        }
+    }
+
+    private final class Card extends LinearLayout {
+        private final Key text, pin, remove;
+
+        Card() {
+            super(Keyboard.this.getContext());
+            setBaselineAligned(false);
+            text = key(this, "", 1, Face.CLIP, 15);
+            text.getLayoutParams().height = -2;
+            // Four cards and a bit of the fifth fit on a phone, which shows that the list goes on.
+            text.setMinHeight(dp(48));
+            pin = key(this, "", 0, Face.WORD, 16);
+            remove = key(this, "", 0, Face.WORD, 16);
+            remove.icon(R.drawable.close);
+            pin.getLayoutParams().width = remove.getLayoutParams().width = dp(44);
+            text.action(AccessibilityNodeInfo.ACTION_CLICK, R.string.paste, text::performClick);
+        }
+
+        void show(Clips.Clip clip) {
+            text.setText(clip.preview(200));
+            text.setOnClickListener(v -> {
+                closeClipboard();
+                listener.paste(clip.text());
+            });
+            String name = clip.preview(40);
+            pin.icon(clip.pinned() ? R.drawable.pinned : R.drawable.pin);
+            pin.setContentDescription(getContext().getString(clip.pinned() ? R.string.unpin : R.string.pin, name));
+            pin.setOnClickListener(v -> {
+                if (clip.pinned()) clips.unpin(clip.text());
+                else clips.pin(clip.text());
+            });
+            // Unpin first. That keeps one stray tap from deleting text someone chose to save.
+            remove.setVisibility(clip.pinned() ? INVISIBLE : VISIBLE);
+            remove.setContentDescription(getContext().getString(R.string.remove, name));
+            remove.setOnClickListener(v -> clips.remove(clip.text()));
+        }
+    }
 
     private final class SplitPad extends View {
         private int pointer = -1;
@@ -832,10 +1076,13 @@ final class Keyboard extends LinearLayout {
             // Suggestions shrink no further than 11 sp, so a large system font stays readable
             // and long words are ellipsized instead of becoming tiny.
             min = face == Face.WORD ? sp(11) : dp(11);
-            fit(max);
+            boolean clip = face == Face.CLIP;
+            // A clip keeps its size and shows its start.
+            if (clip) setEllipsize(TextUtils.TruncateAt.END);
+            else fit(max);
             style();
-            setMaxLines(1);
-            setGravity(Gravity.CENTER);
+            setMaxLines(clip ? 2 : 1);
+            setGravity(clip ? Gravity.START | Gravity.CENTER_VERTICAL : Gravity.CENTER);
             setIncludeFontPadding(false);
             setFocusable(true);
             setClickable(true);
@@ -869,10 +1116,11 @@ final class Keyboard extends LinearLayout {
 
         void style() {
             setTextColor(art.ink(face));
-            setTypeface(Typeface.DEFAULT, art.theme == KeyTheme.CLASSIC || face == Face.WORD
+            setTypeface(Typeface.DEFAULT, art.theme == KeyTheme.CLASSIC || face == Face.WORD || face == Face.CLIP
                     || art.theme == KeyTheme.SUNSET && face == Face.LETTER ? Typeface.NORMAL : Typeface.BOLD);
-            int pad = dp(face == Face.WORD ? 7 : face == Face.SPACE ? 30 : 2);
-            setPadding(pad, 0, pad, face == Face.WORD && art.theme == KeyTheme.SUNSET ? dp(4) : 0);
+            int pad = dp(face == Face.CLIP ? 12 : face == Face.WORD ? 6 : face == Face.SPACE ? 30 : 2);
+            int top = face == Face.CLIP ? dp(6) : 0;
+            setPadding(pad, top, pad, face == Face.WORD && art.theme == KeyTheme.SUNSET ? dp(4) : top);
             if (icon != null) icon.setTint(art.ink(face));
             invalidate();
         }
@@ -922,12 +1170,12 @@ final class Keyboard extends LinearLayout {
             boolean room = !space || KeyArt.roomForStickers(getWidth(),
                     Math.round(getPaint().measureText(getText().toString())),
                     getResources().getDisplayMetrics().density);
-            art.cap(canvas, getWidth(), getHeight(), face, index, isPressed(),
-                    bar.getVisibility() == VISIBLE, room);
+            art.cap(canvas, getWidth(), getHeight(), face, index, isPressed(), room);
             if (icon == null) super.onDraw(canvas);
             else {
                 int x = getWidth()/2, y = getHeight()/2;
                 int r = Math.max(0, Math.min(dp(12), Math.min(x - dp(2), y - dp(6))));
+                icon.setAlpha(isEnabled() ? 255 : 80);
                 icon.setBounds(x-r, y-r, x+r, y+r);
                 icon.draw(canvas);
             }
@@ -977,6 +1225,7 @@ final class Keyboard extends LinearLayout {
                     delegate = null;
                     if (held != null && (held != this || space)) held.rollOver();
                     held = this;
+                    if (!isEnabled()) return true;
                     setPressed(true);
                     consumed = false;
                     dragging = false;
@@ -992,10 +1241,10 @@ final class Keyboard extends LinearLayout {
                         armed = true;
                     }
                     if (shift) postDelayed(capsLock, 500);
-                    if (face == Face.WORD) postDelayed(save, 500);
+                    if (isLongClickable()) postDelayed(save, 500);
                 }
                 case MotionEvent.ACTION_MOVE -> {
-                    if (held != this) return true;
+                    if (held != this || !isEnabled()) return true;
                     if (space) {
                         float x = event.getX(event.findPointerIndex(pointer));
                         // A drag past the touch slop moves the cursor; a shorter wiggle still
@@ -1168,6 +1417,7 @@ final class Keyboard extends LinearLayout {
         }
 
         @Override public boolean performClick() {
+            if (!isEnabled()) return false;
             // The touch path has already given feedback on ACTION_DOWN.
             if (haptic && !touchClick) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
             touchClick = false;
@@ -1180,7 +1430,7 @@ final class Keyboard extends LinearLayout {
         }
 
         @Override public boolean performLongClick() {
-            if (face == Face.WORD) consumed = true;
+            if (isLongClickable()) consumed = true;
             return super.performLongClick();
         }
 

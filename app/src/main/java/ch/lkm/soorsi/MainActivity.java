@@ -104,6 +104,7 @@ public final class MainActivity extends Activity {
         ((TextInputLayout) sample.getTag()).setPlaceholderText(getString(R.string.example));
         boolean wide = getResources().getConfiguration().screenWidthDp >= Keyboard.SPLIT_WIDTH_DP;
         label(body, wide ? R.string.split_hint : R.string.gesture_hint, 14, 4);
+        label(body, R.string.clipboard_hint, 14, 0);
 
         heading(body, R.string.typing, 20, 24);
         typingSwitch(body, R.string.auto_space, prefs.autoSpace())
@@ -113,6 +114,9 @@ public final class MainActivity extends Activity {
         label(body, R.string.undo, 14, 0);
         typingSwitch(body, R.string.haptic, prefs.haptic())
                 .setOnCheckedChangeListener((v, on) -> prefs.setHaptic(on));
+        typingSwitch(body, R.string.clipboard_history, prefs.clipboard())
+                .setOnCheckedChangeListener((v, on) -> prefs.setClipboard(on));
+        label(body, R.string.clipboard_help, 14, 0);
         typingSwitch(body, R.string.learning, prefs.learning())
                 .setOnCheckedChangeListener((v, on) -> prefs.setLearning(on));
         label(body, R.string.learning_help, 14, 0);

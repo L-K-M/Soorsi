@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.InputType;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -32,11 +33,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private Keyboard board;
     private Prediction model;
     private Preferences prefs;
+    private Clips clips;
     private final WordLearner learner = new WordLearner();
     private final WordTaps taps = new WordTaps();
     private String typedWord = "";
     private boolean learningAllowed;
     private final SharedPreferences.OnSharedPreferenceChangeListener preferencesChanged = (data, key) -> {
+        if (Preferences.CLIPBOARD.equals(key)) clips.settingChanged();
         if (board == null) return;
         if (Preferences.LEARNING.equals(key)) {
             typedWord = "";
@@ -55,6 +58,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     };
     private Vocabulary personal = Vocabulary.EMPTY;
     private boolean active, predict, multiLine, movingCursor, deleting;
+    // Terminals and games take raw keys. Ctrl+Z would suspend a program there.
+    private boolean raw;
     private int action, capsMode;
     private String offeredFor, restoredText;
     // What the last suggest() run saw. The editor repeats the selection update
@@ -148,6 +153,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         super.onCreate();
         prefs = new Preferences(this);
         prefs.listen(preferencesChanged);
+        clips = new Clips(this, prefs, this::clipsChanged);
+        clips.start();
         AssetManager assets = getAssets();
         loader.execute(() -> {
             try {
@@ -164,8 +171,14 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     }
 
     @Override public View onCreateInputView() {
-        board = new Keyboard(this, this);
+        board = new Keyboard(this, this, clips);
         return board;
+    }
+
+    private void clipsChanged() {
+        if (board == null) return;
+        board.setEditing(!raw, clips.available());
+        board.refreshClips();
     }
 
     @Override public boolean onEvaluateFullscreenMode() { return false; }
@@ -181,6 +194,19 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                     InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT, InputType.TYPE_TEXT_VARIATION_FILTER -> true;
             default -> false;
         };
+    }
+
+    // Fields that hide what you type, or ask keyboards not to remember it.
+    private static boolean confidential(EditorInfo info) {
+        int variation = info.inputType & InputType.TYPE_MASK_VARIATION;
+        return (info.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+                || switch (info.inputType & InputType.TYPE_MASK_CLASS) {
+                    case InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
+                            || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                            || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD;
+                    case InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD;
+                    default -> false;
+                };
     }
 
     private static String addressKey(EditorInfo info) {
@@ -249,6 +275,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         multiLine = type == InputType.TYPE_CLASS_TEXT && (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
         if (same) board.autoShift(shouldCapitalize());
         else board.start(numbers, predict, action, shouldCapitalize(), addressKey(info));
+        raw = type == InputType.TYPE_NULL;
+        clips.pause(confidential(info));
+        board.setSelection(info.initialSelStart != info.initialSelEnd);
+        board.setEditing(!raw, clips.available());
         board.setLineNavigation(multiLine && predict);
         board.updateAction(action, enterOnly ? null : info.actionLabel);
         requestPredictions();
@@ -264,20 +294,26 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         super.onFinishInput();
     }
 
-    private void reset() {
-        active = false;
+    // An edit elsewhere, or by another route, ends everything that hangs on the last keystrokes.
+    private void forgetTyping() {
         slip = null;
-        field = null;
-        movingCursor = false;
-        deleting = false;
-        fieldConnection = null;
-        learningAllowed = false;
         typedWord = "";
         taps.clear();
         undo = null;
         restoredText = null;
         automaticSpace = null;
         spaceContext = null;
+    }
+
+    private void reset() {
+        active = false;
+        field = null;
+        movingCursor = false;
+        deleting = false;
+        fieldConnection = null;
+        learningAllowed = false;
+        clips.pause(false);
+        forgetTyping();
         offeredFor = null;
         wordEdit = null;
         offeredSlip = null;
@@ -294,12 +330,14 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         reset();
         learner.clear();
         prefs.stopListening(preferencesChanged);
+        clips.stop();
         loader.shutdownNow();
         super.onDestroy();
     }
 
     @Override public void onUpdateSelection(int oldStart, int oldEnd, int start, int end, int from, int to) {
         super.onUpdateSelection(oldStart, oldEnd, start, end, from, to);
+        if (active) board.setSelection(start != end);
         // Refresh once on release, including when a drag is extending a selection.
         if (movingCursor) return;
         if (active && capsMode != 0) board.followCursor(shouldCapitalize());
@@ -311,13 +349,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         revisiting = wordEdit != null || start != end || start < oldStart || start > oldStart + 1;
         if (deleted && start == end && start == oldStart - 1) revisiting = wordEdit != null;
         if (active && start != end) {
-            slip = null;
-            typedWord = "";
-            taps.clear();
-            undo = null;
-            restoredText = null;
-            automaticSpace = null;
-            spaceContext = null;
+            forgetTyping();
             offeredFor = null;
             wordEdit = null;
             board.clearSuggestions();
@@ -797,19 +829,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     // Removes the whitespace before the cursor together with the chunk of text before it.
     // Restricted fields keep the ordinary Backspace: they never hand out text context.
     @Override public void deleteWord() {
-        slip = null;
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
         if (!predict) {
             backspace();
             return;
         }
-        undo = null;
-        restoredText = null;
-        automaticSpace = null;
-        typedWord = "";
-        taps.clear();
-        spaceContext = null;
+        forgetTyping();
         CharSequence selection = ic.getSelectedText(0);
         if (selection != null && selection.length() != 0) {
             // Delete the selection only, as Backspace does.
@@ -874,12 +900,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         slip = null;
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null || (predict && atEdge(ic, direction))) return;
-        typedWord = "";
-        taps.clear();
-        undo = null;
-        restoredText = null;
-        automaticSpace = null;
-        spaceContext = null;
+        forgetTyping();
         movingCursor = true;
         main.removeCallbacks(refresh);
         if (!select) {
@@ -904,6 +925,52 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     @Override public void cursorSettled() {
         movingCursor = false;
         if (active) changed(true);
+    }
+
+    @Override public void edit(Keyboard.Edit action) {
+        InputConnection ic = getCurrentInputConnection();
+        if (!active || ic == null || raw && action != Keyboard.Edit.PASTE) return;
+        forgetTyping();
+        switch (action) {
+            // Browsers and Compose fields know these shortcuts but not the matching menu actions.
+            case UNDO -> undoKey(ic, 0);
+            case REDO -> undoKey(ic, KeyEvent.META_SHIFT_ON | KeyEvent.META_SHIFT_LEFT_ON);
+            case SELECT_ALL -> ic.performContextMenuAction(android.R.id.selectAll);
+            case CUT -> ic.performContextMenuAction(android.R.id.cut);
+            case COPY -> ic.performContextMenuAction(android.R.id.copy);
+            case PASTE -> {
+                // The app reads the clipboard itself, so pictures, formatting and private copies work.
+                // A terminal ignores that request and gets the text instead.
+                String text = raw ? clips.text() : null;
+                if (text != null) ic.commitText(text, 1);
+                else ic.performContextMenuAction(android.R.id.paste);
+                keepPasted(ic);
+            }
+        }
+        changed(true);
+    }
+
+    private static void undoKey(InputConnection ic, int shift) {
+        long now = SystemClock.uptimeMillis();
+        KeyEvent down = new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_Z, 0,
+                KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON | shift, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+                KeyEvent.FLAG_SOFT_KEYBOARD | KeyEvent.FLAG_KEEP_TOUCH_MODE);
+        ic.sendKeyEvent(down);
+        ic.sendKeyEvent(KeyEvent.changeAction(down, KeyEvent.ACTION_UP));
+    }
+
+    @Override public void paste(String text) {
+        InputConnection ic = getCurrentInputConnection();
+        if (!active || ic == null) return;
+        forgetTyping();
+        ic.commitText(text, 1);
+        keepPasted(ic);
+        changed(true);
+    }
+
+    // The next space must not correct the end of a pasted code or name.
+    private void keepPasted(InputConnection ic) {
+        if (predict) restoredText = before(ic);
     }
 
     @Override public void switchKeyboard() {
