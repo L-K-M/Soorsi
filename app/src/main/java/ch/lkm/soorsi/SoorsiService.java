@@ -276,7 +276,6 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (same) board.autoShift(shouldCapitalize());
         else board.start(numbers, predict, action, shouldCapitalize(), addressKey(info));
         raw = type == InputType.TYPE_NULL;
-        clips.pause(confidential(info));
         board.setSelection(info.initialSelStart != info.initialSelEnd);
         board.setEditing(!raw, clips.available());
         board.setLineNavigation(multiLine && predict);
@@ -289,7 +288,14 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         super.onFinishInputView(finishingInput);
     }
 
+    // This follows the field, not the keyboard, which can be hidden while you copy from the field.
+    @Override public void onStartInput(EditorInfo info, boolean restarting) {
+        super.onStartInput(info, restarting);
+        clips.pause(confidential(info));
+    }
+
     @Override public void onFinishInput() {
+        clips.pause(false);
         reset();
         super.onFinishInput();
     }
@@ -312,7 +318,6 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         deleting = false;
         fieldConnection = null;
         learningAllowed = false;
-        clips.pause(false);
         forgetTyping();
         offeredFor = null;
         wordEdit = null;

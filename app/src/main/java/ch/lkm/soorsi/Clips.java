@@ -52,7 +52,7 @@ final class Clips {
     private final List<String> pinned = new ArrayList<>();
     // The listed text that is still on the system clipboard.
     private String current;
-    private boolean paused, unlisted;
+    private boolean paused, unlisted, vacant;
 
     Clips(Context context, Preferences prefs, Runnable changed) {
         clipboard = context.getSystemService(ClipboardManager.class);
@@ -99,7 +99,13 @@ final class Clips {
     boolean locked() { return keyguard.isDeviceLocked(); }
 
     /** Whether Paste has something to insert, including pictures and private copies. */
-    boolean available() { return clipboard.hasPrimaryClip(); }
+    boolean available() {
+        try {
+            return !vacant && clipboard.hasPrimaryClip();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
 
     /** Whether the clipboard holds something that the list leaves out. */
     boolean unlisted() { return unlisted && available(); }
@@ -151,9 +157,14 @@ final class Clips {
         update();
     }
 
+    // Phone makers change the clipboard service. Its errors must not take the keyboard down.
     private void empty() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) clipboard.clearPrimaryClip();
-        else clipboard.setPrimaryClip(ClipData.newPlainText("", ""));
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) clipboard.clearPrimaryClip();
+            else clipboard.setPrimaryClip(ClipData.newPlainText("", ""));
+        } catch (RuntimeException ignored) {
+            // The copy still leaves the list.
+        }
     }
 
     private void update() {
@@ -200,7 +211,8 @@ final class Clips {
         if (clip == null && locked()) return;
         String text = text(clip);
         // An app that empties the clipboard, as password managers do, takes its copy back from the list.
-        if (clip == null || text != null && text.isEmpty()) {
+        vacant = clip == null || text != null && text.isEmpty();
+        if (vacant) {
             recent.removeIf(copy -> copy.text().equals(current));
             current = null;
             unlisted = false;

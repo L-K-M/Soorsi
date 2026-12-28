@@ -100,6 +100,7 @@ public class ClipboardTest {
         info.inputType = type;
         info.initialSelStart = editor.getSelectionStart();
         info.initialSelEnd = editor.getSelectionEnd();
+        ime.onStartInput(info, false);
         ime.onStartInputView(info, false);
         settle();
     }
@@ -289,6 +290,7 @@ public class ClipboardTest {
         copy("");
         openClipboard();
         assertEquals(List.of("keep"), cards());
+        assertFalse(key(text(R.string.paste)).isEnabled());
         // A pin is the user's own choice and stays.
         copy("pinned");
         tap(text(R.string.pin, "pinned"));
@@ -332,11 +334,15 @@ public class ClipboardTest {
         info.imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING;
         field(text);
         copy("incognito");
+        // Hiding the keyboard does not leave the field.
+        ime.onFinishInputView(false);
+        copy("still incognito");
         info.imeOptions = 0;
         field(text);
         openClipboard();
         assertEquals(List.of(), cards());
         ime.onFinishInputView(true);
+        ime.onFinishInput();
         copy("public");
         field(text);
         openClipboard();
