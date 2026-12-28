@@ -195,7 +195,6 @@ Other findings from this pass that the sections above do not cover:
 - The theme picker dialog uses the default Material surface colour, a lavender tone from the
   baseline palette, against the app's paper and lake colours. It is the one screen that does not
   look like Soorsi. Set the surface container colours in `Theme.Soorsi`.
-- The height slider's inactive track is lavender in light and dark, unrelated to the teal accent.
 - The launcher icon is the raw vector `@drawable/soorsi`: no adaptive icon and no monochrome layer,
   so Android 8+ letterboxes it inside a white circle and themed icons cannot use it.
 - On the symbol pages the rows hold 11, then 10, then 7 keys plus two 1.6-weight controls, so key
@@ -206,6 +205,8 @@ Other findings from this pass that the sections above do not cover:
   so three long suggestions run into the middle ornament.
 - Empty suggestion slots are `INVISIBLE`, so the bar reads as decoration until a word appears and
   nothing marks where a tap completes a word. The slots also carry no role or hint for TalkBack.
+  A subtle divider or persistent pressed affordance could show the three targets without flattening
+  the themes.
 - The number pad has no globe or letters key, so a number-only field inside a text flow offers no
   way to switch keyboard from the pad.
 - `ChatImport.pickFile()` sends `*/*` together with `EXTRA_MIME_TYPES`; providers that ignore the
@@ -334,9 +335,10 @@ New ideas from this review (settings/vocabulary scope; 0.7.0 keeps the manual Wh
 an optional flow, so import findings stay applicable):
 
 - Long-press accents on letter keys: a small popup per key offering the regional alternates that
-  make sense on a Swiss QWERTZ (for example `a` → `à â`, `s` → `ß`, `u` → `û ù`). Needs popup
-  infrastructure and a reduced-motion-safe animation; keep the popup keys at the same tap height
-  as the row below.
+  make sense on a Swiss QWERTZ (for example `a` → `à â`, `s` → `ß`, `u` → `û ù`). Include uppercase
+  forms such as `É`, `À` and `Ç`: the accent row is lowercase-only today and has no shift state.
+  Needs popup infrastructure and a reduced-motion-safe animation; keep the popup keys at the same
+  tap height as the row below.
 - Word-wise backspace deletion: after a hold threshold (about 1.5 s), repeat deletes whole words
   via `deleteSurroundingTextInCodePoints` instead of characters, with the same undo record shape
   the correction undo uses so Backspace can restore. Must stay disabled in restricted fields.
@@ -445,9 +447,10 @@ Numbers and behaviours worth keeping:
   flanked by shift and backspace at `SIDE = 1.6`, so the row sums to 11.2 key units against 11 for
   `qwertzuiopü` and `asdfghjklöä`. `SIDE = 1.5` makes the drawing and `SwissKeys.centre` exact; any change
   moves the bottom-row diagonal slip cost by one point, so run `PredictionTest` after it.
-- Dialog buttons stack vertically at 320 dp (`Learn (0)` above `Cancel` above `Select all`). Material's
-  column order puts the newest action lowest; if that reads oddly, shorten the primary label or move
-  select-all into the title row.
+- Dialog buttons stack vertically at 320 dp (`Learn (0)` above `Cancel` above `Select all`), and a
+  review with few matching words leaves a large empty vertical area. Material's column order puts
+  the newest action lowest; if that reads oddly, shorten the primary label or move select-all into
+  the title row.
 
 ## Opus-5-6 review: input connection and cursor
 
@@ -495,10 +498,6 @@ Remaining ideas from this review:
   `onSaveInstanceState`, or use a dialog fragment.
 - **Unfolded width.** At 780 dp letter keys are about 70 dp wide and the thumbs have to stretch. Prototype
   a split layout with the same key order, and compare it with the current one at 600, 780 and 900 dp.
-- **Number pad hierarchy.** Digits and symbols look the same. Give `+ * - # , / . :` the control colour
-  in all five themes so the digits stand out.
-- **Height slider colour.** Its inactive track uses Material's default lilac. Set it from the lake palette
-  in light and dark, and check at least 3:1 contrast against the background.
 - **Before the first unlock.** The service isn't `directBootAware`, so Soorsi can't be used for a password
   right after a restart. Supporting it needs device-protected storage for theme and height only. Never put
   words there.
@@ -655,6 +654,85 @@ unfold size are picked up without extra code and #17 only matters for older rele
 `setStateDescription` on the Material `Slider` host node never reaches TalkBack because it
 focuses the thumb, whose description Material composes from the label formatter, so #56 relies on
 that instead.
+
+## Swe-2-1 review: dictionary, addresses and visual consistency
+
+Focus: dictionary reproducibility and Unicode coverage, the shipped index and phrase assets,
+automatic spacing in addresses, and narrow/wide English/German visual review. The baseline at the
+start of this pass was 42 tests green; `main` gained the learning and importer work while the
+review ran, so each branch was rebased immediately before publication.
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#48](https://github.com/L-K-M/Soorsi/pull/48): dictionary generation is Latin-Unicode-aware
+  instead of limited to a small accent list, regenerating the pinned index from 120 372 to
+  120 462 entries. Swiss and loan words such as `Neuchâtel`, `français`, `façade`, `château`,
+  `naïve`, `Côte` and `Rhône` are now indexed. The generator has a `--check` mode, builds both
+  outputs before replacing them atomically and prints the artifact hash; `Prediction` decodes the
+  explicit length-prefixed bytes as standard UTF-8 instead of relying on Java modified UTF-8.
+  `DictionaryTest` pins the count/hash, ordering, representative Unicode entries, supplementary
+  UTF-8 decoding and phrase-file hygiene.
+- [#49](https://github.com/L-K-M/Soorsi/pull/49): dotted email local parts in ordinary chat
+  fields. Typing `first.last@example.com` no longer leaves `first. last`. The revised
+  implementation tracks the exact automatic gaps in the uninterrupted live candidate instead of
+  scanning the whole 96-character editor context at `@`; pre-populated text, sentence whitespace
+  and cursor moves are covered. A capitalized opening fragment is treated conservatively as a
+  possible sentence start. Restricted email/URL/number fields remain unchanged.
+- [#51](https://github.com/L-K-M/Soorsi/pull/51): the height slider's inactive track uses muted
+  lake tones in light and dark instead of Material's unrelated lavender, with the tint pinned in
+  a Robolectric assertion.
+- [#53](https://github.com/L-K-M/Soorsi/pull/53): punctuation on the compact numeric keypad uses
+  the control face while digits stay prominent. Geometry, labels and tap targets are unchanged.
+- [#54](https://github.com/L-K-M/Soorsi/pull/54): the night preview now renders Classic as well
+  as Memphis and asserts Classic's resolved dark background and letter ink, so the only
+  system-following theme has real light/dark regression coverage.
+
+Verification: every branch ran `testDebugUnitTest lintDebug assembleDebug` through the shared
+wrapper green — 58 tests on #48, 56 on #49, 54 on #51, 55 on #53 and 54 on #54. Robolectric
+previews were inspected at narrow, ordinary, landscape and unfolded widths in English/German and
+light/dark where relevant. At publication the five pull requests were open, mergeable and clean,
+with no configured GitHub checks and no review comments. Not verified on a device or emulator;
+only synthetic text was used.
+
+Remaining ideas from this review, after removing duplicates already covered above:
+
+- **Correction on a final newline.** Automatic correction promises space/punctuation, but writers
+  often finish with Enter. Newline Enter is a safer first experiment than Send/Go because it does
+  not submit one-way text; make any Send-time correction explicit and never rewrite in restricted
+  fields.
+- **Missing/extra single-letter corrections.** The current model handles neighbour slips,
+  transpositions and one half of a repeated pair. Add only high-confidence one-letter insertion or
+  deletion corrections (`helo`/`helllo` → `hello`) with strong frequency/context thresholds so
+  dialect spellings are not flattened.
+- **Hyphenated vocabulary.** The pinned English source contains forms such as `full-time`,
+  `e-mail` and `t-shirts`, and mixed-language chats use them, but the word-boundary model is
+  letters/apostrophes only. Decide whether hyphens join words, split them into independent parts,
+  or remain unsupported; test correction, learning and cursor positioning before expanding the
+  format.
+- **Theme-picker grouping.** At narrow width the radio/state is visually far from the swatch that
+  acts as the row's main target. Group or hide the redundant control while preserving a 48 dp row,
+  a clear checked state and the theme thumbnail work proposed elsewhere.
+- **Settings readiness and grouping.** Once Soorsi is active the setup instruction disappears but
+  the chooser button remains, leaving a slightly unresolved top section. Add a quiet ready state
+  and consider compact section grouping without decorative card soup; verify German at 320 dp and
+  large font scale with the newer accessibility work.
+- **Dialect strength.** A restrained ↔ local ranking control could personalize dialect suggestions
+  without changing protected spellings. Keep the model offline, expose the effect in the test
+  field, and do not let it alter the confirmed spellings required by `DIALECT.md`.
+- **Phrase coverage.** 96 German, 88 English and 391 dialect phrase lines give limited next-word
+  coverage. More synthetic, locally reviewed examples would help, especially dialect numerals and
+  common service/chat phrases; dialect additions need the sourcing discipline in `DIALECT.md`.
+- **Opt-in personal phrases.** Some writers expect next-word learning beyond imported frequency
+  boosts. Any personal phrase model must be explicitly opt-in, visibly separate from the current
+  no-typing-history promise, capped, reviewable/erasable and never enabled in restricted fields.
+- **Privacy and asset invariants.** Add automated checks that the manifest keeps the keyboard
+  offline, backup/extraction rules stay restrictive, sender names/message bodies are not persisted,
+  and the shipped binary/notice pair remains paired. These complement #48 rather than replacing
+  device-independent behavior tests.
+- **Golden layout checks and CI.** The generated previews are still write-only artifacts unless a
+  human inspects them. Add either structured pixel/geometry assertions or small-permutation golden
+  comparisons, then wire the documented offline Gradle verification into CI when release automation
+  settles. Do not make network services part of the application itself.
 
 ## Release boundary
 
