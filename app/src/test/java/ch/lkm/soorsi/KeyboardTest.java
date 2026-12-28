@@ -487,6 +487,89 @@ public class KeyboardTest {
         slide(erase, tick, "abc'");
     }
 
+    @Test public void slidingOntoEnterOrBackspaceRequiresADeliberatePress() {
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            // An unspecified action routes the enter key through key events, so the
+            // recording connection can observe whether the action fires.
+            info.imeOptions = EditorInfo.IME_ACTION_UNSPECIFIED;
+            ime.onStartInputView(info, true);
+            List<KeyEvent> sent = new ArrayList<>();
+            ReflectionHelpers.setField(ime, "mStartedInputConnection", counting(info, sent));
+            typeKeys("abc");
+            layOut(keyboard, 320);
+            // The period slides onto Enter: the gesture must cancel, not trigger the action.
+            View period = find(keyboard, ".");
+            View enter = find(keyboard, ime.getString(R.string.enter));
+            float ontoEnter = (enter.getLeft() + enter.getRight()) / 2f - period.getLeft();
+            touchAt(period, MotionEvent.ACTION_DOWN, period.getWidth() / 2f, 15);
+            touchAt(period, MotionEvent.ACTION_MOVE, ontoEnter, 15);
+            touchAt(period, MotionEvent.ACTION_UP, ontoEnter, 15);
+            assertEquals("abc", editor.getText().toString());
+            assertEquals(0, countKey(sent, KeyEvent.KEYCODE_ENTER));
+            // A letter that slides onto backspace must not delete, even held long enough
+            // for the transferred repeat to fire.
+            View m = find(keyboard, "m");
+            View erase = find(keyboard, ime.getString(R.string.backspace));
+            float ontoErase = (erase.getLeft() + erase.getRight()) / 2f - m.getLeft();
+            touchAt(m, MotionEvent.ACTION_DOWN, m.getWidth() / 2f, 15);
+            touchAt(m, MotionEvent.ACTION_MOVE, ontoErase, 15);
+            holdFor(700);
+            touchAt(m, MotionEvent.ACTION_UP, ontoErase, 15);
+            assertEquals("abc", editor.getText().toString());
+            assertEquals(0, countKey(sent, KeyEvent.KEYCODE_DEL));
+            // A deliberate press still runs the control. (The unattached editor drops the
+            // Delete key event, so the effect is checked through the counting connection.)
+            sent.clear();
+            touchAt(erase, MotionEvent.ACTION_DOWN, erase.getWidth() / 2f, 15);
+            touchAt(erase, MotionEvent.ACTION_UP, erase.getWidth() / 2f, 15);
+            assertEquals(1, countKey(sent, KeyEvent.KEYCODE_DEL));
+        }
+    }
+
+    @Test public void consumedGesturesDoNotTransfer() {
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            List<KeyEvent> sent = new ArrayList<>();
+            ReflectionHelpers.setField(ime, "mStartedInputConnection", counting(info, sent));
+            typeKeys("abcd");
+            layOut(keyboard, 320);
+            // A held backspace that already deleted is spent: sliding onto a letter
+            // must not type an extra character on release.
+            View erase = find(keyboard, ime.getString(R.string.backspace));
+            View tick = find(keyboard, "'");
+            touchAt(erase, MotionEvent.ACTION_DOWN, erase.getWidth() / 2f, 15);
+            holdFor(700);
+            long deleted = countKey(sent, KeyEvent.KEYCODE_DEL);
+            assertTrue("repeat should have deleted", deleted >= 1);
+            touchAt(erase, MotionEvent.ACTION_MOVE, (tick.getLeft() + tick.getRight()) / 2f - erase.getLeft(), 15);
+            touchAt(erase, MotionEvent.ACTION_UP, (tick.getLeft() + tick.getRight()) / 2f - erase.getLeft(), 15);
+            assertEquals("abcd", editor.getText().toString());
+            assertEquals(deleted, countKey(sent, KeyEvent.KEYCODE_DEL));
+            // A long press that locked caps is spent too: no letter after it.
+            View shift = find(keyboard, ime.getString(R.string.shift));
+            View y = find(keyboard, "y");
+            touchAt(shift, MotionEvent.ACTION_DOWN, shift.getWidth() / 2f, 15);
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600));
+            assertTrue(keyboard.uppercase());
+            touchAt(shift, MotionEvent.ACTION_MOVE, (y.getLeft() + y.getRight()) / 2f - shift.getLeft(), 15);
+            touchAt(shift, MotionEvent.ACTION_UP, (y.getLeft() + y.getRight()) / 2f - shift.getLeft(), 15);
+            assertEquals("abcd", editor.getText().toString());
+            assertTrue(keyboard.uppercase());
+        }
+    }
+
+    @Test public void cancellingAfterTransferTypesNothing() {
+        layOut(keyboard, 320);
+        View a = find(keyboard, "a");
+        View s = find(keyboard, "s");
+        float end = (s.getLeft() + s.getRight()) / 2f - a.getLeft();
+        touchAt(a, MotionEvent.ACTION_DOWN, a.getWidth() / 2f, 15);
+        touchAt(a, MotionEvent.ACTION_MOVE, end, 15);
+        touchAt(a, MotionEvent.ACTION_CANCEL, end, 15);
+        assertEquals("", editor.getText().toString());
+    }
+
     @Test public void shiftChordStillWorks() {
         layOut(keyboard, 320);
         View shift = find(keyboard, ime.getString(R.string.shift));

@@ -433,11 +433,22 @@ final class Keyboard extends LinearLayout {
             // Once the gesture is sliding, keep hit-testing so the finger can slide back.
             if (delegate != null || Math.abs(event.getX() - dragFrom)
                     > ViewConfiguration.get(getContext()).getScaledTouchSlop()) {
-                LinearLayout row = (LinearLayout) getParent();
-                for (int i = 0; i < row.getChildCount(); i++) {
-                    Key sibling = (Key) row.getChildAt(i);
-                    if (sibling != owner && rowX >= sibling.getLeft() && rowX < sibling.getRight()) {
-                        transferTo(sibling);
+                // A press that already produced something (a repeated delete, caps lock)
+                // is spent: it never types another key.
+                if (!owner.consumed) {
+                    LinearLayout row = (LinearLayout) getParent();
+                    for (int i = 0; i < row.getChildCount(); i++) {
+                        Key sibling = (Key) row.getChildAt(i);
+                        if (sibling == owner || rowX < sibling.getLeft() || rowX >= sibling.getRight()) {
+                            continue;
+                        }
+                        // Only typing keys accept a transferred gesture, so actions and
+                        // controls answer to a deliberate press alone; sliding onto one
+                        // cancels instead.
+                        boolean typing = sibling.face == Face.LETTER || sibling.face == Face.DIGIT
+                                || sibling.face == Face.SPACE;
+                        if (typing) transferTo(sibling);
+                        else if (owner.isPressed()) owner.setPressed(false);
                         return;
                     }
                 }
