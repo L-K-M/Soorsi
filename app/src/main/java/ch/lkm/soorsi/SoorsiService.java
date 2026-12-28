@@ -509,6 +509,46 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         changed(true);
     }
 
+    private static boolean blank(char c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c);
+    }
+
+    // One step for TalkBack and Switch Access users, who cannot hold Backspace.
+    // Removes the whitespace before the cursor together with the chunk of text before it.
+    // Restricted fields keep the ordinary Backspace: they never hand out text context.
+    @Override public void deleteWord() {
+        InputConnection ic = getCurrentInputConnection();
+        if (!active || ic == null) return;
+        if (!predict) {
+            backspace();
+            return;
+        }
+        undo = null;
+        restoredText = null;
+        automaticSpace = null;
+        typedWord = "";
+        CharSequence selection = ic.getSelectedText(0);
+        if (selection != null && selection.length() != 0) {
+            // Delete the selection only, as Backspace does.
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+        } else {
+            CharSequence text = ic.getTextBeforeCursor(CONTEXT, 0);
+            if (text == null) {
+                sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+            } else {
+                int start = text.length();
+                while (start > 0 && blank(text.charAt(start - 1))) start--;
+                while (start > 0 && !blank(text.charAt(start - 1))) start--;
+                // A token longer than the window can start the window inside a surrogate pair.
+                if (start == 0 && text.length() > 0 && Character.isLowSurrogate(text.charAt(0))) start = 1;
+                if (start < text.length() && !ic.deleteSurroundingText(text.length() - start, 0)) {
+                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+                }
+            }
+        }
+        changed(true);
+    }
+
     @Override public void enter() {
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
