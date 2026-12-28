@@ -240,6 +240,77 @@ public class KeyboardTest {
         assertEquals(prefix + "vool. Hoi... ", editor.getText().toString());
     }
 
+    @Test public void tailDropsPairStraddlingWindowStart() throws Exception {
+        // Build a string where the emoji's low surrogate falls exactly at the
+        // 96-unit tail() boundary. "a"*95 + emoji (2 units) + "b"*95 = 192 units.
+        // tail() start = 192 - 96 = 96, which is the emoji's low surrogate.
+        String emoji = "🌄"; // U+1F304, surrogate pair in UTF-16
+        String text = "a".repeat(95) + emoji + "b".repeat(95);
+        assertEquals(192, text.length());
+        assertTrue(Character.isLowSurrogate(text.charAt(96)));
+        assertTrue(Character.isHighSurrogate(text.charAt(95)));
+
+        java.lang.reflect.Method tail = SoorsiService.class.getDeclaredMethod("tail", String.class);
+        tail.setAccessible(true);
+        String result = (String) tail.invoke(null, text);
+
+        // The split pair is dropped entirely, keeping the window within 96 units
+        // so it matches what before() reads from the editor.
+        assertEquals(95, result.length());
+        assertEquals("b".repeat(95), result);
+    }
+
+    @Test public void tailKeepsPairFullyInsideWindow() throws Exception {
+        String emoji = "🌄";
+        // 192 units; the naive window starts on the emoji's high surrogate, so
+        // the pair lies fully inside the window and must be kept.
+        String text = "a".repeat(96) + emoji + "b".repeat(94);
+        assertEquals(192, text.length());
+        assertTrue(Character.isHighSurrogate(text.charAt(96)));
+        java.lang.reflect.Method tail = SoorsiService.class.getDeclaredMethod("tail", String.class);
+        tail.setAccessible(true);
+        String result = (String) tail.invoke(null, text);
+        assertEquals(96, result.length());
+        assertTrue(result.startsWith(emoji));
+    }
+
+    @Test public void tailKeepsShortStringsIntact() throws Exception {
+        java.lang.reflect.Method tail = SoorsiService.class.getDeclaredMethod("tail", String.class);
+        tail.setAccessible(true);
+        assertEquals("hello", (String) tail.invoke(null, "hello"));
+        assertEquals("", (String) tail.invoke(null, ""));
+    }
+
+    @Test public void autoSpaceAbsorptionWithEmojiStraddlingContextBoundary() {
+        String emoji = "🌄";
+        // 96 UTF-16 units with the pair at units 1-2, so the context window after
+        // appending ". " starts mid-pair.
+        String prefix = "a" + emoji + "a".repeat(88) + " cool";
+        assertEquals(96, prefix.length());
+        editor.setText(prefix);
+        editor.setSelection(prefix.length());
+        ime.type(".");
+        assertEquals(prefix + ". ", editor.getText().toString());
+        // The pending automatic space must absorb this tap; a context mismatch
+        // between tail() and before() would insert a second space.
+        ime.type(" ");
+        assertEquals(prefix + ". ", editor.getText().toString());
+    }
+
+    @Test public void undoCorrectionWithEmojiStraddlingContextBoundary() {
+        String emoji = "🌄";
+        String prefix = "a" + emoji + "a".repeat(88) + " vool";
+        assertEquals(96, prefix.length());
+        editor.setText(prefix);
+        editor.setSelection(prefix.length());
+        ime.type(".");
+        assertEquals(prefix.substring(0, 92) + "cool. ", editor.getText().toString());
+        // Backspace must restore the original word; a context mismatch would make
+        // the undo fail and delete a single character instead.
+        ime.backspace();
+        assertEquals(prefix, editor.getText().toString());
+    }
+
     @Test public void sensitiveFields() {
         int text = InputType.TYPE_CLASS_TEXT;
         for (int variation : new int[]{InputType.TYPE_TEXT_VARIATION_PASSWORD,
