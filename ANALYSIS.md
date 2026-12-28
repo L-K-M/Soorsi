@@ -642,20 +642,11 @@ only when the field isn't the same.
 
 Remaining ideas from this review:
 
-- **Undo and automatic spaces after a much shorter replacement.** `SoorsiService.tail()` works on a context
-  already cut to 96 characters. If a replacement plus its space is shorter than the typed word, the
-  expected text is shorter than what the editor returns, the exact comparison fails and the next
-  punctuation mark lands after the space. A spelling preference can cause it in a long message.
-  When the context was cut, compare by suffix. Test with 120 characters before a preference pair
-  that saves at least two letters.
 - **Domains followed by punctuation.** `soorsi.ch,` and `soorsi.ch.` stay split as `soorsi. Ch, `, because
   `followSpace` only joins on space, `/` and `?`. Accept `, . ! : ; )` too and add the usual space.
   Keep `Hoi. Ch` intact when the user typed the space.
 - **English abbreviations.** `e.g.` and `i.e.` become `e. g. ` and `i. e. `. In German `z. B.` is right. Try a short
   list for the English forms in `AutoSpace.shouldAdd`, not a rule for every single letter.
-- **Predictions run twice per key.** `changed()` posts `refresh()` and the editor's `onUpdateSelection`
-  posts it again. Skip the second run when context, shift, vocabulary and model are unchanged.
-  Count `suggest` calls in a test that sends the selection update after each key.
 - **Undo a tapped suggestion.** Backspace right after a tap only removes the space. Consider restoring the
   typed letters, as for corrections. Check first that it doesn't annoy people who just want to delete the space.
 - **Restarts in browsers.** Android reports a move between two web fields as a restart. With #37, symbols or Caps Lock can carry over between similar fields. Check on a phone
@@ -1335,6 +1326,79 @@ Remaining, still open:
   boost lets the count-1 `ned` outrank the count-3 `am` (`esch, ned, zobe`).
 - `Lozern` (mixed e/u spelling) matches neither `Lozärn` nor `Luzern` under the fold; treated as
   a deliberate spelling and left alone.
+
+## Glm-5-3-editing review: tapped words, replacement boundaries, duplicate callbacks
+
+Focus: tapping earlier words, selections, replacement boundaries, stale editor callbacks and
+preserved surrounding text (the area of `745c895`), then the whole project. Baseline green at
+`745c895` through the shared wrapper; PR #57 (combining accents in suggestion spans) skipped as
+decided. Every behaviour was probed with synthetic input and the editor's selection updates
+delivered after each committed key — the ordering a phone produces, where the keyboard's posted
+refresh runs first and the update arrives second. In Robolectric this needs a manual
+`onUpdateSelection` call; without it the revisit paths stay cold and hide the bugs below.
+
+Changes implemented in open pull requests, not merged by this review:
+
+- [#72](https://github.com/L-K-M/Soorsi/pull/72): a suggestion tap that shortens the word (a
+  preference such as `issima → esch`) left the expected context shorter than the 96-unit window,
+  so the exact comparison in `swap()` failed and Soorsi disowned the space it had just written:
+  `.` after the tap produced `esch .` instead of `esch. `, and a second Space doubled it.
+  `sameContext()` accepts the shorter expected context as a suffix of the editor window (what was
+  cut from its start predates the replacement, and both edits stay cursor-anchored); equal lengths
+  keep the exact comparison. Used by `swap()` and the Space branch of `followSpace()`. This
+  settles the Opus item "Undo and automatic spaces after a much shorter replacement", narrowed
+  on the way: `finishWord` corrections can never shorten the total text (a repeated-letter
+  deletion returns exactly what the trailing space adds), so the correction-undo path was never
+  affected — only the suggestion-tap path was.
+- [#77](https://github.com/L-K-M/Soorsi/pull/77): a Backspace selection update is indistinguishable
+  from a deliberate step left, so it armed the revisit flag. The strip switched to whole-word
+  replacements for the word before the cursor, and that branch clears `WordTaps`, destroying the
+  near-miss evidence: typing `wvag` with two near misses, deleting the last letter, retyping it
+  and pressing Space left `wvag ` instead of `what ` (the strip degenerated to `evag`; the
+  two-substitution correction exists only through `addTapEdits`). Each repeat of a held Backspace
+  also re-ran `replacements()` (55-151 us JVM per the latency section) every 28-64 ms. The service
+  now marks the deletion and its selection update computes the revisit without the left-step term;
+  deletions inside an earlier word keep the replacement flow, both through the cursor sitting
+  mid-word and through an already armed `wordEdit`.
+- [#82](https://github.com/L-K-M/Soorsi/pull/82): settles the Opus item "Predictions run twice per
+  key", confirmed first with counts (`before=2 selected=2 after=2` for one letter plus its update).
+  `suggest()` snapshots the context, shift state, layout split, vocabulary, model and the revisit
+  flag in the only form that can change the outcome (it only chooses between completions and
+  replacements while a prefix is being typed, so an empty prefix makes it irrelevant — corrections,
+  whose cursor advance flips the flag, stay skip-eligible). The duplicate refresh re-reads only the
+  text before the cursor and keeps the strip when nothing changed.
+
+The three branches merge cleanly together: 232 tests green, `lintDebug` and `assembleDebug` green
+on the merged tips. Per branch through the shared offline wrapper: 227 tests on #72 and #82, 228
+on #77, the same pre-existing lint warnings as `main`. Each discriminating test was
+mutation-checked against unfixed `main` and fails there with the signature named in its PR
+(`esch .` / `esch  `, an armed `wordEdit` / `evag`, `selected=2`). Not verified on a device, with
+real editors or TalkBack; no visual or layout change, so the checked-in previews remain the visual
+record.
+
+Checks from this pass that close earlier questions:
+
+- Backspace undo of a shortening correction (`helllo` → `hello` on Space in a 100+ character
+  message) already worked on `main`: `hello ` and `helllo` are the same length in UTF-16 units, so
+  the window never shrinks on the correction path. No fix was needed there.
+- No stale-state hole found on paste, selections or app-driven cursor moves: every
+  editor-mutating path re-reads and compares before editing, and a skipped duplicate update can
+  never cause a wrong edit because the tap guards (`wordEdit.unchanged()`, `swap()`) re-verify.
+
+Remaining ideas from this pass:
+
+- **Cache `replacements()` while a word is parked.** With #82 skipping duplicate callbacks and
+  #77 removing the held-Backspace repeats, what remains is every cursor move inside an earlier
+  word recomputing the full one-edit search (55-151 us JVM, the allocation outlier of the latency
+  section). A per-(word, prior, vocabulary) cache would make parking the cursor free; measure the
+  real callback rate on a device before building it.
+- **Residual of #82:** an app that edits only the text *after* the cursor while the text before it
+  stays byte-identical leaves the strip one interaction stale; the next keystroke or the tap guards
+  correct it. A full re-verify would spend the two reads the skip saves on every keystroke.
+- **Test infrastructure:** an `InputConnectionWrapper` whose `sendKeyEvent` applies `KEYCODE_DEL`
+  to the `Editable` lets plain-deletion flows run end-to-end against the unattached Robolectric
+  editor (#77 uses it; the Glm-5.4 section notes the drops). The same wrapper can carry arrow keys
+  for cursor-move tests that today assert only at the `Keyboard` listener.
 
 ## Release boundary
 
