@@ -251,6 +251,18 @@ public class AccessibilityActionsTest {
         assertEquals(initial, editor.getText().toString());
     }
 
+    // Delete word in the middle of a sentence: the text after the cursor is a word, not
+    // whitespace, and Backspace still restores the deleted range instead of deleting
+    // the preceding space.
+    @Test public void deletionUndoRestoresBeforeAFollowingWord() {
+        editor.setText("one alpha beta");
+        editor.setSelection(10);
+        deleteWord();
+        assertEquals("one beta", editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals("one alpha beta", editor.getText().toString());
+    }
+
     @Test public void wordDeletionSkipsInactiveEditors() {
         editor.setText("ech ha ");
         ime.onFinishInputView(true);

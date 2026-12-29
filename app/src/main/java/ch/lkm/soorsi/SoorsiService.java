@@ -541,8 +541,11 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     // exactContext: the window must equal the expected text, not merely end with it. The
     // Delete word undo records the window right after the deletion, which is often empty
     // and would otherwise match any text after the cursor moved or the text changed.
+    // The text after the cursor may be anything, even a word: the restore only inserts at
+    // the cursor and never touches what follows it. A selection or unreadable context
+    // still cancels the undo.
     private boolean replaceExact(InputConnection ic, String expected, String original, String replacement) {
-        return safeFollowing(ic) != null && swap(ic, expected, original, "", replacement, true);
+        return following(ic) != null && swap(ic, expected, original, "", replacement, true);
     }
 
     // Guard both ends and use the same cursor check to avoid adding a space before existing whitespace.
