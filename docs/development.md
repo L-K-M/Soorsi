@@ -54,7 +54,9 @@ The 16×16 Skull Club PNG is also checked in. Its text source is [`tools/skull.t
 
 ## Release builds
 
-Pull requests and manual runs build and test the release variant. Push a
+Pull requests and manual runs build and test the release variant. They also
+check that the APK stays out of backups and asks for no permission beyond
+Internet access and the one AndroidX adds for its own receivers. Push a
 `vX.Y.Z` tag on main matching the APK version to stage an unsigned APK and
 SHA-256 checksums in a new draft release. To retry, select that tag when
 running **Release packages**. Existing releases are never overwritten.

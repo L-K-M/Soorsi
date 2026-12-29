@@ -3,6 +3,9 @@
     <item type="id" name="spelling"/>
     <item type="id" name="original"/>
     <item type="id" name="preferred"/>
+    <item type="id" name="copywraith"/>
+    <item type="id" name="server_address"/>
+    <item type="id" name="server_password"/>
     <item type="id" name="height_slider"/>
     <item type="id" name="reset_height"/>
     <item type="id" name="left_spacing_slider"/>

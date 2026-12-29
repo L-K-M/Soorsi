@@ -648,11 +648,11 @@ public class ClipboardTest {
     }
 
     @Test public void previewsAreShortAndWhole() {
-        assertEquals("a b c", new Clips.Clip("  a\n\n b\tc ", false).preview(10));
-        assertEquals("abcdefghij", new Clips.Clip("abcdefghij", false).preview(10));
-        assertEquals("abcdefghij…", new Clips.Clip("abcdefghijk", false).preview(10));
-        assertEquals("abcdefghi…", new Clips.Clip("abcdefghi😀 and more", false).preview(10));
-        assertEquals("a…", new Clips.Clip("a" + " ".repeat(500) + "b", false).preview(10));
+        assertEquals("a b c", new Clips.Clip("  a\n\n b\tc ", false, false).preview(10));
+        assertEquals("abcdefghij", new Clips.Clip("abcdefghij", false, false).preview(10));
+        assertEquals("abcdefghij…", new Clips.Clip("abcdefghijk", false, false).preview(10));
+        assertEquals("abcdefghi…", new Clips.Clip("abcdefghi😀 and more", false, false).preview(10));
+        assertEquals("a…", new Clips.Clip("a" + " ".repeat(500) + "b", false, false).preview(10));
     }
 
     private void sampleClips() {

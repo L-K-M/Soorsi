@@ -23,16 +23,29 @@ public class PrivacyTest {
         return factory.newDocumentBuilder().parse(path.toFile());
     }
 
-    @Test public void keyboardRequestsNoPermissionsAndStaysOutOfBackups() throws Exception {
+    @Test public void keyboardRequestsOnlyInternetAndStaysOutOfBackups() throws Exception {
         Document manifest = xml(Path.of("src/main/AndroidManifest.xml"));
-        assertEquals("the offline keyboard must not request permissions",
-                0, manifest.getElementsByTagName("uses-permission").getLength());
+        NodeList permissions = manifest.getElementsByTagName("uses-permission");
+        assertEquals("one permission, for the user's own Copywraith server", 1, permissions.getLength());
+        assertEquals("android.permission.INTERNET",
+                ((Element) permissions.item(0)).getAttributeNS(ANDROID, "name"));
         NodeList applications = manifest.getElementsByTagName("application");
         assertEquals(1, applications.getLength());
         Element application = (Element) applications.item(0);
         assertEquals("false", application.getAttributeNS(ANDROID, "allowBackup"));
         assertEquals("false", application.getAttributeNS(ANDROID, "fullBackupContent"));
         assertEquals("@xml/extraction", application.getAttributeNS(ANDROID, "dataExtractionRules"));
+    }
+
+    // CopywraithTest checks that this class stays silent until the user connects a server.
+    @Test public void onlyTheCopywraithClassTouchesTheNetwork() throws Exception {
+        try (var files = java.nio.file.Files.walk(Path.of("src/main/java"))) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                boolean network = new String(java.nio.file.Files.readAllBytes(file))
+                        .matches("(?s).*(java\\.net\\.|javax\\.net|android\\.net\\.(?!Uri)|android\\.webkit|DownloadManager).*");
+                assertEquals(file.toString(), file.endsWith("Copywraith.java"), network);
+            }
+        }
     }
 
     @Test public void extractionRulesExcludeLocalApplicationData() throws Exception {

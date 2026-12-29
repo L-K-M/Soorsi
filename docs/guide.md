@@ -67,9 +67,29 @@ Soorsi asks the app to do the editing. Most text fields support all six actions,
 - **Pinned clips** are saved in private app storage until you unpin them. They are not backed up.
 - **Not listed:** text that an app marks as sensitive, as password managers do, text you copy while typing in a password or incognito field, pictures, and text over 100 000 characters. You can still paste these with the paste button.
 - If an app empties the clipboard, the copy it held leaves the list as well.
-- While the phone is locked, the list is empty and paste is off.
+- While the phone is locked, the list is empty, paste is off and new copies aren’t listed.
 
 Not every app marks passwords as sensitive. To keep no copies at all, turn off **Clipboard history** in Soorsi. Your pinned clips and the paste button still work.
+
+### Copies from your other devices
+
+[Copywraith](https://github.com/L-K-M/Copywraith) keeps a clipboard history on your own server. Connect Soorsi to it, and what you copy on your computer shows up in the list on your phone, and the other way round. You don’t need the Copywraith app on your phone.
+
+1. In Soorsi, tap **Connect to Copywraith** below **Clipboard history**.
+2. Enter the server’s address, for example `192.168.1.20:3742`, and its password.
+3. Tap **Connect**. Soorsi saves the connection once the server has accepted the password.
+
+From then on, Soorsi sends each new copy that it lists to the server. The list shows the latest texts from all your devices, newest first, with your pinned clips after the first one. While it is open, it checks for new copies every five seconds.
+
+- **What is sent:** only text you copy and that Soorsi lists. Text that is [not listed](#what-soorsi-keeps) is never sent, and neither is what you type. Pinning is not shared, but pinned text was usually copied before and was sent then.
+- **How long it stays:** until you delete it. Copywraith has no one-hour limit. A password from an app that doesn’t mark it as sensitive stays on the server too.
+- **Remove a copy** with the × to delete it from the server as well. Devices that already have it keep it until you delete it there. Text you starred in Copywraith has no ×.
+- **Not shown:** pictures, files and text that Copywraith takes for a secret, such as a card number or an access key.
+- **Without a connection,** new copies wait in memory for up to an hour. The list says when it can’t reach the server.
+
+An address that starts with `http://`, or with nothing, sends the password and your copies unencrypted. Use it only in a network you trust or over a VPN. If your phone also uses other networks, prefer the server’s VPN or `https://` address: a home address such as `192.168.1.20` can belong to a stranger’s device elsewhere.
+
+**Disconnect from Copywraith** ends the connection and forgets the password. What is on the server stays there.
 
 ## Split keyboard
 
@@ -141,6 +161,6 @@ Soorsi ranks completions from all three vocabularies. It checks the preceding on
 
 ## Privacy
 
-The keyboard runs on the device and requests no internet permission. In supported text fields it reads up to 96 characters before the cursor and up to 41 after it. To replace a word it checks the selection and the text on both sides again. Nearby letter choices are kept in memory only for the current word. Tap positions are never saved. Soorsi skips predictions, automatic spacing and corrections in password, number, URL, email address and other restricted fields, including those marked for no suggestions or no personalized learning. It relies on apps to identify those fields.
+The keyboard runs on the device. It has Android’s internet permission for one purpose: to share copied text with a Copywraith server that you [connect yourself](#copies-from-your-other-devices). Without one it never goes online. In supported text fields it reads up to 96 characters before the cursor and up to 41 after it. To replace a word it checks the selection and the text on both sides again. Nearby letter choices are kept in memory only for the current word. Tap positions are never saved. Soorsi skips predictions, automatic spacing and corrections in password, number, URL, email address and other restricted fields, including those marked for no suggestions or no personalized learning. It relies on apps to identify those fields.
 
-Learning also skips fields marked for search or filtering. Soorsi saves your theme, keyboard height and spacing, typing settings, manual spellings, preference pairs, pinned clips and learned words with counts in private app storage. It stores no messages, timestamps, app names or typing history. Android lets the active keyboard read text you copy in any app. Soorsi keeps recent copies in memory for an hour, as described under [What Soorsi keeps](#what-soorsi-keeps). Optional import reads only the export you choose. Soorsi saves no sender names or copy of the file.
+Learning also skips fields marked for search or filtering. Soorsi saves your theme, keyboard height and spacing, typing settings, manual spellings, preference pairs, pinned clips, learned words with counts and the address and password of your Copywraith server in private app storage. It stores no messages, timestamps, app names or typing history. Android lets the active keyboard read text you copy in any app. Soorsi keeps recent copies in memory for an hour, as described under [What Soorsi keeps](#what-soorsi-keeps), and sends them nowhere unless you connect a server. Optional import reads only the export you choose. Soorsi saves no sender names or copy of the file.

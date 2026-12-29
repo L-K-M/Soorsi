@@ -69,6 +69,7 @@ final class Keyboard extends LinearLayout {
         }
     }
 
+    private static final long SETTLE = 250;
     private enum Layer { ABC, SYMBOLS, MORE, NUMBER, CLIPBOARD }
     private static final int CURSOR_STEP_DP = 14;
     static final int SPLIT_WIDTH_DP = 600;
@@ -521,6 +522,14 @@ final class Keyboard extends LinearLayout {
         panel.fill();
     }
 
+    /** Shows what the Copywraith server sent, if that changes the list. */
+    void clipsArrived() {
+        if (layer != Layer.CLIPBOARD || panel.current()) return;
+        refreshClips();
+        // The cards moved without a tap. The next one may have been meant for the old order.
+        panel.settled = SystemClock.uptimeMillis() + SETTLE;
+    }
+
     private void show(Layer next) {
         pad.finish(false);
         pad.setVisibility(GONE);
@@ -534,6 +543,7 @@ final class Keyboard extends LinearLayout {
         panel = null;
         removeViews(1, rowCount() - 1);
         updateBar();
+        clips.watch(layer == Layer.CLIPBOARD);
         if (layer == Layer.NUMBER) {
             for (String values : new String[]{"123+*", "456-#", "789,/"}) chars(row(numberHeight()), values);
             LinearLayout bottom = row(numberHeight());
@@ -735,6 +745,10 @@ final class Keyboard extends LinearLayout {
         private final TextView note = new TextView(getContext());
         private final ClipGrid grid = new ClipGrid();
         private final View enable, clear;
+        // What the list shows at the moment.
+        private List<Clips.Clip> items = List.of();
+        private String message = "";
+        private long settled;
 
         ClipPanel() {
             super(Keyboard.this.getContext());
@@ -759,13 +773,40 @@ final class Keyboard extends LinearLayout {
             return row;
         }
 
+        private String message(List<Clips.Clip> items) {
+            if (clips.locked()) return getContext().getString(R.string.clips_locked);
+            if (!clips.enabled()) return getContext().getString(R.string.clips_off);
+            int trouble = !clips.connected() ? 0 : switch (clips.status()) {
+                case OK -> 0;
+                case UNREACHABLE -> R.string.copywraith_unreachable;
+                case DENIED -> R.string.copywraith_denied;
+                default -> R.string.copywraith_trouble;
+            };
+            int own = clips.unlisted() ? R.string.clip_unlisted : !items.isEmpty() || trouble != 0 ? 0
+                    : clips.waiting() ? R.string.copywraith_loading
+                    : clips.connected() ? R.string.clips_empty_everywhere : R.string.clips_empty;
+            String text = own == 0 ? "" : getContext().getString(own);
+            if (trouble == 0) return text;
+            return (text.isEmpty() ? "" : text + "\n\n") + getContext().getString(trouble);
+        }
+
+        /** Whether the list already shows everything there is. */
+        boolean current() {
+            List<Clips.Clip> latest = clips.items();
+            return latest.equals(items) && message(latest).equals(message);
+        }
+
+        // A tap this soon after the cards moved could hit the wrong one.
+        private Runnable once(Runnable action) {
+            return () -> { if (SystemClock.uptimeMillis() >= settled) action.run(); };
+        }
+
         void fill() {
-            List<Clips.Clip> items = clips.items();
+            items = clips.items();
+            message = message(items);
             boolean locked = clips.locked(), off = !clips.enabled();
-            int message = locked ? R.string.clips_locked : off ? R.string.clips_off
-                    : clips.unlisted() ? R.string.clip_unlisted : items.isEmpty() ? R.string.clips_empty : 0;
-            if (message != 0) note.setText(message);
-            note.setVisibility(message != 0 ? VISIBLE : GONE);
+            note.setText(message);
+            note.setVisibility(message.isEmpty() ? GONE : VISIBLE);
             enable.setVisibility(off && !locked ? VISIBLE : GONE);
             // Keep the cards in place, so that TalkBack stays on the button it just pressed.
             for (int i = grid.getChildCount(); i > items.size(); i--) grid.removeViewAt(i - 1);
@@ -775,7 +816,8 @@ final class Keyboard extends LinearLayout {
                 ((Card) grid.getChildAt(i)).show(items.get(i));
                 recent |= !items.get(i).pinned();
             }
-            clear.setVisibility(recent ? VISIBLE : GONE);
+            // It would have to empty the server as well, for every device. The × removes single copies.
+            clear.setVisibility(recent && !clips.connected() ? VISIBLE : GONE);
         }
     }
 
@@ -830,21 +872,26 @@ final class Keyboard extends LinearLayout {
 
         void show(Clips.Clip clip) {
             text.setText(clip.preview(200));
-            text.setOnClickListener(v -> {
+            text.setOnClickListener(click(() -> {
                 closeClipboard();
                 listener.paste(clip.text());
-            });
+            }));
             String name = clip.preview(40);
             pin.icon(clip.pinned() ? R.drawable.pinned : R.drawable.pin);
             pin.setContentDescription(getContext().getString(clip.pinned() ? R.string.unpin : R.string.pin, name));
-            pin.setOnClickListener(v -> {
+            pin.setOnClickListener(click(() -> {
                 if (clip.pinned()) clips.unpin(clip.text());
                 else clips.pin(clip.text());
-            });
+            }));
             // Unpin first. That keeps one stray tap from deleting text someone chose to save.
-            remove.setVisibility(clip.pinned() ? INVISIBLE : VISIBLE);
+            remove.setVisibility(clip.kept() ? INVISIBLE : VISIBLE);
             remove.setContentDescription(getContext().getString(R.string.remove, name));
-            remove.setOnClickListener(v -> clips.remove(clip.text()));
+            remove.setOnClickListener(click(() -> clips.remove(clip.text())));
+        }
+
+        private OnClickListener click(Runnable action) {
+            Runnable once = panel.once(action);
+            return v -> once.run();
         }
     }
 
