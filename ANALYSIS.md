@@ -244,6 +244,8 @@ Remaining future work from this review:
   with minification. Add rules for release builds.
 - `SoorsiService.java` (334 lines) tightly couples input connection handling, predictions,
   auto-space, undo and keyboard events. Extract auto-space and undo logic into separate classes.
+- `Keyboard.java` (1576 lines) holds the view, every key layer, the clipboard panel, the split
+  layout and the touch handling of `Key`. Consider moving the panel and `Key` into their own files.
 - Many magic numbers throughout the codebase (14dp cursor step, 400ms double-tap, 64ms repeat,
   96 context chars, various scoring values). Extract named constants.
 

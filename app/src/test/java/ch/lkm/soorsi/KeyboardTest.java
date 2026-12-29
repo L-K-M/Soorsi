@@ -1941,6 +1941,20 @@ public class KeyboardTest {
         assertEquals("wvag\n", editor.getText().toString());
     }
 
+    // Chat apps often name Send as the action but keep it off Enter, which then writes a
+    // line break. The last word is corrected there too.
+    @Test public void enterCorrectsTheLastWordWhenTheAppKeepsSendOffEnter() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_ENTER_ACTION;
+        ime.onStartInputView(info, false);
+        nearWhat(.05f);
+        assertEquals("wvag", editor.getText().toString());
+        ime.enter();
+        assertEquals("what\n", editor.getText().toString());
+        ime.backspace();
+        assertEquals("wvag", editor.getText().toString());
+    }
+
     // A restored spelling stays protected on the next Enter, even when the shallow
     // correction would match without any tap evidence (vool -> cool needs none).
     @Test public void enterKeepsARestoredSpellingProtected() {
