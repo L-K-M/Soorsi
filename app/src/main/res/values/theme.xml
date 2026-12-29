@@ -16,6 +16,8 @@
         <item name="colorSurfaceContainerHigh">@color/dialog</item>
     </style>
     <color name="lake">#006A72</color>
+    <!-- The launcher icon keeps this teal day and night; the settings palette changes with the system. -->
+    <color name="launcher">#006A72</color>
     <color name="on_lake">#FFFFFF</color>
     <color name="paper">#FAFCFD</color>
     <color name="ink">#14292F</color>
