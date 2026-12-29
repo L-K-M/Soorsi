@@ -3312,6 +3312,88 @@ public class KeyboardTest {
         }
     }
 
+    private static double relativeLuminance(int color) {
+        double[] channels = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double c = ((color >> (16 - i * 8)) & 0xff) / 255.0;
+            channels[i] = c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    }
+
+    private static double contrastRatio(int a, int b) {
+        double la = relativeLuminance(a), lb = relativeLuminance(b);
+        double lighter = Math.max(la, lb), darker = Math.min(la, lb);
+        return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    // Renders the focusable current-theme swatch (not a dialog-hosted sample) at rest
+    // and pressed via the standard View.draw() path. Border pixels must change when
+    // pressed (the outline is drawn); center pixels must stay identical. A color-pair
+    // check alone would pass even if the outline drawing code were deleted.
+    private void assertSwatchOutlineDrawn() throws Exception {
+        try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity main = activity.get();
+            View content = main.findViewById(android.R.id.content);
+            float density = main.getResources().getDisplayMetrics().density;
+            int border = Math.round(8 * density); // outline: dp(2) inset + dp(2) stroke
+            ThemePicker picker = ReflectionHelpers.getField(main, "themes");
+            View current = ReflectionHelpers.getField(picker, "current");
+            assertNotNull("current swatch", current);
+
+            for (KeyTheme theme : KeyTheme.values()) {
+                // Switch the current swatch to this theme via its package-private display().
+                ReflectionHelpers.callInstanceMethod(current, "display",
+                        ReflectionHelpers.ClassParameter.from(KeyTheme.class, theme));
+                int width = Math.round(320 * density);
+                current.measure(makeMeasureSpec(width, EXACTLY), makeMeasureSpec(0, UNSPECIFIED));
+                current.layout(0, 0, width, current.getMeasuredHeight());
+                int w = current.getWidth(), h = current.getHeight();
+                assertTrue(theme.name() + " swatch has size", w > 0 && h > 0);
+
+                Bitmap resting = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                current.draw(new Canvas(resting));
+                boolean hasContent = false;
+                for (int y = 0; y < h && !hasContent; y++)
+                    for (int x = 0; x < w; x++)
+                        if (resting.getPixel(x, y) != 0) { hasContent = true; break; }
+                assertTrue(theme.name() + " resting render has content", hasContent);
+
+                current.setPressed(true);
+                assertTrue(theme.name() + " isPressed", current.isPressed());
+                Bitmap pressed = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                current.draw(new Canvas(pressed));
+                current.setPressed(false);
+
+                int changedBorder = 0, changedCenter = 0;
+                for (int y = 0; y < h; y++) {
+                    for (int x = 0; x < w; x++) {
+                        if (resting.getPixel(x, y) == pressed.getPixel(x, y)) continue;
+                        boolean nearEdge = x < border || x >= w - border || y < border || y >= h - border;
+                        if (nearEdge) changedBorder++; else changedCenter++;
+                    }
+                }
+                assertTrue(theme.name() + " pressed must change border pixels (outline drawn), changed=" + changedBorder,
+                        changedBorder > 0);
+                assertEquals(theme.name() + " pressed must not change center pixels",
+                        0, changedCenter);
+
+                KeyArt art = new KeyArt(main, theme);
+                double contrast = contrastRatio(art.background, art.ink(KeyArt.Face.WORD));
+                assertTrue(theme.name() + " outline contrast " + contrast, contrast >= 3.0);
+            }
+        }
+    }
+
+    @Test public void swatchFocusOutlineVisibleDay() throws Exception {
+        assertSwatchOutlineDrawn();
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-night-mdpi")
+    public void swatchFocusOutlineVisibleNight() throws Exception {
+        assertSwatchOutlineDrawn();
+    }
+
     // Mate XT with a 2048 x 2232 display area at 80% keyboard height.
     @Test @Config(qualifiers="w712dp-h739dp-460dpi")
     public void changingEditorsKeepsTheUnfoldedKeyboardAtOneHeight() {
