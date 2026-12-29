@@ -396,8 +396,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         return text.substring(start);
     }
 
-    private static String before(InputConnection ic) {
-        CharSequence text = ic.getTextBeforeCursor(CONTEXT, 0);
+    private static String canonicalWindow(CharSequence text) {
         if (text == null) return null;
         String s = text.toString();
         if (s.length() > CONTEXT) {
@@ -411,6 +410,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
             s = s.substring(1);
         }
         return s;
+    }
+
+    private static String before(InputConnection ic) {
+        return canonicalWindow(ic.getTextBeforeCursor(CONTEXT, 0));
     }
 
     private void refresh() {
@@ -900,7 +903,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                         if (right != null) {
                             String after = tail(text.subSequence(0, start).toString());
                             undo = new Undo(after, "", removed, false,
-                                    new DeletionContext(text.toString(), right, right.length() < CONTEXT));
+                                    new DeletionContext(canonicalWindow(text), right, right.length() < CONTEXT));
                         }
                     }
                 }

@@ -451,6 +451,17 @@ public class AccessibilityActionsTest {
         assertEquals("ech ", editor.getText().toString());
     }
 
+    @Test public void deletionUndoKeepsAWholeEmojiAtTheWindowBoundary() {
+        String token = "b".repeat(95);
+        String original = "z😀" + token;
+        editor.setText(original);
+        editor.setSelection(editor.length());
+        deleteWord();
+        assertEquals("z😀", editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals(original, editor.getText().toString());
+    }
+
     @Test @Config(qualifiers="de-rCH-w360dp-h800dp-mdpi")
     public void germanActionLabels() {
         assertEquals("Wort löschen", label(key(ime.getString(R.string.backspace)), R.id.delete_word));
