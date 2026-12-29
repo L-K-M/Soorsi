@@ -1922,6 +1922,93 @@ public class KeyboardTest {
         assertEquals("\n", editor.getText().toString());
     }
 
+    // Enter ends the word like a space in a field that takes the line break as text,
+    // so the last word can still be corrected there — and Backspace takes it back.
+    @Test public void enterCorrectsTheLastWordInAMultilineField() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        ime.onStartInputView(info, false);
+        nearWhat(.05f);
+        assertEquals("wvag", editor.getText().toString());
+        assertEquals("what", firstSuggestion());
+        ime.enter();
+        assertEquals("what\n", editor.getText().toString());
+        // Backspace undoes the correction together with the line break, as with a space.
+        ime.backspace();
+        assertEquals("wvag", editor.getText().toString());
+        // The restored spelling is protected: Enter again keeps it instead of re-correcting.
+        ime.enter();
+        assertEquals("wvag\n", editor.getText().toString());
+    }
+
+    // A restored spelling stays protected on the next Enter, even when the shallow
+    // correction would match without any tap evidence (vool -> cool needs none).
+    @Test public void enterKeepsARestoredSpellingProtected() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        ime.onStartInputView(info, false);
+        typeKeys("vool");
+        ime.enter();
+        assertEquals("cool\n", editor.getText().toString());
+        ime.backspace();
+        assertEquals("vool", editor.getText().toString());
+        ime.enter();
+        assertEquals("vool\n", editor.getText().toString());
+    }
+
+    // A tracked non-letter slip is corrected on Enter too, and the restore stays protected.
+    @Test public void enterCorrectsANonLetterSlipAndKeepsTheRestore() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        ime.onStartInputView(info, false);
+        typeKeys("h3llo");
+        ime.enter();
+        assertEquals("hello\n", editor.getText().toString());
+        ime.backspace();
+        assertEquals("h3llo", editor.getText().toString());
+        ime.enter();
+        assertEquals("h3llo\n", editor.getText().toString());
+    }
+
+    // Pasted text keeps its protection too: Enter must not correct its last word.
+    @Test public void enterKeepsPastedTextProtected() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        ime.onStartInputView(info, false);
+        ime.paste("vool");
+        ime.enter();
+        assertEquals("vool\n", editor.getText().toString());
+    }
+
+    // A field with its own action (Send, Go, …) submits on Enter and is never rewritten.
+    @Test public void enterInAFieldWithAnActionDoesNotRewriteTheLastWord() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_SEND;
+        ime.onStartInputView(info, false);
+        nearWhat(.05f);
+        ime.enter();
+        assertEquals("wvag", editor.getText().toString());
+    }
+
+    @Test public void enterInASingleLineFieldDoesNotCorrect() {
+        info.inputType = InputType.TYPE_CLASS_TEXT;
+        info.imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION;
+        ime.onStartInputView(info, false);
+        typeKeys("wvag");
+        ime.enter();
+        assertEquals("wvag", editor.getText().toString());
+    }
+
+    @Test public void enterInAPasswordFieldDoesNotCorrect() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        ime.onStartInputView(info, false);
+        typeKeys("wvag");
+        ime.enter();
+        assertEquals("wvag\n", editor.getText().toString());
+    }
+
     @Test public void backspaceRepeatStopsOnCancel() {
         try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
             activity.get().setContentView(keyboard);
