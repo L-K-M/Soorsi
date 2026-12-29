@@ -874,21 +874,26 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
             // Delete the selection only, as Backspace does.
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
         } else {
-            CharSequence text = ic.getTextBeforeCursor(CONTEXT, 0);
+            // One bounded read covers both the 96-unit deletion range and the 96-unit
+            // window that precedes it, so the undo can record the exact post-deletion
+            // window even in a message longer than one window.
+            CharSequence text = ic.getTextBeforeCursor(2 * CONTEXT, 0);
             if (text == null) {
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
             } else {
-                int start = text.length();
-                while (start > 0 && blank(text.charAt(start - 1))) start--;
-                while (start > 0 && !blank(text.charAt(start - 1))) start--;
-                // A token longer than the window can start the window inside a surrogate pair.
-                if (start == 0 && text.length() > 0 && Character.isLowSurrogate(text.charAt(0))) start = 1;
-                if (start < text.length() && ic.deleteSurroundingText(text.length() - start, 0)) {
-                    // Backspace right after restores the deleted range, like a correction undo.
-                    // The window after the deletion is the prefix of the one just read.
-                    undo = new Undo(window(text.subSequence(0, start)), "",
-                            text.subSequence(start, text.length()).toString(), false);
-                } else if (start < text.length()) {
+                // Choose the deletion range on the canonical last-window view, so it stays
+                // within 96 units and never starts inside a surrogate pair.
+                String view = window(text);
+                int start = view.length();
+                while (start > 0 && blank(view.charAt(start - 1))) start--;
+                while (start > 0 && !blank(view.charAt(start - 1))) start--;
+                int deleted = view.length() - start;
+                if (deleted > 0 && ic.deleteSurroundingText(deleted, 0)) {
+                    // Backspace right after restores the deleted range, like a correction
+                    // undo. The window after the deletion is the tail of this same read.
+                    undo = new Undo(window(text.subSequence(0, text.length() - deleted)), "",
+                            view.substring(start), false);
+                } else if (deleted > 0) {
                     sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
                 }
             }

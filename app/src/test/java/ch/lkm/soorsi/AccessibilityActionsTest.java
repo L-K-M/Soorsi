@@ -152,7 +152,7 @@ public class AccessibilityActionsTest {
         ime.type("Ech bi grad z Lozärn ");
         connection.reads = 0;
         deleteWord();
-        // One look for a selection, one 96-unit window; never more in a field that shows suggestions.
+        // One look for a selection, one bounded window read; never more calls in a field that shows suggestions.
         assertEquals(2, connection.reads);
         assertEquals(0, connection.deletes);
         assertEquals("Ech bi grad z ", editor.getText().toString());
@@ -235,6 +235,20 @@ public class AccessibilityActionsTest {
         ime.onUpdateSelection(6, 6, 8, 8, -1, -1);
         key(ime.getString(R.string.backspace)).performClick();
         assertEquals("xxalpha", editor.getText().toString());
+    }
+
+    // In a message longer than the 96-unit window, the undo must still record the exact
+    // post-deletion window: one bounded read covers the deletion range plus the context
+    // that precedes it, so Backspace restores instead of deleting the preceding space.
+    @Test public void deletionUndoRestoresInALongMessage() {
+        String prefix = "abcd ".repeat(28);
+        String initial = prefix + "Lozärn ";
+        editor.setText(initial);
+        editor.setSelection(initial.length());
+        deleteWord();
+        assertEquals(prefix, editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals(initial, editor.getText().toString());
     }
 
     @Test public void wordDeletionSkipsInactiveEditors() {
