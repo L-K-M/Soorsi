@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- AAPT2 only links an adaptive icon from a versioned folder: in mipmap-anydpi it reports
+         "resource mipmap/ic_launcher not found". The v26 folder is therefore required, even
+         though minSdk 27 always satisfies it. -->
+    <issue id="ObsoleteSdkInt">
+        <ignore regexp=".*mipmap-anydpi-v26.*" />
+    </issue>
+</lint>
