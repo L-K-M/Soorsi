@@ -37,6 +37,8 @@ import ch.lkm.soorsi.Preferences.Size;
 public final class MainActivity extends Activity {
     private ThemePicker themes;
     private ChatImport imports;
+    private ServerSetup server;
+    private TextView privacy;
     private AlertDialog spellingDialog;
     private Preferences prefs;
     private TextView instructions;
@@ -47,6 +49,7 @@ public final class MainActivity extends Activity {
     private static final String STATE_SPELLING_OPEN = "spelling_open";
     private static final String STATE_SPELLING_FROM = "spelling_from";
     private static final String STATE_SPELLING_TO = "spelling_to";
+    private static final String STATE_SERVER = "server_address";
 
     private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density * n); }
 
@@ -117,6 +120,7 @@ public final class MainActivity extends Activity {
         typingSwitch(body, R.string.clipboard_history, prefs.clipboard())
                 .setOnCheckedChangeListener((v, on) -> prefs.setClipboard(on));
         label(body, R.string.clipboard_help, 14, 0);
+        server = new ServerSetup(this, prefs, body, this::showPrivacy);
         typingSwitch(body, R.string.learning, prefs.learning())
                 .setOnCheckedChangeListener((v, on) -> prefs.setLearning(on));
         label(body, R.string.learning_help, 14, 0);
@@ -162,16 +166,24 @@ public final class MainActivity extends Activity {
         heading(body, R.string.chat_title, 20, 24);
         label(body, R.string.chat_help, 15, 2);
         imports.addPicker(body);
-        label(body, R.string.privacy, 14, 22);
+        privacy = label(body, 0, 14, 22);
+        showPrivacy();
         setContentView(scroll);
         if (state != null && state.getBoolean(STATE_SPELLING_OPEN, false)) {
             preferSpelling(state.getString(STATE_SPELLING_FROM, ""),
                     state.getString(STATE_SPELLING_TO, ""));
         }
+        if (state != null && state.containsKey(STATE_SERVER)) server.open(state.getString(STATE_SERVER, ""));
+    }
+
+    // The promise to stay offline holds until the user connects a server.
+    private void showPrivacy() {
+        privacy.setText(prefs.copywraith() == null ? R.string.privacy : R.string.privacy_connected);
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        if (server.address() != null) state.putString(STATE_SERVER, server.address());
         if (spellingDialog != null && spellingDialog.isShowing()) {
             state.putBoolean(STATE_SPELLING_OPEN, true);
             View from = spellingDialog.findViewById(R.id.original);
@@ -249,7 +261,7 @@ public final class MainActivity extends Activity {
         return label;
     }
 
-    private TextView label(LinearLayout parent, int id, int size, int gap) {
+    TextView label(LinearLayout parent, int id, int size, int gap) {
         TextView label = new TextView(this);
         if (id != 0) label.setText(id);
         label.setTextSize(size);
@@ -315,6 +327,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (themes != null) themes.close();
         if (imports != null) imports.close();
+        if (server != null) server.close();
         if (spellingDialog != null) spellingDialog.dismiss();
         super.onDestroy();
     }
@@ -327,7 +340,7 @@ public final class MainActivity extends Activity {
         showWords();
     }
 
-    private TextInputEditText privateWord(LinearLayout form, int label) {
+    TextInputEditText privateWord(LinearLayout form, int label) {
         TextInputEditText input = field(form, label, 12);
         ((TextInputLayout) input.getTag()).setExpandedHintEnabled(false);
         input.setSingleLine();

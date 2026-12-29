@@ -462,9 +462,10 @@ temporary integration branch. The reviewer also generated 32 previews.
   Add a short Undo that restores the exact word or pair. Keep the existing explicit confirmation
   for forgetting all imported words, and do not retain message context.
 - Clipboard history arrived in 0.13.0: in memory for an hour, pins saved on request, sensitive and
-  locked-device copies left out. Text expansion and one-handed layouts are possible future conveniences, but
-  each needs an explicit local-storage, expiry and discoverability design. Do not add cloud
-  suggestions, network permissions or automatic learning to implement them.
+  locked-device copies left out. Since 0.14.0 it can share copies through the user's own Copywraith server,
+  which is the only reason for the Internet permission. Text expansion and one-handed layouts are possible
+  future conveniences, but each needs an explicit local-storage, expiry and discoverability design. Do not add
+  cloud suggestions, other network use or automatic learning to implement them.
 
 ## Prediction, spelling and typing comfort
 

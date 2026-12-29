@@ -1,6 +1,6 @@
 # Soorsi
 
-Soorsi is an offline Android keyboard for typing Swiss German, Swiss Standard German and English in the same message. All three share one Swiss QWERTZ layout with **ä**, **ö**, **ü** and a permanent number row. The dialect vocabulary focuses on the area around Sursee.
+Soorsi is an Android keyboard for typing Swiss German, Swiss Standard German and English in the same message. It works offline. All three share one Swiss QWERTZ layout with **ä**, **ö**, **ü** and a permanent number row. The dialect vocabulary focuses on the area around Sursee.
 
 | Word completion · Memphis | Autocorrection · Sunset Drive |
 | --- | --- |
@@ -25,8 +25,9 @@ Tap the clipboard button above the keys to see what you copied, in any app. Tap 
 - **Pin what you use often**, such as an address. Pinned text stays. Other copies are kept in memory only and disappear after an hour.
 - **Edit without the pop-up menu.** Undo, redo, select all, cut, copy and paste sit above the list. Password, number and address fields show them right above the keys.
 - **Private stays private.** Soorsi doesn’t list text that a password manager marks as sensitive, and it shows no copies on a locked phone.
+- **Share it with your computer.** Connect your own [Copywraith](https://github.com/L-K-M/Copywraith) server to paste on your phone what you copied on your computer, and the other way round. This is off until you set it up.
 
-See [the clipboard](docs/guide.md#clipboard-and-editing) in the typing guide for details, including how to turn the history off.
+See [the clipboard](docs/guide.md#clipboard-and-editing) in the typing guide for details, including how to turn the history off and how to [connect Copywraith](docs/guide.md#copies-from-your-other-devices).
 
 ## Typing with two thumbs
 
@@ -52,6 +53,6 @@ Press **Backspace** immediately to undo. This also works when you tapped a sugge
 
 Hold a suggestion to save it. With **Learn as I type** on, Soorsi remembers unfamiliar words after three uses. Prefer `esch` to `isch`? Save that pair to get a suggestion without an automatic replacement.
 
-Soorsi requests no internet permission. It saves words, counts and the text you pin locally, never messages or tap locations. It skips suggestions, corrections and learning in fields marked for passwords or private typing.
+Suggestions, corrections and learning run on your device. Soorsi goes online only if you connect a Copywraith server, and then only to share copied text with it. It saves words, counts, the text you pin and the address and password of that server locally, never messages or tap locations. It skips suggestions, corrections and learning in fields marked for passwords or private typing.
 
 [Typing guide, themes and privacy](docs/guide.md) · [Dialect notes](DIALECT.md) · [Build and release](docs/development.md) · [License](LICENSE) · [Dictionary credits](docs/development.md#data-and-licensing)

@@ -52,8 +52,11 @@ jobs:
           test -x "$aapt"
           permissions="$("$aapt" dump permissions "$apk")"
           printf '%s\n' "$permissions"
-          if grep -Fqi 'android.permission.INTERNET' <<<"$permissions"; then
-            echo "::error::The release APK requests Internet access"
+          # Internet access is only for the Copywraith server a user connects. AndroidX adds the other one.
+          extra="$(sed -n "s/^uses-permission[^:]*: name='\([^']*\)'.*/\1/p" <<<"$permissions" \
+            | grep -vxF -e android.permission.INTERNET -e ch.lkm.soorsi.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION || true)"
+          if [[ -n "$extra" ]]; then
+            echo "::error::The release APK requests more permissions: $extra"
             exit 1
           fi
           manifest="$("$aapt" dump xmltree "$apk" AndroidManifest.xml)"

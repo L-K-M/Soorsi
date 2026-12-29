@@ -82,6 +82,21 @@ final class Preferences {
     boolean clipboard() { return data.getBoolean(CLIPBOARD, true); }
     void setClipboard(boolean enabled) { data.edit().putBoolean(CLIPBOARD, enabled).apply(); }
 
+    static final String COPYWRAITH_URL = "copywraith_url", COPYWRAITH_PASSWORD = "copywraith_password";
+
+    /** The user's Copywraith server, or null while none is connected. */
+    Copywraith copywraith() {
+        String url = data.getString(COPYWRAITH_URL, null);
+        return url == null ? null : new Copywraith(url, data.getString(COPYWRAITH_PASSWORD, ""));
+    }
+
+    void setCopywraith(Copywraith server) {
+        SharedPreferences.Editor edit = data.edit();
+        if (server == null) edit.remove(COPYWRAITH_URL).remove(COPYWRAITH_PASSWORD);
+        else edit.putString(COPYWRAITH_URL, server.url()).putString(COPYWRAITH_PASSWORD, server.password());
+        edit.apply();
+    }
+
     static final String LEARNING = "learn_from_typing";
     static final String LEARNED = "learned";
 

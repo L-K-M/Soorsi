@@ -40,6 +40,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private boolean learningAllowed;
     private final SharedPreferences.OnSharedPreferenceChangeListener preferencesChanged = (data, key) -> {
         if (Preferences.CLIPBOARD.equals(key)) clips.settingChanged();
+        if (Preferences.COPYWRAITH_URL.equals(key) || Preferences.COPYWRAITH_PASSWORD.equals(key)) clips.serverChanged();
         if (board == null) return;
         if (Preferences.LEARNING.equals(key)) {
             typedWord = "";
@@ -153,7 +154,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         super.onCreate();
         prefs = new Preferences(this);
         prefs.listen(preferencesChanged);
-        clips = new Clips(this, prefs, this::clipsChanged);
+        clips = new Clips(this, prefs, this::clipsChanged, this::clipsArrived);
         clips.start();
         AssetManager assets = getAssets();
         loader.execute(() -> {
@@ -179,6 +180,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (board == null) return;
         board.setEditing(!raw, clips.available());
         board.refreshClips();
+    }
+
+    private void clipsArrived() {
+        if (board != null) board.clipsArrived();
     }
 
     @Override public boolean onEvaluateFullscreenMode() { return false; }
@@ -284,6 +289,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     }
 
     @Override public void onFinishInputView(boolean finishingInput) {
+        clips.watch(false);
         reset();
         super.onFinishInputView(finishingInput);
     }

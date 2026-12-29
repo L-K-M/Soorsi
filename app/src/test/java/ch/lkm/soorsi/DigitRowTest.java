@@ -23,7 +23,7 @@ public class DigitRowTest {
     private static final String DIGITS = "1234567890";
     private final RecordingListener listener = new RecordingListener();
     private final Keyboard keyboard = new Keyboard(getApplication(), listener,
-            new Clips(getApplication(), new Preferences(getApplication()), () -> {}));
+            new Clips(getApplication(), new Preferences(getApplication()), () -> {}, () -> {}));
 
     @Test public void digitRowIsPermanentAcrossLayersAndPredictionModes() {
         for (boolean predictions : new boolean[]{true, false}) {
