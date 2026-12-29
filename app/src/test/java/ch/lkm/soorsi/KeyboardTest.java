@@ -1761,6 +1761,28 @@ public class KeyboardTest {
         assertEquals("wvag", editor.getText().toString());
     }
 
+    @Test public void newlineCorrectsANonLetterSlip() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION;
+        ime.onStartInputView(info, false);
+        typeKeys("h3llo");
+        ime.enter();
+        assertEquals("hello\n", editor.getText().toString());
+    }
+
+    @Test public void newlineDoesNotCorrectARestoredSpellingAgain() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION;
+        ime.onStartInputView(info, false);
+        typeKeys("vool");
+        ime.enter();
+        assertEquals("cool\n", editor.getText().toString());
+        ime.backspace();
+        assertEquals("vool", editor.getText().toString());
+        ime.enter();
+        assertEquals("vool\n", editor.getText().toString());
+    }
+
     @Test public void sendDoesNotCorrectTheFinalWord() {
         List<String> sent = new ArrayList<>();
         ReflectionHelpers.setField(ime, "mStartedInputConnection",

@@ -867,7 +867,6 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
         undo = null;
-        restoredText = null;
         spaceContext = null;
         if (automaticSpace != null) {
             if (automaticSpace.fresh()) replace(ic, automaticSpace.before(), " ", "");
@@ -877,6 +876,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         boolean noAction = action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED;
         boolean newline = noAction && multiLine;
         boolean finished = newline && predict && finishWord(ic, "\n", false, null, before(ic));
+        restoredText = null;
         slip = null;
         taps.clear();
         if (!finished) {
