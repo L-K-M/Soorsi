@@ -498,6 +498,13 @@ public class KeyboardTest {
         assertEquals("Note: 12: next", editor.getText().toString());
     }
 
+    // English abbreviations keep their dots tight, while German "z. B.", a capital
+    // "I." and names like "Hans A. Meier" still get their space after the period.
+    @Test public void englishAbbreviationsKeepTheirDotsTight() {
+        typeKeys("e.g. i.e. z. B. I. Hans A. Meier");
+        assertEquals("e.g. i.e. z. B. I. Hans A. Meier", editor.getText().toString());
+    }
+
     @Test public void dottedEmailLocalPartsStayTogetherInChatFields() {
         typeKeys("first.last@example.com müller.Hans@example.ch first.middle.last@example.org");
         assertEquals("first.last@example.com müller.Hans@example.ch first.middle.last@example.org",
