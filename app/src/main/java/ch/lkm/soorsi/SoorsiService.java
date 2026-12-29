@@ -97,7 +97,16 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                     info.hintText == null ? null : info.hintText.toString());
         }
     }
-    private record Undo(String before, String inserted, String original, boolean typed) {}
+    // Word deletion can leave an empty or very short left context. The optional
+    // deletion guard therefore remembers the bounded right window and whether each
+    // side reached the end of the editor text.
+    private record DeletionContext(String after, boolean exactBefore, boolean exactAfter) {}
+    private record Undo(String before, String inserted, String original, boolean typed,
+                        DeletionContext deletion) {
+        Undo(String before, String inserted, String original, boolean typed) {
+            this(before, inserted, original, typed, null);
+        }
+    }
 
     // Track only a single recent digit, comma, period or apostrophe. An explicit
     // space ends the candidate. A gap inserted by Soorsi belongs to the original.
@@ -553,6 +562,29 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 : window.endsWith(expected));
     }
 
+    private static String afterWindow(InputConnection ic) {
+        CharSequence text = ic.getTextAfterCursor(CONTEXT, 0);
+        return text == null ? null : text.toString();
+    }
+
+    // A deletion insert is valid only at the same logical cursor position. When the
+    // pre-delete window did not fill, equality pins short documents exactly; once it
+    // filled, older text rightly enters the post-delete window, so use the suffix.
+    // The right window is checked the same way around its own 96-unit boundary.
+    private static boolean sameDeletionContext(InputConnection ic, Undo last) {
+        DeletionContext guard = last.deletion();
+        String window = before(ic), after = afterWindow(ic);
+        if (window == null || after == null) return false;
+        boolean left = guard.exactBefore() ? window.equals(last.before()) : window.endsWith(last.before());
+        boolean right = guard.exactAfter() ? after.equals(guard.after()) : after.startsWith(guard.after());
+        return left && right;
+    }
+
+    private boolean restore(InputConnection ic, Undo last) {
+        return last.deletion() != null && !sameDeletionContext(ic, last) ? false
+                : replace(ic, last.before, last.inserted, last.original);
+    }
+
     private static boolean swap(InputConnection ic, String expected, String original, String replacement) {
         return swap(ic, expected, original, "", replacement);
     }
@@ -808,7 +840,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         AutoSpace pending = automaticSpace;
         boolean partialDomain = pending != null && !pending.fresh()
                 && tail(pending.before() + pending.suffix()).equals(before(ic));
-        boolean restored = last != null ? replace(ic, last.before, last.inserted, last.original)
+        boolean restored = last != null ? restore(ic, last)
                 : automaticSpace != null && automaticSpace.fresh() && replace(ic, automaticSpace.before(), " ", "");
         // The next space or mark must let the user keep the spelling they just restored.
         restoredText = restored && last != null ? before(ic) : null;
@@ -860,8 +892,12 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                     if (!ic.deleteSurroundingText(text.length() - start, 0)) {
                         sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
                     } else {
-                        String after = tail(text.subSequence(0, start).toString());
-                        undo = new Undo(after, "", removed, false);
+                        String right = afterWindow(ic);
+                        if (right != null) {
+                            String after = tail(text.subSequence(0, start).toString());
+                            undo = new Undo(after, "", removed, false,
+                                    new DeletionContext(right, text.length() < CONTEXT, right.length() < CONTEXT));
+                        }
                     }
                 }
             }

@@ -152,8 +152,8 @@ public class AccessibilityActionsTest {
         ime.type("Ech bi grad z Lozärn ");
         connection.reads = 0;
         deleteWord();
-        // One look for a selection, one 96-unit window; never more in a field that shows suggestions.
-        assertEquals(2, connection.reads);
+        // One look for a selection and bounded windows on both sides of the cursor.
+        assertEquals(3, connection.reads);
         assertEquals(0, connection.deletes);
         assertEquals("Ech bi grad z ", editor.getText().toString());
         deleteWord();
@@ -204,6 +204,49 @@ public class AccessibilityActionsTest {
         assertEquals("Ech bi grad z Lozärn ", editor.getText().toString());
         key(ime.getString(R.string.backspace)).performClick();
         assertEquals("Ech bi grad z Lozärn", editor.getText().toString());
+    }
+
+    @Test public void deletionUndoSurvivesTheDeletionSelectionUpdate() {
+        editor.setText("alpha beta");
+        editor.setSelection(5);
+        deleteWord();
+        assertEquals(" beta", editor.getText().toString());
+        ime.onUpdateSelection(5, 5, 0, 0, -1, -1);
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals("alpha beta", editor.getText().toString());
+    }
+
+    @Test public void movedCursorDoesNotRestoreDeletedWordElsewhere() {
+        editor.setText("alpha beta");
+        editor.setSelection(5);
+        deleteWord();
+        assertEquals(" beta", editor.getText().toString());
+        ime.onUpdateSelection(5, 5, 0, 0, -1, -1);
+        editor.setSelection(5);
+        ime.onUpdateSelection(0, 0, 5, 5, -1, -1);
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals(" bet", editor.getText().toString());
+    }
+
+    @Test public void changedFollowingTextDoesNotRestoreDeletedWord() {
+        editor.setText("alpha beta");
+        editor.setSelection(5);
+        deleteWord();
+        assertEquals(" beta", editor.getText().toString());
+        editor.getText().replace(1, 5, "gamma");
+        assertEquals(" gamma", editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals(" gamma", editor.getText().toString());
+    }
+
+    @Test public void deletionUndoRestoresInALongMessage() {
+        String original = "abcd ".repeat(28) + "Lozärn ";
+        editor.setText(original);
+        editor.setSelection(original.length());
+        deleteWord();
+        assertEquals("abcd ".repeat(28), editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals(original, editor.getText().toString());
     }
 
     @Test public void wordDeletionSkipsInactiveEditors() {
