@@ -77,13 +77,19 @@ final class Prediction {
                 .replace("ae", "a").replace("oe", "o").replace("ue", "u");
     }
 
-    record Context(String older, String previous, String prefix, boolean split) {
+    // pronoun: the previous word is a capital I, the English pronoun. The dialect
+    // particle i (in) is written with a small letter, so the two can share one key.
+    record Context(String older, String previous, String prefix, boolean split, boolean pronoun) {
         Context(String older, String previous, String prefix) {
-            this(older, previous, prefix, false);
+            this(older, previous, prefix, false, false);
+        }
+
+        Context(String older, String previous, String prefix, boolean split) {
+            this(older, previous, prefix, split, false);
         }
 
         Context onLayout(boolean split) {
-            return split ? new Context(older, previous, prefix, true) : this;
+            return split ? new Context(older, previous, prefix, true, pronoun) : this;
         }
         // Read the last two words and the word being typed in one backward pass. Splitting the whole
         // window would hand back a string for every word in it, on every keystroke.
@@ -95,11 +101,12 @@ final class Prediction {
             if (gap == 0) return new Context("", "", prefix);
             int begin = wordStart(before, gap);
             String previous = lookupKey(before.substring(begin, gap));
-            if (begin == 0) return new Context("", previous, prefix);
+            boolean pronoun = gap - begin == 1 && before.charAt(begin) == 'I';
+            if (begin == 0) return new Context("", previous, prefix, false, pronoun);
             int earlier = separatorStart(before, begin);
             String older = earlier == 0
                     ? "" : lookupKey(before.substring(wordStart(before, earlier), earlier));
-            return new Context(older, previous, prefix);
+            return new Context(older, previous, prefix, false, pronoun);
         }
 
         static boolean word(int c) {
@@ -219,7 +226,9 @@ final class Prediction {
         String typed = text.prefix, prefix = lookupKey(typed);
         Top top = new Top();
         if (prefix.length() > 40) return top.result;
-        int last = language(text.previous);
+        // After a capital I the followers compete in English, so i de Altstadt does not
+        // outrank I have. The dialect words stay in the list, one place further down.
+        int last = text.pronoun ? language(text.previous) & ~LU : language(text.previous);
         int prior = language(text.older);
         Map<String, Integer> pairs = followers(text.previous);
         Map<String, Integer> triples = followers(text.older + " " + text.previous);

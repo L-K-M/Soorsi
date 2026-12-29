@@ -44,7 +44,7 @@ The suggestion bar weighs how close your finger was to each letter on the curren
 
 Automatic correction can replace two letters in a word of four or more letters when both taps landed near the intended keys. Short words need especially close taps. Longer words allow more leeway because more letters match. Each replacement must still be a neighbouring key on the Swiss QWERTZ layout. Soorsi also checks for a single slip, adjacent letters typed in reverse order and repeated taps. If those checks are inconclusive, it looks for a missing or extra letter. Examples include `chunsh → chunsch`, `Rechung → Rechnung` and `updte → update`.
 
-Soorsi considers word frequency and the previous one or two words. An automatic change needs a strong match and a clear lead over the next candidate. For example, `trst` could mean `test` or `trat`. A tap on **r** very close to **e**, or the preceding words `das ist ein`, can give `test` enough support to win.
+Soorsi considers word frequency and the previous one or two words. A capital `I` counts as the English pronoun, so `I ` continues with English words, while the dialect `i` is written with a small letter. An automatic change needs a strong match and a clear lead over the next candidate. For example, `trst` could mean `test` or `trat`. A tap on **r** very close to **e**, or the preceding words `das ist ein`, can give `test` enough support to win.
 
 A single digit, comma, full stop or apostrophe can also be a slip. Soorsi checks the neighbouring letters and can correct `h3llo` to `hello` or `ti.e` to `time` at the next space or punctuation mark. It can remove a space it added itself. Pressing Space yourself keeps the words separate.
 

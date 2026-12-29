@@ -72,6 +72,21 @@ public class PredictionTest {
         contains("keybaord", "keyboard");
     }
 
+    @Test public void aCapitalIIsTheEnglishPronoun() {
+        // English "I have" and the dialect "i de Altstadt" share one lower-case context.
+        List<String> english = Arrays.asList(engine.suggest(Prediction.Context.parse("I "), false, Set.of()));
+        assertEquals(english.toString(), "have", english.get(0));
+        assertEquals("don't", engine.suggest(Prediction.Context.parse("I d"), false, Set.of())[0]);
+        // The particle keeps its dialect followers, whether written small or after a dialect word.
+        assertEquals("de", engine.suggest(Prediction.Context.parse("i "), false, Set.of())[0]);
+        List<String> dialect = Arrays.asList(engine.suggest(Prediction.Context.parse("mer gönd i "), false, Set.of()));
+        assertEquals(dialect.toString(), "d", dialect.get(0));
+        assertTrue(dialect.toString(), dialect.contains("de"));
+        // The flag survives the split-layout copy of the context.
+        assertTrue(Prediction.Context.parse("I ").onLayout(true).pronoun());
+        assertFalse(Prediction.Context.parse("Ich ").onLayout(true).pronoun());
+    }
+
     @Test public void aKnownWordWithoutAlternativesIsNotOfferedBackInAnotherCase() {
         // Tapping a word asks for a better spelling. When Soorsi knows the word and has no
         // other spelling to offer, an invented capitalisation is not one.
