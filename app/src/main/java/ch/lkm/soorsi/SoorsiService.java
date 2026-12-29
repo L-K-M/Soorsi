@@ -73,9 +73,9 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private String offeredSlip;
     private static final int MAX_WORD = 40;
     // Held Backspace repeats from 64 ms down to 28 ms. Each deletion used to ask the editor for
-    // its capitalisation and its text. During a burst only the Delete keys go out, and one
-    // round of questions follows when the deletions pause.
-    private static final long DELETE_BURST_MS = 100, DELETE_SETTLE_MS = 120;
+    // its capitalisation and its text. During a burst only the Delete keys go out. One round of
+    // questions follows when the hold ends, or after a pause when no end is reported.
+    private static final long DELETE_BURST_MS = 100, DELETE_PAUSE_MS = 120;
     private long lastDelete;
     private boolean settling;
     private final Runnable settle = this::settled;
@@ -240,6 +240,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         if (board == null) return;
+        // A round that a held Backspace left pending belongs to the field as it was. The
+        // restart asks for the strip and the capitals itself.
+        main.removeCallbacks(settle);
+        settling = false;
         Field next = Field.of(info);
         // Apps restart input while you type, e.g. after adding a mention. Keep the symbols, Caps Lock and undo.
         InputConnection ic = getCurrentInputConnection();
@@ -848,18 +852,35 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (!burst) changed(true);
     }
 
-    // Wait for the deletions to pause before asking the editor anything again. The strip
-    // keeps what it shows; a tap on it still checks the editor before changing a word.
+    // Wait for the hold to end before asking the editor anything again. The strip keeps what
+    // it shows; a tap on it still checks the editor before changing a word.
     private void defer() {
         main.removeCallbacks(refresh);
         main.removeCallbacks(settle);
         settling = true;
-        main.postDelayed(settle, DELETE_SETTLE_MS);
+        main.postDelayed(settle, DELETE_PAUSE_MS);
     }
 
-    // A spacebar drag that starts within the pause asks nothing until it is released.
+    // The key reports how its gesture ended, so a hold normally ends here and not with the
+    // timeout. Nothing lags behind the release: a Shift tapped next stays on, and the next key
+    // sees the current capitals.
+    @Override public void backspaceEnded() {
+        main.removeCallbacks(settle);
+        settled();
+    }
+
+    // One round of questions for the whole burst. The capitalisation follows the cursor as a
+    // late selection update does, so it never overrides a tap on Shift, and the double tap that
+    // locks Caps keeps its window. A spacebar drag in progress waits for its release.
     private void settled() {
-        if (!movingCursor) changed(true);
+        if (!settling || movingCursor) return;
+        settling = false;
+        offeredFor = null;
+        wordEdit = null;
+        offeredSlip = null;
+        revisiting = false;
+        board.followCursor(shouldCapitalize());
+        requestPredictions();
     }
 
     private static boolean blank(char c) {

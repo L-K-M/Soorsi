@@ -39,6 +39,8 @@ final class Keyboard extends LinearLayout {
         void backspace();
         // The held key repeating. It may put work off that a deliberate tap does at once.
         default void backspace(boolean repeating) { backspace(); }
+        // The gesture that repeated Backspace has ended: it was released, cancelled or taken over.
+        default void backspaceEnded() {}
         void deleteWord();
         void enter();
         void choose(String word);
@@ -1301,6 +1303,8 @@ final class Keyboard extends LinearLayout {
                         prepareTouchClick(owner, event.getX(), event.getY());
                         owner.performClick();
                     }
+                    // A repeat that put work off does it now that nothing more will follow.
+                    if (erase) listener.backspaceEnded();
                 }
             }
             return true;
@@ -1384,6 +1388,7 @@ final class Keyboard extends LinearLayout {
             removeCallbacks(repeat);
             removeCallbacks(capsLock);
             removeCallbacks(save);
+            if (erase) listener.backspaceEnded();
         }
 
         // Finish a sliding or overlapping character before starting the next one.
@@ -1405,6 +1410,8 @@ final class Keyboard extends LinearLayout {
                 prepareTouchClick(owner, heldX, heldY);
                 owner.performClick();
             }
+            // Another key takes over. The capitalisation and the strip catch up before it acts.
+            if (erase) listener.backspaceEnded();
         }
 
         // The event belongs to the original key even after sliding. Measure the finger
@@ -1456,6 +1463,8 @@ final class Keyboard extends LinearLayout {
             if (dragging && consumed) listener.cursorSettled();
             dragging = false;
             removeCallbacks(save);
+            // The key leaves with its layer or its keyboard.
+            if (erase) listener.backspaceEnded();
             super.onDetachedFromWindow();
         }
     }
