@@ -28,7 +28,7 @@ With TalkBack or Switch Access, the same gestures are available as actions. Back
 
 All five switches are on by default. You can change them independently in Soorsi.
 
-- **Space after punctuation** adds a space after a period, comma, question mark, exclamation mark, colon or semicolon at the end of a message. Pressing space yourself won’t double it. Punctuation stays together in `?!` and `...`, as do digits in `3.14`, `4,50` and `12:30` and the English abbreviations `e.g.` and `i.e.` (German `z. B.` keeps its spaces). Enter takes that space back out before the line break.
+- **Space after punctuation** adds a space after a period, comma, question mark, exclamation mark, colon or semicolon at the end of a message. Pressing space yourself won’t double it. Punctuation stays together in `?!` and `...`, as do digits in `3.14`, `4,50` and `12:30`. The English abbreviations `e.g.` and `i.e.` close up when you type the second dot, while German `z. B.` keeps its space. Enter takes an automatic space back out before the line break.
 - **Fix common typos** checks the word when you type a space or punctuation. For example, `vool!` becomes `cool!`. Press Backspace immediately to undo the correction. You can then press space or punctuation again to keep your spelling this time.
 - **Key vibration** controls feedback when tapping, holding or sliding across keys.
 - **Clipboard history** lists what you copy for an hour, as described under [What Soorsi keeps](#what-soorsi-keeps).

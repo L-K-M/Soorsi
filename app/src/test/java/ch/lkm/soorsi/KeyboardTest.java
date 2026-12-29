@@ -517,6 +517,47 @@ public class KeyboardTest {
         assertEquals("e.g. i.e. z. B. I. Hans A. Meier", editor.getText().toString());
     }
 
+    // "i" and "e" also end sentences, so only the second letter and its dot close the gap.
+    @Test public void aLoneLetterStillEndsASentence() {
+        info.inputType |= InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        editor.setInputType(info.inputType);
+        ime.onStartInputView(info, false);
+        typeKeys("Das isch guet, i.");
+        assertEquals("Das isch guet, i. ", editor.getText().toString());
+        assertTrue(keyboard.uppercase());
+        typeKeys("Es goht.");
+        assertEquals("Das isch guet, i. Es goht. ", editor.getText().toString());
+        editor.setText("");
+        typeKeys("Vitamin e.");
+        assertEquals("Vitamin e. ", editor.getText().toString());
+        // Shift came on after the first dot, so the second letter is usually a capital.
+        typeKeys("G");
+        assertEquals("Vitamin e. G", editor.getText().toString());
+        typeKeys(".");
+        assertEquals("Vitamin e.g. ", editor.getText().toString());
+        assertFalse(keyboard.uppercase());
+        // Backspace undoes the join, as it does for an address.
+        ime.backspace();
+        assertEquals("Vitamin e. G", editor.getText().toString());
+    }
+
+    @Test public void abbreviationsCloseOnlyWhereTheyStandAlone() {
+        for (String[] typed : new String[][]{
+                {"(e.g.", "(e.g. "}, {"wie.g.", "wie. g. "}, {"a.i.e.", "a. i.e. "}, {"e.g.,", "e.g., "},
+                {"i.e. net income", "i.e. net income"}, {"i.e.net income", "i.e. net income"},
+                {"e.g.meier@example.ch", "e.g.meier@example.ch"}, {"i.g.", "i. g. "}}) {
+            editor.setText("");
+            ime.onStartInputView(info, false);
+            typeKeys(typed[0]);
+            assertEquals(typed[0], typed[1], editor.getText().toString());
+        }
+        new Preferences(ime).setAutoSpace(false);
+        shadowOf(Looper.getMainLooper()).idle();
+        editor.setText("");
+        typeKeys("e.g. i. e.");
+        assertEquals("e.g. i. e.", editor.getText().toString());
+    }
+
     @Test public void dottedEmailLocalPartsStayTogetherInChatFields() {
         typeKeys("first.last@example.com müller.Hans@example.ch first.middle.last@example.org");
         assertEquals("first.last@example.com müller.Hans@example.ch first.middle.last@example.org",

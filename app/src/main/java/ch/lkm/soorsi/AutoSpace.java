@@ -40,13 +40,6 @@ record AutoSpace(String before, String suffix, String local) {
         if (token.contains("@") || token.contains("://") || token.startsWith("www.")
                 || token.startsWith("mailto:")) return false;
         if (mark.equals(".") && token.equals("www")) return false;
-        // English abbreviations keep their dots tight: "e.g." and "i.e.", unlike German
-        // "z. B.". Only the lowercase forms match, so a capital "I." still ends a sentence
-        // and "Hans A. Meier" keeps its space.
-        if (mark.equals(".")) {
-            String raw = current.substring(start);
-            if (raw.equals("e") || raw.equals("i") || raw.equals("e.g") || raw.equals("i.e")) return false;
-        }
         // A bare digit token before a comma or colon is a numeric separator (3,14 / 12:30),
         // not sentence punctuation. Skip the space so the intermediate state stays clean;
         // a following digit just extends the number and an explicit space still works.
@@ -93,8 +86,28 @@ record AutoSpace(String before, String suffix, String local) {
                 local == null ? null : local.substring(0, local.length() - 1));
     }
 
+    // "i.e. net income" is not an address.
     boolean domain() {
-        return domainEnding(suffix);
+        return domainEnding(suffix) && !before.endsWith("e.g. ") && !before.endsWith("i.e. ");
+    }
+
+    // English "e.g." and "i.e." are written tight, unlike German "z. B.". A lone "i." or "e."
+    // can also end a sentence, so its space stays until the second letter is followed by a dot.
+    // The first letter has to be lowercase: a capital "I." is no abbreviation. The second may be
+    // a capital, because Shift comes on after the first dot.
+    boolean abbreviation() {
+        int first = before.length() - 3;
+        if (first < 0 || !before.endsWith(". ")) return false;
+        String letters = before.charAt(first) + Prediction.lower(suffix);
+        return (letters.equals("eg") || letters.equals("ie"))
+                && (first == 0 || Character.isWhitespace(before.charAt(first - 1))
+                || "([{\"«„“/".indexOf(before.charAt(first - 1)) >= 0);
+    }
+
+    // The space after a closed abbreviation. Its letters can still start an email address.
+    AutoSpace afterAbbreviation(String after) {
+        return new AutoSpace(after, "", local == null ? null
+                : local.substring(0, local.length() - 2) + Prediction.lower(suffix) + ". ");
     }
 
     static boolean domainEnding(String suffix) {

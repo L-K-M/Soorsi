@@ -596,6 +596,11 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private boolean followSpace(InputConnection ic, AutoSpace pending, String text) {
         if (!pending.fresh()) {
             if (text.equals("@")) return joinEmail(ic, pending);
+            if (text.equals(".") && pending.abbreviation()) {
+                if (!join(ic, pending, Prediction.lower(pending.suffix()), text)) return false;
+                if (automaticSpace != null) automaticSpace = pending.afterAbbreviation(automaticSpace.before());
+                return true;
+            }
             if (!pending.domain() || !(text.equals(" ") || text.equals("/") || text.equals("?")
                     || text.equals(")") || AutoSpace.closesDomain(text))) return false;
             return joinDomain(ic, pending, text);
@@ -628,9 +633,14 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     }
 
     private boolean joinDomain(InputConnection ic, AutoSpace pending, String text) {
+        return join(ic, pending, pending.suffix(), text);
+    }
+
+    // Closes the automatic gap in front of the suffix and adds the mark that ended it.
+    private boolean join(InputConnection ic, AutoSpace pending, String suffix, String text) {
         String expected = tail(pending.before() + pending.suffix());
         String original = " " + pending.suffix();
-        String inserted = pending.suffix() + text;
+        String inserted = suffix + text;
         boolean spaced = AutoSpace.closesDomain(text) && prefs.autoSpace();
         String committed = replaceAtBoundary(ic, expected, original, inserted, spaced);
         if (committed == null) return false;
