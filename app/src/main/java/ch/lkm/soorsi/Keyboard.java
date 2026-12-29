@@ -866,7 +866,7 @@ final class Keyboard extends LinearLayout {
             pin = key(this, "", 0, Face.WORD, 16);
             remove = key(this, "", 0, Face.WORD, 16);
             remove.icon(R.drawable.close);
-            pin.getLayoutParams().width = remove.getLayoutParams().width = dp(44);
+            pin.getLayoutParams().width = remove.getLayoutParams().width = dp(48);
             text.action(AccessibilityNodeInfo.ACTION_CLICK, R.string.paste, text::performClick);
         }
 
