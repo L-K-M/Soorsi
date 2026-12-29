@@ -538,6 +538,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         return replaceAtBoundary(ic, expected, original, replacement, false) != null;
     }
 
+    // exactContext: the window must equal the expected text, not merely end with it. The
+    // Delete word undo records the window right after the deletion, which is often empty
+    // and would otherwise match any text after the cursor moved or the text changed.
+    private boolean replaceExact(InputConnection ic, String expected, String original, String replacement) {
+        return safeFollowing(ic) != null && swap(ic, expected, original, "", replacement, true);
+    }
+
     // Guard both ends and use the same cursor check to avoid adding a space before existing whitespace.
     private String replaceAtBoundary(InputConnection ic, String expected, String original,
                                      String replacement, boolean addSpace) {
@@ -552,18 +559,28 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     // but a replacement that shortened the text leaves it shorter: what was cut
     // from its start is text that was already there, so compare by suffix then.
     private static boolean sameContext(InputConnection ic, String expected) {
+        return sameContext(ic, expected, false);
+    }
+
+    private static boolean sameContext(InputConnection ic, String expected, boolean exact) {
         String window = before(ic);
-        return window != null && window.length() >= expected.length()
+        return window != null && (exact ? window.equals(expected)
+                : window.length() >= expected.length()
                 && (window.length() == expected.length() ? expected.equals(window)
-                : window.endsWith(expected));
+                : window.endsWith(expected)));
     }
 
     private static boolean swap(InputConnection ic, String expected, String original, String replacement) {
-        return swap(ic, expected, original, "", replacement);
+        return swap(ic, expected, original, "", replacement, false);
     }
 
     private static boolean swap(InputConnection ic, String expected, String original, String right, String replacement) {
-        if (!expected.endsWith(original) || !sameContext(ic, expected)) return false;
+        return swap(ic, expected, original, right, replacement, false);
+    }
+
+    private static boolean swap(InputConnection ic, String expected, String original, String right,
+                                String replacement, boolean exact) {
+        if (!expected.endsWith(original) || !sameContext(ic, expected, exact)) return false;
         ic.beginBatchEdit();
         try {
             boolean delete = !original.isEmpty() || !right.isEmpty();
@@ -813,7 +830,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         AutoSpace pending = automaticSpace;
         boolean partialDomain = pending != null && !pending.fresh()
                 && tail(pending.before() + pending.suffix()).equals(before(ic));
-        boolean restored = last != null ? replace(ic, last.before, last.inserted, last.original)
+        // A deletion undo (nothing was inserted) only fires while the text before the
+        // cursor is exactly the window that followed the deletion; after a cursor
+        // move or an edit elsewhere, Backspace is a plain delete again.
+        boolean restored = last != null
+                ? (last.inserted.isEmpty()
+                        ? replaceExact(ic, last.before, last.inserted, last.original)
+                        : replace(ic, last.before, last.inserted, last.original))
                 : automaticSpace != null && automaticSpace.fresh() && replace(ic, automaticSpace.before(), " ", "");
         // The next space or mark must let the user keep the spelling they just restored.
         restoredText = restored && last != null ? before(ic) : null;

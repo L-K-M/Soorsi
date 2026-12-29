@@ -208,6 +208,35 @@ public class AccessibilityActionsTest {
         assertEquals("Ech bi grad z Lozärn", editor.getText().toString());
     }
 
+    // A cursor move after Delete word invalidates the deletion undo: the empty window
+    // that followed the deletion would match any text, so Backspace must delete instead.
+    @Test public void deletionUndoDoesNotFireAfterTheCursorMoved() {
+        editor.setText("alpha beta");
+        editor.setSelection(5);
+        deleteWord();
+        assertEquals(" beta", editor.getText().toString());
+        ime.onUpdateSelection(5, 5, 0, 0, -1, -1);
+        editor.setSelection(5);
+        ime.onUpdateSelection(0, 0, 5, 5, -1, -1);
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals(" bet", editor.getText().toString());
+    }
+
+    // A window that merely shares the expected suffix (text edited before the cursor)
+    // is not enough either: the deletion undo requires an exact window match.
+    @Test public void deletionUndoDoesNotFireWhenOnlyASuffixMatches() {
+        editor.setText("alpha beta");
+        editor.setSelection(10);
+        deleteWord();
+        assertEquals("alpha ", editor.getText().toString());
+        ime.onUpdateSelection(10, 10, 6, 6, -1, -1);
+        editor.setText("xxalpha ");
+        editor.setSelection(8);
+        ime.onUpdateSelection(6, 6, 8, 8, -1, -1);
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals("xxalpha", editor.getText().toString());
+    }
+
     @Test public void wordDeletionSkipsInactiveEditors() {
         editor.setText("ech ha ");
         ime.onFinishInputView(true);
