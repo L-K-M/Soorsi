@@ -2458,6 +2458,25 @@ public class KeyboardTest {
         assertEquals("îê√π3+", editor.getText().toString());
     }
 
+    // The split waits until the custom spacing still leaves 40 dp per key in the
+    // wider half of an 11-key row beside the minimum gap.
+    @Test public void splitWaitsUntilSpacingLeavesRoomForTheKeys() {
+        Preferences prefs = new Preferences(ime);
+        prefs.setSize(Size.LEFT, 64);
+        prefs.setSize(Size.RIGHT, 64);
+        shadowOf(Looper.getMainLooper()).idle();
+        layOut(keyboard, 600);
+        assertFalse(keyboard.split());
+        layOut(keyboard, 780);
+        assertTrue(keyboard.split());
+        // With the default spacing, 600 dp still splits.
+        prefs.setSize(Size.LEFT, 2);
+        prefs.setSize(Size.RIGHT, 2);
+        shadowOf(Looper.getMainLooper()).idle();
+        layOut(keyboard, 600);
+        assertTrue(keyboard.split());
+    }
+
     @Test public void splitGapKeepsCentreClearWithAsymmetricInsetsAndCancelsOnFold() throws Exception {
         Preferences prefs = new Preferences(ime);
         prefs.setSize(Size.LEFT, 60);

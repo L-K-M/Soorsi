@@ -93,7 +93,7 @@ An address that starts with `http://`, or with nothing, sends the password and y
 
 ## Split keyboard
 
-At a keyboard width of 600 dp or more, the keys split into two groups for thumb typing. The spacebar runs across both, so you can tap, double-tap or drag it with either thumb. The suggestion bar also stays together. Folding the phone or narrowing the app window brings the keys back together below 600 dp.
+At a keyboard width of 600 dp or more, the keys split into two groups for thumb typing. The spacebar runs across both, so you can tap, double-tap or drag it with either thumb. The suggestion bar also stays together. Folding the phone or narrowing the app window brings the keys back together below 600 dp. Wide left or right spacing counts against the split: if it would leave less than about 40 dp per key in a half, the keys stay together until there is room again.
 
 The faint keys let you use either thumb. Tap just to the left of **H** to type **G**, or just to the right of **G** to type **H**. The same works for **T/Z**, **V/B**, the digits and symbols. The middle stays clear, so a tap there types nothing.
 
