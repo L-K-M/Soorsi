@@ -31,6 +31,27 @@ public class PredictionTest {
         for (String word : words) if (!word.isEmpty()) assertTrue(words.toString(), unique.add(word));
     }
 
+    private static Prediction samplePhrases(String phrases) throws IOException {
+        return new Prediction(new ByteArrayInputStream(new byte[4]),
+                InputStream.nullInputStream(), InputStream.nullInputStream(),
+                new ByteArrayInputStream(phrases.getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test public void composedAndDecomposedContextFindTheSameFollowers() throws IOException {
+        Prediction sample = samplePhrases("grüezi mitenand\nhüt git brot\nmorn git obst\nmorn git obst");
+        assertEquals("mitenand", sample.suggest(Prediction.Context.parse("gru\u0308ezi "), false, Set.of())[0]);
+        assertEquals("brot", sample.suggest(Prediction.Context.parse("hu\u0308t git "), false, Set.of())[0]);
+        assertEquals("gru\u0308", Prediction.Context.parse("hu\u0308t git gru\u0308").prefix());
+    }
+
+    @Test public void apostropheVariantsShareASlotAndKeepTheBestSpelling() throws IOException {
+        Prediction sample = samplePhrases("chum d'hei\nbi d’hei\ndorf\ndort");
+        String[] choices = sample.suggest(Prediction.Context.parse("bi d"), false, Set.of());
+        assertEquals("d’hei", choices[0]);
+        assertTrue(Arrays.toString(choices), Arrays.asList(choices).containsAll(List.of("dorf", "dort")));
+        assertEquals("d'hei", sample.suggest(Prediction.Context.parse("bi d"), false, Set.of("d'hei"))[0]);
+    }
+
     @Test public void dialectAndCodeSwitches() {
         contains("Soo", "Soorsi");
         contains("Ech ", "ha");
