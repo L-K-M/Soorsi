@@ -855,8 +855,14 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 while (start > 0 && !blank(text.charAt(start - 1))) start--;
                 // A token longer than the window can start the window inside a surrogate pair.
                 if (start == 0 && text.length() > 0 && Character.isLowSurrogate(text.charAt(0))) start = 1;
-                if (start < text.length() && !ic.deleteSurroundingText(text.length() - start, 0)) {
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+                if (start < text.length()) {
+                    String removed = text.subSequence(start, text.length()).toString();
+                    if (!ic.deleteSurroundingText(text.length() - start, 0)) {
+                        sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+                    } else {
+                        String after = tail(text.subSequence(0, start).toString());
+                        undo = new Undo(after, "", removed, false);
+                    }
                 }
             }
         }

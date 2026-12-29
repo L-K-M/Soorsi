@@ -193,7 +193,17 @@ public class AccessibilityActionsTest {
         deleteWord();
         assertEquals("", editor.getText().toString());
         key(ime.getString(R.string.backspace)).performClick();
-        assertEquals("", editor.getText().toString());
+        assertEquals("cool ", editor.getText().toString());
+    }
+
+    @Test public void backspaceRestoresTheDeletedWordOnce() {
+        ime.type("Ech bi grad z Lozärn ");
+        deleteWord();
+        assertEquals("Ech bi grad z ", editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals("Ech bi grad z Lozärn ", editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals("Ech bi grad z Lozärn", editor.getText().toString());
     }
 
     @Test public void wordDeletionSkipsInactiveEditors() {
