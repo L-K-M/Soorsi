@@ -5,6 +5,76 @@ includes #2–22, #25–28, #30–41 and #43–56. The duplicate proposals #23, 
 and #42 were closed. We left out #29 to keep automatic learning quiet.
 Use the remaining ideas as a backlog and the tests as the record of current behaviour.
 
+## Review of 29 December 2026
+
+These notes refer to `d798fb0`. The work in #93–112 is proposed. Check which
+patches have landed before starting on the older entries below.
+
+### Checks when combining the proposals
+
+- Keep the numeric sign handling in #93 alongside the lowercase abbreviations
+  in #98. Type `-5,2`, `+5:30`, `e.g.`, `i.e.`, `z. B.` and `I.` through real
+  keys in a sentence-capitalising field. Check both the intermediate spaces
+  and the case of the next letter. Include a dialect sentence beginning
+  with an automatically capitalised `I` alongside the English pronoun in #108.
+- Choose one newline change (#95 or #103). Test correction, Backspace and
+  Enter a second time with `vool` and `h3llo`. Protect pasted words and check
+  that Send delivers the original word and exactly one editor action.
+  Keep the five switches and the automatic-space explanation from #109.
+- Choose one Delete word implementation (#100 or #104). #104 checks both
+  sides with one extra editor call. It reads up to 96 UTF-16 units before
+  the cursor and 41 after it. #100 takes a single text sample of up to 192 units
+  before the cursor. Keep the guide consistent with the chosen limits.
+  Delete and restore `alpha ` in `one alpha beta`, test an emoji split by the
+  read boundary, and try moving to a repeated phrase before pressing Backspace.
+  Verify that a selection, restricted input or an unreadable editor cannot
+  cause an old word to be inserted.
+- Use a single fresh count check for #96, #101 and #107. Test 511 and 512
+  with an out-of-date vocabulary snapshot and a newer stored count. A cap
+  check should reuse the map already loaded for the write. Keep the held
+  Backspace changes in #112 separate from the limit.
+- When combining #110 and #112, preserve both gesture callbacks at release,
+  cancellation, takeover and detachment. Try a Shift slide immediately after
+  a held deletion. Cancel the slide and type again. Check the next letter,
+  Caps Lock, the suggestion strip and editor read counts after a field restart.
+- Choose one adaptive icon (#97 or #111). Retain the day and night mask and
+  stroke checks from #111. Exercise the actual theme dialog with a D-pad
+  as well as the pressed swatch in #99. At 320 dp with large German text,
+  open the sample in #105 and check that the sliders remain reachable with
+  the keyboard open. Check #106 with pin and remove next to a long copy.
+
+### Additional work
+
+- **Spacing when replacing a selection.** Select `wor` at the end of
+  `hello wor` and tap a period. Decide when to add a following space based
+  on the resulting text. Cover text on the right, existing whitespace,
+  a second Space, Backspace, sentence capitals, disabled spacing and
+  restricted inputs. Keep the selection guard on automatic corrections.
+- **Clipboard expiry.** In the existing startup test for `Clips.read`, add
+  missing and future timestamps and clock changes in both directions.
+  The system timestamp estimates the age once. Elapsed time then governs
+  pruning. Decide how to handle unknown age without extending the promised
+  retention period. Test across service recreation and an expired copy.
+- **Removing clipboard entries.** Check whether a removal announcement and
+  a more explicit label for Clear prevent accidental loss. Undo would keep deleted
+  content in memory longer. Decide that retention policy before prototyping
+  undo. Never overwrite a later copy or revive a sensitive or expired item.
+- **Sender picker.** If labels alone are ambiguous, count accepted messages
+  per label in the bounded discovery pass. Keep the exact sender key separate
+  from the translated count and preserve the selection on rotation. Use
+  synthetic names, group notices, tied counts and the sender limit. Keep word
+  extraction in the second pass for the selected sender only. Retest the
+  different failure messages in #94.
+- **Wide screens.** #102 checks the space available for the narrower keys.
+  Separately measure thumb reach and the centre trackpad at 600, 780 and
+  1200 dp with zero and maximum margins. Compare the current fixed-width
+  halves with a bounded gap. Check projection at the inner edge and the
+  numeric layout before changing the split rule.
+- **Reproducible tests.** Record which runtime artifacts the Robolectric
+  SDK matrix downloads on a clean runner. Test a warm cache with the same
+  sources and SDKs. Keep dependency fetch failures distinguishable from
+  assertion failures in the report.
+
 ## Soorsi 0.11.0 integration
 
 The second review contributed #58–77 and #79–91. The domain fix from #90
