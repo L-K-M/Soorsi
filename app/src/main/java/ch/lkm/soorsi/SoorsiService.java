@@ -73,6 +73,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private Slip slip;
     private String offeredSlip;
     private static final int MAX_WORD = 40;
+    private static final int MAX_LEARNED_COUNT = 512;
 
     // The editor may move the cursor or change either half of the word while
     // the suggestion strip is on screen. Check the snapshot again before editing.
@@ -663,7 +664,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         String key = Prediction.lower(typedWord);
         if (model.knows(key)) return false;
         Integer count = personal.learned().get(key);
-        return count == null ? !personal.protectedSpelling(key) : count < 512;
+        return count == null ? !personal.protectedSpelling(key) : count < MAX_LEARNED_COUNT;
     }
 
     private void remember() {
@@ -672,7 +673,9 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         // asynchronously when the preference listener fires. Within one typing session
         // the snapshot can lag behind saves made by this very method.
         Map<String, Integer> saved = prefs.learned();
-        boolean learned = saved.containsKey(key);
+        int count = saved.getOrDefault(key, 0);
+        if (count >= MAX_LEARNED_COUNT) return;
+        boolean learned = count > 0;
         if (!learned && !learner.record(typedWord)) return;
         saved.merge(key, learned ? 1 : WordLearner.USES, Integer::sum);
         prefs.saveLearned(saved);
