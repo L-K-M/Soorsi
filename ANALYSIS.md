@@ -7,41 +7,30 @@ Use the remaining ideas as a backlog and the tests as the record of current beha
 
 ## Review of 29 December 2026
 
-These notes refer to `d798fb0`. The work in #93–112 is proposed. Check which
-patches have landed before starting on the older entries below.
+0.14.0 contains #92–95, #98, #99, #102 and #104–112, next to clipboard sharing through
+Copywraith. The duplicates #96, #97, #100, #101 and #103 were closed. Tests that
+only they had moved into the versions we kept.
 
-### Checks when combining the proposals
+### Decisions when combining them
 
-- Keep the numeric sign handling in #93 alongside the lowercase abbreviations
-  in #98. Type `-5,2`, `+5:30`, `e.g.`, `i.e.`, `z. B.` and `I.` through real
-  keys in a sentence-capitalising field. Check both the intermediate spaces
-  and the case of the next letter. Include a dialect sentence beginning
-  with an automatically capitalised `I` alongside the English pronoun in #108.
-- Choose one newline change (#95 or #103). Test correction, Backspace and
-  Enter a second time with `vool` and `h3llo`. Protect pasted words and check
-  that Send delivers the original word and exactly one editor action.
-  Keep the five switches and the automatic-space explanation from #109.
-- Choose one Delete word implementation (#100 or #104). #104 checks both
-  sides with one extra editor call. It reads up to 96 UTF-16 units before
-  the cursor and 41 after it. #100 takes a single text sample of up to 192 units
-  before the cursor. Keep the guide consistent with the chosen limits.
-  Delete and restore `alpha ` in `one alpha beta`, test an emoji split by the
-  read boundary, and try moving to a repeated phrase before pressing Backspace.
-  Verify that a selection, restricted input or an unreadable editor cannot
-  cause an old word to be inserted.
-- Use a single fresh count check for #96, #101 and #107. Test 511 and 512
-  with an out-of-date vocabulary snapshot and a newer stored count. A cap
-  check should reuse the map already loaded for the write. Keep the held
-  Backspace changes in #112 separate from the limit.
-- When combining #110 and #112, preserve both gesture callbacks at release,
-  cancellation, takeover and detachment. Try a Shift slide immediately after
-  a held deletion. Cancel the slide and type again. Check the next letter,
-  Caps Lock, the suggestion strip and editor read counts after a field restart.
-- Choose one adaptive icon (#97 or #111). Retain the day and night mask and
-  stroke checks from #111. Exercise the actual theme dialog with a D-pad
-  as well as the pressed swatch in #99. At 320 dp with large German text,
-  open the sample in #105 and check that the sliders remain reachable with
-  the keyboard open. Check #106 with pin and remove next to a long copy.
+- **`e.g.` and `i.e.`** (#98) keep the automatic space after the first dot, because a lone `i.`
+  or `e.` also ends dialect sentences. The gap closes when the second letter is followed by a
+  dot, like the gap in `soorsi. Ch`.
+- **Enter** (#95, #103) corrects only when it writes a line break. Send, Go and Search deliver
+  the word as typed, with exactly one editor action.
+- **Undo for Delete word** (#104, #100) compares the text on both sides and stays within the
+  documented 96 characters before and 41 after the cursor.
+- **The limit of 512 per learned word** (#107, #96, #101) is checked where the count is written.
+  `canRemember()` may still use an older snapshot.
+- **A capital `I`** (#108) puts English followers first. A dialect sentence that starts with
+  `I de` now shows `de` in second place. Automatic correction is not affected.
+- **The typing sample** (#105) sits above the size sliders. The settings page scrolls a focused
+  field above the keyboard. The sliders are then behind the keyboard until you scroll.
+- **Held Backspace and the Shift slide** (#112, #110) both finish work when a key is released.
+  `EditorReadTest` slides from Shift right after a held deletion, also with a second thumb.
+
+Still to try on hardware: the themed icon in a launcher, #102 on a foldable of about 600 dp, and
+the theme dialog with a D-pad.
 
 ### Additional work
 
@@ -64,7 +53,7 @@ patches have landed before starting on the older entries below.
   from the translated count and preserve the selection on rotation. Use
   synthetic names, group notices, tied counts and the sender limit. Keep word
   extraction in the second pass for the selected sender only. Retest the
-  different failure messages in #94.
+  different failure messages from #94.
 - **Wide screens.** #102 checks the space available for the narrower keys.
   Separately measure thumb reach and the centre trackpad at 600, 780 and
   1200 dp with zero and maximum margins. Compare the current fixed-width
@@ -217,7 +206,7 @@ Remaining future work from this review:
 - Memphis zigzag/checker and Bubblegum heart decorations crowded the "Soorsi" label on narrow
   screens and at large font scales. Done for all five themes in
   [#85](https://github.com/L-K-M/Soorsi/pull/85) (`KeyArt.roomForStickers`).
-- Theme picker swatches use a generic semi-transparent blue pressed overlay (`0x22007881`)
+- Done in 0.14.0 (#99). Theme picker swatches use a generic semi-transparent blue pressed overlay (`0x22007881`)
   that doesn't match any theme's pressed color. Use a theme-appropriate pressed tint.
 - No visual indicator of the current input layer (ABC vs symbols vs more). Consider a subtle
   background tint on the active layer's mode key.
@@ -353,7 +342,7 @@ Other findings from this pass that the sections above do not cover:
 
 - Combine the dialog surfaces in #35 with the slider colours in #51. Check contrast in
   light and dark mode after applying the new height layout in #56.
-- The launcher icon is the raw vector `@drawable/soorsi`: no adaptive icon and no monochrome layer,
+- Done in 0.14.0 (#111). The launcher icon is the raw vector `@drawable/soorsi`: no adaptive icon and no monochrome layer,
   so Android 8+ letterboxes it inside a white circle and themed icons cannot use it.
 - On the symbol pages the rows hold 11, then 10, then 7 keys plus two 1.6-weight controls, so key
   columns drift between rows. The letter pages (11/11/8 + 2) look settled by comparison.
@@ -687,7 +676,7 @@ Remaining importer ideas, all still on `main`:
   15 MiB synthetic export takes roughly 1 s per pass per 12 MiB of text in a warm JVM, so the writer waits
   for both passes. Keeping the first pass's counts per sender in the `ChatImport` instance, or scanning once
   and counting every label the picker offers, would halve it; the 50 000-word cap bounds the memory.
-- **Every failure reads the same.** "Export too large", "Ambiguous archive", "Too many entries" and "No
+- Done in 0.14.0 (#94). **Every failure reads the same.** "Export too large", "Ambiguous archive", "Too many entries" and "No
   matching chat" all surface as `R.string.no_chat` ("Couldn't read this chat"), so a writer whose export is
   20 MiB is told to check the sender. Distinct strings for too large, more than one text file and no
   messages would answer it. Keep provider names out of the text: the existing catch-all is deliberate.
@@ -756,7 +745,7 @@ Remaining ideas from this review:
   [#78](https://github.com/L-K-M/Soorsi/pull/78) for `, . ! ; )`, with the usual space after the
   mark. `:` and `?` stay excluded on purpose: they can still continue a port or a query, so a bare
   `soorsi.ch:8080` and `soorsi.ch/a?b=1` still split (see the Deepseek correction section).
-- **English abbreviations.** `e.g.` and `i.e.` become `e. g. ` and `i. e. `. In German `z. B.` is right. Try a short
+- Done in 0.14.0 (#98). **English abbreviations.** `e.g.` and `i.e.` become `e. g. ` and `i. e. `. In German `z. B.` is right. Try a short
   list for the English forms in `AutoSpace.shouldAdd`, not a rule for every single letter.
 - **Undo a tapped suggestion.** Done in
   [#83](https://github.com/L-K-M/Soorsi/pull/83): a tap that replaces the typed letters is undone by
@@ -900,12 +889,12 @@ Remaining ideas from this review:
 - **Split-screen height cap.** `applyHeight` caps the height at 70 % of `screenHeightDp`, which is
   the whole display for the IME process while the app may own half of it. Check on a device and
   base the cap on the window configuration bounds (API 30+) if the keyboard starves the editor.
-- **Caps and predictions during a held Backspace.** Every repeat (64 ms, faster with #43) calls
+- Done in 0.14.0 (#112). **Caps and predictions during a held Backspace.** Every repeat (64 ms, faster with #43) calls
   `changed(true)`, which queries `getCursorCapsMode` and posts a `refresh` that reads 96
   characters: up to 30 synchronous editor calls per second. Run both only when the last deletion
   is more than 150 ms old, and the same for the caps query after a plain space, which only matters
   after a sentence ender. Extends #32.
-- **Shift + slide for one capital.** Press Shift and slide to a letter for a single capital, as
+- Done in 0.14.0 (#110). **Shift + slide for one capital.** Press Shift and slide to a letter for a single capital, as
   Gboard and SwiftKey do. Pairs with the state work in #52; keep the #46 shift chord working.
 - **Language tag on the spacebar.** Soorsi is trilingual on one layout; a small CH / DE / EN tag
   on the spacebar showing which vocabulary leads the current suggestions would make that visible.
@@ -979,7 +968,7 @@ only synthetic text was used.
 
 Remaining ideas from this review, after removing duplicates already covered above:
 
-- **Correction on a final newline.** Automatic correction promises space/punctuation, but writers
+- Done in 0.14.0 (#95). **Correction on a final newline.** Automatic correction promises space/punctuation, but writers
   often finish with Enter. Newline Enter is a safer first experiment than Send/Go because it does
   not submit one-way text; make any Send-time correction explicit and never rewrite in restricted
   fields.
@@ -1044,7 +1033,7 @@ Remaining ideas from this review, not implemented:
 
 ### Split layout geometry
 
-- **Split threshold ignores custom spacing.** `split = width >= dp(600)` does not account
+- Done in 0.14.0 (#102). **Split threshold ignores custom spacing.** `split = width >= dp(600)` does not account
   for left/right spacing. At 600 dp with maximum spacing (64+64 dp), each half gets
   ~212 dp; with 6 keys on the right half of the top row, keys are ~35 dp wide — below
   the 48 dp touch-target guideline. Consider factoring post-spacing available width into
@@ -1111,7 +1100,7 @@ Remaining ideas from this review, not implemented:
 
 - **SYMBOLS/MORE third row split balance** — no test asserts the 5/4 split positions
   or key width ratios on 9-child rows.
-- **Split at exactly 600 dp with maximum spacing** — no test documents the key width
+- Done in 0.14.0 (#102). **Split at exactly 600 dp with maximum spacing** — no test documents the key width
   at the threshold with 64+64 dp spacing.
 
 ## Step 5 lifecycle review
@@ -1168,7 +1157,7 @@ Remaining findings from this review, not yet implemented:
 
 ### Bugs and correctness
 
-- English abbreviations (`e.g.`, `i.e.`) become `e. g. ` and `i. e. ` because
+- Done in 0.14.0 (#98). English abbreviations (`e.g.`, `i.e.`) become `e. g. ` and `i. e. ` because
   `AutoSpace.shouldAdd` treats each period as a sentence end. Add a short list of English
   abbreviation patterns, not a rule for every single letter.
 - Domains followed by punctuation (`soorsi.ch,`, `soorsi.ch.`) stayed split because `followSpace`
@@ -1219,7 +1208,7 @@ Remaining findings from this review, not yet implemented:
   guideline. Acceptable tradeoff; users can increase height via the slider.
 - Memphis and Bubblegum spacebar decorations may overlap the "Soorsi" text on narrow screens
   (320dp). Hide decorations when key width is below a threshold.
-- Theme picker swatches use a generic semi-transparent blue pressed overlay (`0x22007881`)
+- Done in 0.14.0 (#99). Theme picker swatches use a generic semi-transparent blue pressed overlay (`0x22007881`)
   that doesn't match any theme's pressed color. Use a theme-appropriate pressed tint.
 - No visual indicator of the current input layer (ABC vs symbols vs more). Consider a subtle
   background tint on the active layer's mode key.
@@ -1231,7 +1220,7 @@ Remaining findings from this review, not yet implemented:
   width would read better on the Mate XT.
 - Empty suggestion slots are `INVISIBLE`, so the bar reads as decoration until a word appears.
   A subtle divider or persistent pressed affordance could show the three targets.
-- The launcher icon is the raw vector `@drawable/soorsi`: no adaptive icon and no monochrome
+- Done in 0.14.0 (#111). The launcher icon is the raw vector `@drawable/soorsi`: no adaptive icon and no monochrome
   layer, so Android 8+ letterboxes it inside a white circle.
 - Dialog buttons stack vertically at 320 dp, and a review with few matching words leaves a
   large empty vertical area.
@@ -1369,7 +1358,7 @@ Remaining findings from this review, not yet implemented:
 - **Learned words review shows lowercase keys, not typed case.** A user who always types
   `Soorsisch` sees `soorsisch` in the review list. The store uses the lowercase key;
   the display form is not preserved.
-- **`canRemember()` still reads the stale `personal` snapshot for the 512-count cap.**
+- Done in 0.14.0 (#107). **`canRemember()` still reads the stale `personal` snapshot for the 512-count cap.**
   The #68 fix corrects `remember()` but `canRemember()` still uses `personal.learned().get(key)`
   for the `count < 512` check. On a device this could allow the count to exceed 512 by
   one before the snapshot refreshes. Low impact; needs a fresh read or a synchronous
@@ -1561,17 +1550,17 @@ Still open in this area, in the order I would take them:
   by letters (the `domainEnding` machinery is already there) for `:` and `?` only; keep
   `Ziit: 12:30` and prose such as `Soorsi.ch: eifach schriibe` in mind, which is the reason this
   needs a taste call rather than a rule.
-- **`e.g.` and `i.e.` still gain a space** (`e. g. `), while German `z. B.` is right. A language
+- Done in 0.14.0 (#98). **`e.g.` and `i.e.` still gain a space** (`e. g. `), while German `z. B.` is right. A language
   specific rule in `AutoSpace.shouldAdd` would work only if it also leaves `Hans A. Meier` alone.
   Needs a native English judgement first.
-- **Enter never corrects the last word.** `wvag` + Enter stays `wvag`; in a Send field that is
+- Done in 0.14.0 (#95). **Enter never corrects the last word.** `wvag` + Enter stays `wvag`; in a Send field that is
   correct behaviour and must stay. A newline-time correction should fire only when the app will
   insert a line break (`IME_ACTION_NONE`/`UNSPECIFIED`, multi-line), reuse the `Undo` record and
   leave SEND/GO/SEARCH/DONE untouched.
 - **One non-letter slip per word.** `h4ll0` is never corrected because the second digit restarts
   the candidate and a short token is rejected. Deliberate and bounded; worth one sentence in the
   guide rather than a change.
-- **`deleteWord` has no undo** and clears a pending correction undo. The deleted range is already
+- Done in 0.14.0 (#104). **`deleteWord` has no undo** and clears a pending correction undo. The deleted range is already
   known, so the same `Undo` record would fit.
 - **A spacebar drag drops a pending automatic space** (`moveCursor` clears `automaticSpace`), so
   Backspace after a drag cannot take back the space Soorsi added. Already listed above; still a
@@ -1583,7 +1572,7 @@ Still open in this area, in the order I would take them:
   A short lake-coloured underline under the word Soorsi just changed, fading after ~600 ms and off
   with reduced motion, would answer "what did it just change?" without moving anything. The
   `#29` toast proves short messages do not fight the keyboard.
-- **Settings order.** At 360×800 four full-width sliders separate the theme swatch from **Try
+- Done in 0.14.0 (#105). **Settings order.** At 360×800 four full-width sliders separate the theme swatch from **Try
   typing here**, so the app's best demonstration sits below the fold. Moving the sample field above
   the sliders is a one-block change in `MainActivity.onCreate`; the sliders would then need a
   visible link to the field they affect.
