@@ -267,12 +267,17 @@ public class SettingsAccessibilityTest {
             ExecutorService worker = ReflectionHelpers.getField(imports, "worker");
             View content = activity.findViewById(android.R.id.content);
 
-            // A provider IOException whose text matches an internal reason must still
-            // show the generic message: only typed ParseException maps to specific copy.
+            // A provider stream whose read() throws IOException with text matching an
+            // internal reason must still show the generic message: only typed
+            // ParseException maps to specific copy. The old message-switching code
+            // would have matched "Export too large" and shown the wrong reason.
             Uri uri = Uri.parse("content://test.provider/tricky.txt");
-            shadowOf(activity.getContentResolver()).registerInputStreamSupplier(uri, () -> {
-                throw new RuntimeException(new java.io.IOException("Export too large"));
-            });
+            shadowOf(activity.getContentResolver()).registerInputStreamSupplier(uri, () ->
+                new java.io.InputStream() {
+                    @Override public int read() throws java.io.IOException {
+                        throw new java.io.IOException("Export too large");
+                    }
+                });
             find(content, activity.getString(R.string.pick_chat)).performClick();
             activity.onActivityResult(ChatImport.PICK, Activity.RESULT_OK, new Intent().setData(uri));
             worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
