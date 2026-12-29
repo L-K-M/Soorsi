@@ -3006,6 +3006,11 @@ public class KeyboardTest {
         // A second call increments again, proving the fresh read is consistent.
         ReflectionHelpers.callInstanceMethod(ime, "remember");
         assertEquals(Map.of("soorsilearn", 5), prefs.learned());
+
+        prefs.saveLearned(Map.of("soorsicap", 512));
+        ReflectionHelpers.setField(ime, "typedWord", "soorsicap");
+        ReflectionHelpers.callInstanceMethod(ime, "remember");
+        assertEquals(Map.of("soorsicap", 512), prefs.learned());
     }
 
     private void renderSavedWords(AlertDialog dialog, int width, String name) throws IOException {
