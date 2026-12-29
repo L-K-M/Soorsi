@@ -567,4 +567,42 @@ public class EditorReadTest {
             touchAt(erase, MotionEvent.ACTION_UP, 10, 15);
         }
     }
+
+    // Both gestures finish work when a key is released, so they must not undo each other.
+    @Test public void aShiftSlideRightAfterAHeldDeletionTypesOneCapital() {
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            layOutKeyboard();
+            ime.type("hoi zäme zäme");
+            settle();
+            deletionsReachTheEditor();
+            View erase = eraseKey(), shift = shiftKey(), y = letterKey('y');
+            float to = (y.getLeft() + y.getRight()) / 2f - shift.getLeft();
+            touchAt(erase, MotionEvent.ACTION_DOWN, 10, 15); hold(490); touchAt(erase, MotionEvent.ACTION_UP, 10, 15);
+            String left = editor.getText().toString();
+            touchAt(shift, MotionEvent.ACTION_DOWN, 12, 15); touchAt(shift, MotionEvent.ACTION_MOVE, to, 15); touchAt(shift, MotionEvent.ACTION_UP, to, 15);
+            assertEquals(left + "Y", editor.getText().toString());
+            hold(150); settle();
+            assertFalse(keyboard.uppercase());
+            tapKey(letterKey('z'));
+            assertEquals(left + "Yz", editor.getText().toString());
+            // Same, but the slide is cancelled.
+            touchAt(erase, MotionEvent.ACTION_DOWN, 10, 15); hold(490); touchAt(erase, MotionEvent.ACTION_UP, 10, 15);
+            left = editor.getText().toString();
+            touchAt(shift, MotionEvent.ACTION_DOWN, 12, 15); touchAt(shift, MotionEvent.ACTION_MOVE, to, 15); touchAt(shift, MotionEvent.ACTION_CANCEL, to, 15);
+            hold(150); settle();
+            assertFalse(keyboard.uppercase());
+            tapKey(letterKey('z'));
+            assertEquals(left + "z", editor.getText().toString());
+            // Backspace is still held when the other thumb slides from Shift.
+            touchAt(erase, MotionEvent.ACTION_DOWN, 10, 15); hold(490);
+            touchAt(shift, MotionEvent.ACTION_DOWN, 12, 15); touchAt(shift, MotionEvent.ACTION_MOVE, to, 15); touchAt(shift, MotionEvent.ACTION_UP, to, 15);
+            left = editor.getText().toString();
+            assertTrue(left, left.endsWith("Y"));
+            hold(300); touchAt(erase, MotionEvent.ACTION_UP, 10, 15); settle();
+            assertEquals(left, editor.getText().toString());
+            assertFalse(keyboard.uppercase());
+            assertFalse((boolean) ReflectionHelpers.getField(ime, "settling"));
+        }
+    }
 }

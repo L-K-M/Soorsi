@@ -239,6 +239,29 @@ public class AccessibilityActionsTest {
         assertEquals(" bet", editor.getText().toString());
     }
 
+    // Text that merely ends the same way is not the place the word came from.
+    @Test public void deletionUndoDoesNotFireWhenOnlyASuffixMatches() {
+        editor.setText("alpha beta");
+        editor.setSelection(10);
+        deleteWord();
+        assertEquals("alpha ", editor.getText().toString());
+        ime.onUpdateSelection(10, 10, 6, 6, -1, -1);
+        editor.setText("xxalpha ");
+        editor.setSelection(8);
+        ime.onUpdateSelection(6, 6, 8, 8, -1, -1);
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals("xxalpha", editor.getText().toString());
+    }
+
+    @Test public void deletionUndoRestoresBeforeAFollowingWord() {
+        editor.setText("one alpha beta");
+        editor.setSelection(10);
+        deleteWord();
+        assertEquals("one beta", editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals("one alpha beta", editor.getText().toString());
+    }
+
     @Test public void changedFollowingTextDoesNotRestoreDeletedWord() {
         editor.setText("alpha beta");
         editor.setSelection(5);

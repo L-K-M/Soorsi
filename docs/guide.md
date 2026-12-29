@@ -22,7 +22,7 @@ When you tap near the edge of a letter, Soorsi also considers nearby keys. On th
 - Drag the spacebar sideways to move the cursor. On the letter layout in ordinary text fields, tap Space twice quickly after a word to insert a period and a space.
 - In email fields, `@` takes the place of the comma. In web address fields, `/` takes its place. The comma moves to the symbol page. The globe opens Android’s keyboard picker.
 
-With TalkBack or Switch Access, the same gestures are available as actions. Backspace offers **Delete word** in fields that offer suggestions, the spacebar offers **Move cursor left** and **Move cursor right**, Shift offers **Caps lock**, and the clipboard button offers **Paste**.
+With TalkBack or Switch Access, the same gestures are available as actions. Backspace offers **Delete word** in fields that offer suggestions, the spacebar offers **Move cursor left** and **Move cursor right**, Shift offers **Caps lock**, and the clipboard button offers **Paste**. Press Backspace right after **Delete word** to bring the word back.
 
 ## Typing settings
 

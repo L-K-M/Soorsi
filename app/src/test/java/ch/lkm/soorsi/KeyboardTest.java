@@ -1982,12 +1982,18 @@ public class KeyboardTest {
 
     // A field with its own action (Send, Go, …) submits on Enter and is never rewritten.
     @Test public void enterInAFieldWithAnActionDoesNotRewriteTheLastWord() {
+        List<String> sent = new ArrayList<>();
+        ReflectionHelpers.setField(ime, "mStartedInputConnection",
+                new InputConnectionWrapper(ime.getCurrentInputConnection(), false) {
+            @Override public boolean performEditorAction(int action) { return sent.add("action " + action); }
+        });
         info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
         info.imeOptions = EditorInfo.IME_ACTION_SEND;
         ime.onStartInputView(info, false);
         nearWhat(.05f);
         ime.enter();
         assertEquals("wvag", editor.getText().toString());
+        assertEquals(List.of("action " + EditorInfo.IME_ACTION_SEND), sent);
     }
 
     @Test public void enterInASingleLineFieldDoesNotCorrect() {
@@ -3374,6 +3380,21 @@ public class KeyboardTest {
         ReflectionHelpers.setField(ime, "typedWord", "soorsicap");
         ReflectionHelpers.callInstanceMethod(ime, "remember");
         assertEquals(Map.of("soorsicap", 512), prefs.learned());
+    }
+
+    // The snapshot behind canRemember() can miss a word that was just saved. The count still
+    // reaches the limit and stops there.
+    @Test public void learnedCountStopsAtTheLimitWithAStaleSnapshot() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        prefs.saveLearned(Map.of("soorsicapped", 511));
+        for (int i = 0; i < 2; i++) {
+            ReflectionHelpers.setField(ime, "personal", Vocabulary.EMPTY);
+            ReflectionHelpers.setField(ime, "typedWord", "soorsicapped");
+            assertTrue(ReflectionHelpers.callInstanceMethod(ime, "canRemember",
+                    ReflectionHelpers.ClassParameter.from(String.class, "soorsicapped")));
+            ReflectionHelpers.callInstanceMethod(ime, "remember");
+            assertEquals(Map.of("soorsicapped", 512), prefs.learned());
+        }
     }
 
     private void renderSavedWords(AlertDialog dialog, int width, String name) throws IOException {
