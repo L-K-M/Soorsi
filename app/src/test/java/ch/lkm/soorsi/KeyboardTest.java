@@ -3008,6 +3008,23 @@ public class KeyboardTest {
         assertEquals(Map.of("soorsilearn", 5), prefs.learned());
     }
 
+    @Test public void canRememberReadsFreshLearnedCountForTheCap() throws Exception {
+        Preferences prefs = new Preferences(ime);
+        // A learned word at the 512-count cap. Simulate the real-device condition where
+        // the preference listener has not fired yet: the personal snapshot is stale.
+        prefs.saveLearned(Map.of("soorsicapped", 512));
+        ReflectionHelpers.setField(ime, "personal", Vocabulary.EMPTY);
+        ReflectionHelpers.setField(ime, "typedWord", "soorsicapped");
+        // canRemember() must read fresh from prefs and see the count at the cap.
+        assertFalse(ReflectionHelpers.callInstanceMethod(ime, "canRemember",
+                ReflectionHelpers.ClassParameter.from(String.class, "soorsicapped")));
+        // Below the cap the word stays rememberable even with the stale snapshot.
+        prefs.saveLearned(Map.of("soorsicapped", 3));
+        ReflectionHelpers.setField(ime, "personal", Vocabulary.EMPTY);
+        assertTrue(ReflectionHelpers.callInstanceMethod(ime, "canRemember",
+                ReflectionHelpers.ClassParameter.from(String.class, "soorsicapped")));
+    }
+
     private void renderSavedWords(AlertDialog dialog, int width, String name) throws IOException {
         View decor = dialog.getWindow().getDecorView();
         // Let the dialog lay out the button bar after its labels have changed.

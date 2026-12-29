@@ -646,7 +646,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (start > 0 && !Character.isWhitespace(current.charAt(start - 1))) return false;
         String key = Prediction.lower(typedWord);
         if (model.knows(key)) return false;
-        Integer count = personal.learned().get(key);
+        // Fresh read, like remember(): the personal snapshot is only refreshed
+        // asynchronously when the preference listener fires, so it can lag behind
+        // a save made in this very session and let the count pass the cap.
+        Integer count = prefs.learned().get(key);
         return count == null ? !personal.protectedSpelling(key) : count < 512;
     }
 
