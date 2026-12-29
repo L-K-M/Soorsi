@@ -384,6 +384,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     }
 
     private static final int CONTEXT = 96;
+    // docs/guide.md promises never to request more than this much text after the cursor.
+    private static final int AFTER_CONTEXT = MAX_WORD + 1;
 
     private static String tail(String text) {
         int start = Math.max(0, text.length() - CONTEXT);
@@ -566,7 +568,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     }
 
     private static String afterWindow(InputConnection ic) {
-        CharSequence text = ic.getTextAfterCursor(CONTEXT, 0);
+        CharSequence text = ic.getTextAfterCursor(AFTER_CONTEXT, 0);
         return text == null ? null : text.toString();
     }
 
@@ -903,7 +905,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                         if (right != null) {
                             String after = tail(text.subSequence(0, start).toString());
                             undo = new Undo(after, "", removed, false,
-                                    new DeletionContext(canonicalWindow(text), right, right.length() < CONTEXT));
+                                    new DeletionContext(canonicalWindow(text), right, right.length() < AFTER_CONTEXT));
                         }
                     }
                 }

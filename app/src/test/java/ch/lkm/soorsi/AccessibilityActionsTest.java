@@ -48,7 +48,7 @@ public class AccessibilityActionsTest {
     private static final class Recording implements InvocationHandler {
         final InputConnection real;
         final EditText editor;
-        int deletes, reads;
+        int deletes, reads, maxAfter;
 
         Recording(InputConnection real, EditText editor) {
             this.real = real;
@@ -64,6 +64,7 @@ public class AccessibilityActionsTest {
             String name = method.getName();
             if (name.equals("getTextBeforeCursor") || name.equals("getTextAfterCursor")
                     || name.equals("getSelectedText") || name.equals("getCursorCapsMode")) reads++;
+            if (name.equals("getTextAfterCursor")) maxAfter = Math.max(maxAfter, (Integer) args[0]);
             if (name.equals("sendKeyEvent") && ((KeyEvent) args[0]).getKeyCode() == KeyEvent.KEYCODE_DEL
                     && ((KeyEvent) args[0]).getAction() == KeyEvent.ACTION_DOWN) {
                 deletes++;
@@ -152,7 +153,8 @@ public class AccessibilityActionsTest {
         ime.type("Ech bi grad z Lozärn ");
         connection.reads = 0;
         deleteWord();
-        // One look for a selection and bounded windows on both sides of the cursor.
+        // One look for a selection, one bounded window before the cursor, and one
+        // bounded window after it. The after read lets undo reject a moved or changed cursor.
         assertEquals(3, connection.reads);
         assertEquals(0, connection.deletes);
         assertEquals("Ech bi grad z ", editor.getText().toString());
@@ -246,6 +248,32 @@ public class AccessibilityActionsTest {
         assertEquals(" gamma", editor.getText().toString());
         key(ime.getString(R.string.backspace)).performClick();
         assertEquals(" gamma", editor.getText().toString());
+    }
+
+    @Test public void deletionUndoRequestsAtMostFortyOneUnitsAfterCursor() {
+        String rightText = "x".repeat(120);
+        String original = "alpha " + rightText;
+        editor.setText(original);
+        editor.setSelection(5);
+        connection.maxAfter = 0;
+        deleteWord();
+        assertEquals(" " + rightText, editor.getText().toString());
+        // docs/guide.md promises at most 41 units after the cursor.
+        assertTrue("requested right window " + connection.maxAfter, connection.maxAfter <= 41);
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals(original, editor.getText().toString());
+        assertTrue("requested right window " + connection.maxAfter, connection.maxAfter <= 41);
+    }
+
+    @Test public void deletionUndoNormalizesASplitSurrogateWindow() {
+        String prefix = "prefix 😀 ";
+        String original = prefix + "a".repeat(94);
+        editor.setText(original);
+        editor.setSelection(original.length());
+        deleteWord();
+        assertEquals(prefix, editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals(original, editor.getText().toString());
     }
 
     @Test public void deletionUndoRestoresInALongMessage() {
