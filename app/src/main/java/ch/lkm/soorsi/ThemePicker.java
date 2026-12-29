@@ -104,7 +104,7 @@ final class ThemePicker {
 
         @Override protected void onDraw(Canvas c) {
             art.banner(c, getWidth(), getHeight(), KeyArt.Strip.SAMPLE);
-            if (isPressed() || isFocused()) c.drawColor(0x22007881);
+            if (isPressed() || isFocused()) c.drawColor(art.pressedTint());
             super.onDraw(c);
         }
     }

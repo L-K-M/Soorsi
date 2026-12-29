@@ -88,6 +88,18 @@ final class KeyArt {
         return width - label >= 68 * density;
     }
 
+    /** Semi-transparent pressed tint matching this theme, for picker swatches. */
+    int pressedTint() {
+        int color = switch (theme) {
+            case CLASSIC -> context.getColor(R.color.pressed);
+            case MEMPHIS -> JADE;
+            case SKULL -> 0xff65379a;
+            case SUNSET -> 0xff692e9c;
+            case BUBBLEGUM -> 0xfffff5fc;
+        };
+        return (color & 0x00ffffff) | 0x22000000;
+    }
+
     void cap(Canvas c, int width, int height, Face face, int index, boolean down, boolean decorated) {
         if (face == Face.WORD && !down) return;
         c.save();
