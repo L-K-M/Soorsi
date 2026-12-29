@@ -113,6 +113,35 @@ public class SettingsAccessibilityTest {
         }
     }
 
+    private static boolean contains(View root, View target) {
+        if (root == target) return true;
+        if (root instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (contains(group.getChildAt(i), target)) return true;
+            }
+        }
+        return false;
+    }
+
+    @Test public void typingSampleComesBeforeTheSizeControls() {
+        try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity main = activity.get();
+            ViewGroup content = main.findViewById(android.R.id.content);
+            ViewGroup scroll = (ViewGroup) content.getChildAt(0);
+            ViewGroup body = (ViewGroup) scroll.getChildAt(0);
+            View sample = main.findViewById(R.id.sample);
+            View height = main.findViewById(R.id.height_slider);
+            int sampleIndex = -1, heightIndex = -1;
+            for (int i = 0; i < body.getChildCount(); i++) {
+                if (contains(body.getChildAt(i), sample)) sampleIndex = i;
+                if (contains(body.getChildAt(i), height)) heightIndex = i;
+            }
+            assertTrue(sampleIndex >= 0);
+            assertTrue(heightIndex >= 0);
+            assertTrue("The demonstration should be visible before the sliders", sampleIndex < heightIndex);
+        }
+    }
+
     @Test public void heightControlReadsItsPercentageOnce() throws Exception {
         try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity main = activity.get();
