@@ -40,6 +40,13 @@ record AutoSpace(String before, String suffix, String local) {
         if (token.contains("@") || token.contains("://") || token.startsWith("www.")
                 || token.startsWith("mailto:")) return false;
         if (mark.equals(".") && token.equals("www")) return false;
+        // English abbreviations keep their dots tight: "e.g." and "i.e.", unlike German
+        // "z. B.". Only the lowercase forms match, so a capital "I." still ends a sentence
+        // and "Hans A. Meier" keeps its space.
+        if (mark.equals(".")) {
+            String raw = current.substring(start);
+            if (raw.equals("e") || raw.equals("i") || raw.equals("e.g") || raw.equals("i.e")) return false;
+        }
         // A bare digit token before a comma or colon is a numeric separator (3,14 / 12:30),
         // not sentence punctuation. Skip the space so the intermediate state stays clean;
         // a following digit just extends the number and an explicit space still works.
