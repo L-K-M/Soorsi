@@ -2141,18 +2141,139 @@ public class KeyboardTest {
             activity.get().setContentView(keyboard);
             typeKeys("ab ");
             View y = letter("y");
-            View shift = find(keyboard, ime.getString(R.string.shift));
+            View shift = shiftKey();
             slideFromShift(y, MotionEvent.ACTION_DOWN);
             slideFromShift(y, MotionEvent.ACTION_MOVE);
-            // Coming back to Shift cancels the letter. Shift stays on, as after a tap on it.
+            // Coming back to Shift cancels the letter. Lifting there is a tap on Shift, which stays on.
             slideFromShift(shift, MotionEvent.ACTION_MOVE);
             slideFromShift(shift, MotionEvent.ACTION_UP);
             assertEquals("ab ", editor.getText().toString());
             assertTrue(keyboard.uppercase());
             assertEquals("Y", ((TextView) y).getText().toString());
-            // A tap on Shift turns it off again.
+            // The next letter takes that one capital.
+            assertEquals("ab Z", typeByKey('z'));
+            assertFalse(keyboard.uppercase());
+            // A tap on Shift after a slide back turns it off without typing.
+            slideFromShift(y, MotionEvent.ACTION_DOWN);
+            slideFromShift(y, MotionEvent.ACTION_MOVE);
+            slideFromShift(shift, MotionEvent.ACTION_MOVE);
+            slideFromShift(shift, MotionEvent.ACTION_UP);
+            assertTrue(keyboard.uppercase());
             tap(ime.getString(R.string.shift));
             assertFalse(keyboard.uppercase());
+            assertEquals("ab Z", editor.getText().toString());
+        }
+    }
+
+    // A letter key whatever its case, so a test can type after a gesture whose Shift state is in question.
+    private View letterInEitherCase(char c) {
+        for (int row = 2; row <= 4; row++) {
+            View key = find(keyboard.getChildAt(row), String.valueOf(c));
+            if (key == null) key = find(keyboard.getChildAt(row), String.valueOf(Character.toUpperCase(c)));
+            if (key != null) return key;
+        }
+        throw new AssertionError("Missing letter " + c);
+    }
+
+    private String typeByKey(char c) {
+        View key = letterInEitherCase(c);
+        touchAt(key, MotionEvent.ACTION_DOWN, key.getWidth() / 2f, key.getHeight() / 2f);
+        touchAt(key, MotionEvent.ACTION_UP, key.getWidth() / 2f, key.getHeight() / 2f);
+        return editor.getText().toString();
+    }
+
+    private View shiftKey() { return ReflectionHelpers.getField(keyboard, "shiftKey"); }
+
+    @Test public void aCancelledShiftSlideLeavesShiftAsItWas() {
+        layOut(keyboard, 320);
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            typeKeys("ab ");
+            View y = letter("y");
+            slideFromShift(y, MotionEvent.ACTION_DOWN);
+            slideFromShift(y, MotionEvent.ACTION_MOVE);
+            assertTrue(keyboard.uppercase());
+            // The system cancels the touch. No letter is inserted and Shift is back where it was.
+            slideFromShift(y, MotionEvent.ACTION_CANCEL);
+            assertFalse(keyboard.uppercase());
+            assertEquals("y", ((TextView) y).getText().toString());
+            assertEquals("ab z", typeByKey('z'));
+            assertFalse(keyboard.uppercase());
+            // The cursor can still drive Shift afterwards.
+            keyboard.followCursor(true);
+            assertTrue(keyboard.uppercase());
+            keyboard.followCursor(false);
+            assertFalse(keyboard.uppercase());
+        }
+    }
+
+    @Test public void aShiftSlideReleasedOffTheKeysOrOnEraseIsCancelled() {
+        layOut(keyboard, 320);
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            typeKeys("ab ");
+            View y = letter("y");
+            View shift = shiftKey();
+            // Released above the row: the letter was no longer pressed.
+            slideFromShift(y, MotionEvent.ACTION_DOWN);
+            slideFromShift(y, MotionEvent.ACTION_MOVE);
+            touchAt(shift, MotionEvent.ACTION_MOVE, (y.getLeft() + y.getRight()) / 2f - shift.getLeft(), -100);
+            touchAt(shift, MotionEvent.ACTION_UP, (y.getLeft() + y.getRight()) / 2f - shift.getLeft(), -100);
+            assertFalse(keyboard.uppercase());
+            assertEquals("ab z", typeByKey('z'));
+            // Released on Backspace, which takes a deliberate press of its own.
+            View erase = find(keyboard, ime.getString(R.string.backspace));
+            slideFromShift(y, MotionEvent.ACTION_DOWN);
+            slideFromShift(y, MotionEvent.ACTION_MOVE);
+            slideFromShift(erase, MotionEvent.ACTION_MOVE);
+            slideFromShift(erase, MotionEvent.ACTION_UP);
+            assertFalse(keyboard.uppercase());
+            assertEquals("ab z", editor.getText().toString());
+            assertEquals("ab zz", typeByKey('z'));
+        }
+    }
+
+    @Test public void aCancelledShiftSlideKeepsTheShiftThatWasAlreadyOn() {
+        layOut(keyboard, 320);
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            typeKeys("ab ");
+            View y = letter("y");
+            // Sentence capitals from the editor, then a slide that is cancelled.
+            keyboard.followCursor(true);
+            slideFromShift(y, MotionEvent.ACTION_DOWN);
+            slideFromShift(y, MotionEvent.ACTION_MOVE);
+            slideFromShift(y, MotionEvent.ACTION_CANCEL);
+            assertTrue(keyboard.uppercase());
+            assertEquals("ab Z", typeByKey('z'));
+            assertFalse(keyboard.uppercase());
+            // Caps Lock is not consumed by a cancelled slide either.
+            tap(ime.getString(R.string.shift));
+            tap(ime.getString(R.string.shift));
+            assertTrue(keyboard.uppercase());
+            slideFromShift(letter("Y"), MotionEvent.ACTION_DOWN);
+            slideFromShift(letter("Y"), MotionEvent.ACTION_MOVE);
+            slideFromShift(letter("Y"), MotionEvent.ACTION_CANCEL);
+            assertEquals("ab ZZ", typeByKey('z'));
+            assertTrue(keyboard.uppercase());
+        }
+    }
+
+    @Test public void anotherKeyDuringAnAbandonedShiftSlideTypesSmall() {
+        layOut(keyboard, 320);
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            typeKeys("ab ");
+            View y = letter("y");
+            View shift = shiftKey();
+            slideFromShift(y, MotionEvent.ACTION_DOWN);
+            slideFromShift(y, MotionEvent.ACTION_MOVE);
+            // The finger leaves the row, so y is no longer pressed, and another finger types.
+            touchAt(shift, MotionEvent.ACTION_MOVE, (y.getLeft() + y.getRight()) / 2f - shift.getLeft(), -100);
+            assertEquals("ab a", typeByKey('a'));
+            touchAt(shift, MotionEvent.ACTION_UP, (y.getLeft() + y.getRight()) / 2f - shift.getLeft(), -100);
+            assertFalse(keyboard.uppercase());
+            assertEquals("ab az", typeByKey('z'));
         }
     }
 

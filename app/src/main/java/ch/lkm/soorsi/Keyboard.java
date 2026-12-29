@@ -96,6 +96,9 @@ final class Keyboard extends LinearLayout {
     // Latest point of the held finger, in case another key commits it before ACTION_UP.
     private float heldX, heldY;
     private boolean upper, locked, predict, chosenShift, numbers;
+    // Shift as it was before a slide turned it on, for a gesture that ends without its letter.
+    private boolean slideShift, slideChosen;
+    private long slideLast;
     // What the editing actions can do in this field right now.
     private boolean selected, pasteable, editable;
     private KeyArt.Strip strip = KeyArt.Strip.WORDS;
@@ -682,8 +685,26 @@ final class Keyboard extends LinearLayout {
     // reaches the letter, and type() lets go of it after that letter.
     private void armShift() {
         if (upper) return;
+        slideChosen = chosenShift;
+        slideLast = lastShift;
+        slideShift = true;
         upper = chosenShift = true;
         lastShift = 0;
+        updateCase();
+        listener.requestPredictions();
+    }
+
+    // The gesture that began on Shift has ended. One that typed its letter, or that comes
+    // back to Shift and lifts there, keeps the Shift it has now. Any other end, such as a
+    // cancelled touch or a finger that left the row, puts Shift back where it was, so the
+    // next letter is small and the cursor can drive Shift again.
+    private void endSlideShift(boolean kept) {
+        if (!slideShift) return;
+        slideShift = false;
+        if (kept) return;
+        upper = false;
+        chosenShift = slideChosen;
+        lastShift = slideLast;
         updateCase();
         listener.requestPredictions();
     }
@@ -1309,9 +1330,21 @@ final class Keyboard extends LinearLayout {
                         prepareTouchClick(owner, event.getX(), event.getY());
                         owner.performClick();
                     }
+                    // A Shift gesture that typed its letter keeps the state type() left. One that
+                    // lifts back on Shift keeps Shift on, as a tap on it does. Any other end
+                    // is a cancelled slide and puts Shift back where it was.
+                    if (shift) endSlideShift(click && owner != this
+                            || action == MotionEvent.ACTION_UP && over(event));
                 }
             }
             return true;
+        }
+
+        // Whether a touch lies on this key, with the same tolerance as slideOrHold.
+        private boolean over(MotionEvent event) {
+            int tolerance = dp(18);
+            return event.getX() >= -tolerance && event.getX() <= getWidth() + tolerance
+                    && event.getY() >= -tolerance && event.getY() <= getHeight() + tolerance;
         }
 
         // Keep the press only while the finger is near the key, restart the repeat when it
@@ -1396,6 +1429,8 @@ final class Keyboard extends LinearLayout {
             removeCallbacks(repeat);
             removeCallbacks(capsLock);
             removeCallbacks(save);
+            // No letter can follow this gesture any more.
+            if (shift) endSlideShift(false);
         }
 
         // Finish a sliding or overlapping character before starting the next one.
@@ -1417,6 +1452,8 @@ final class Keyboard extends LinearLayout {
                 prepareTouchClick(owner, heldX, heldY);
                 owner.performClick();
             }
+            // A Shift slide that ends here without its letter is abandoned.
+            if (shift) endSlideShift(click && owner != this);
         }
 
         // The event belongs to the original key even after sliding. Measure the finger
@@ -1468,6 +1505,8 @@ final class Keyboard extends LinearLayout {
             if (dragging && consumed) listener.cursorSettled();
             dragging = false;
             removeCallbacks(save);
+            // The key is leaving with the layer or the keyboard.
+            if (shift) endSlideShift(false);
             super.onDetachedFromWindow();
         }
     }
