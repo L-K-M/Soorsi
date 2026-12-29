@@ -2100,6 +2100,82 @@ public class KeyboardTest {
         assertFalse(keyboard.uppercase());
     }
 
+    private void slideFromShift(View target, int action) {
+        View shift = ReflectionHelpers.getField(keyboard, "shiftKey");
+        float x = action == MotionEvent.ACTION_DOWN ? 12 : (target.getLeft() + target.getRight()) / 2f - shift.getLeft();
+        touchAt(shift, action, x, 15);
+    }
+
+    @Test public void slidingFromShiftToALetterTypesACapital() {
+        layOut(keyboard, 320);
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            typeKeys("ab ");
+            assertFalse(keyboard.uppercase());
+            View y = letter("y");
+            slideFromShift(y, MotionEvent.ACTION_DOWN);
+            // Shift turns on as the finger reaches the letter, not on the press.
+            assertFalse(keyboard.uppercase());
+            slideFromShift(y, MotionEvent.ACTION_MOVE);
+            assertTrue(keyboard.uppercase());
+            assertEquals("Y", ((TextView) y).getText().toString());
+            slideFromShift(y, MotionEvent.ACTION_UP);
+            assertEquals("ab Y", editor.getText().toString());
+            // One capital: the next letter is small again, and Shift does not stay locked.
+            assertFalse(keyboard.uppercase());
+            tap("z");
+            assertEquals("ab Yz", editor.getText().toString());
+            // Sliding on to a control still cancels the press without turning Shift on.
+            View erase = find(keyboard, ime.getString(R.string.backspace));
+            slideFromShift(erase, MotionEvent.ACTION_DOWN);
+            slideFromShift(erase, MotionEvent.ACTION_MOVE);
+            slideFromShift(erase, MotionEvent.ACTION_UP);
+            assertEquals("ab Yz", editor.getText().toString());
+            assertFalse(keyboard.uppercase());
+        }
+    }
+
+    @Test public void aShiftSlideBackToShiftTypesNothing() {
+        layOut(keyboard, 320);
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            typeKeys("ab ");
+            View y = letter("y");
+            View shift = find(keyboard, ime.getString(R.string.shift));
+            slideFromShift(y, MotionEvent.ACTION_DOWN);
+            slideFromShift(y, MotionEvent.ACTION_MOVE);
+            // Coming back to Shift cancels the letter. Shift stays on, as after a tap on it.
+            slideFromShift(shift, MotionEvent.ACTION_MOVE);
+            slideFromShift(shift, MotionEvent.ACTION_UP);
+            assertEquals("ab ", editor.getText().toString());
+            assertTrue(keyboard.uppercase());
+            assertEquals("Y", ((TextView) y).getText().toString());
+            // A tap on Shift turns it off again.
+            tap(ime.getString(R.string.shift));
+            assertFalse(keyboard.uppercase());
+        }
+    }
+
+    @Test public void slidingFromShiftKeepsCapsLock() {
+        layOut(keyboard, 320);
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            typeKeys("ab ");
+            tap(ime.getString(R.string.shift));
+            tap(ime.getString(R.string.shift));
+            assertTrue(keyboard.uppercase());
+            View y = letter("Y");
+            slideFromShift(y, MotionEvent.ACTION_DOWN);
+            slideFromShift(y, MotionEvent.ACTION_MOVE);
+            slideFromShift(y, MotionEvent.ACTION_UP);
+            assertEquals("ab Y", editor.getText().toString());
+            // Caps Lock is not a one-shot Shift: it survives the letter.
+            assertTrue(keyboard.uppercase());
+            tap("Z");
+            assertEquals("ab YZ", editor.getText().toString());
+        }
+    }
+
     @Test public void slideOffHorizontallyCancelsPress() {
         View button = find(keyboard, "ä");
         touch(button, MotionEvent.ACTION_DOWN, 12);

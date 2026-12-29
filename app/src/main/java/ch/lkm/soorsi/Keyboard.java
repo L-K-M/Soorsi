@@ -678,6 +678,16 @@ final class Keyboard extends LinearLayout {
         if (haptic) shiftKey.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
     }
 
+    // Press Shift and slide to a letter for one capital. Shift turns on as the finger
+    // reaches the letter, and type() lets go of it after that letter.
+    private void armShift() {
+        if (upper) return;
+        upper = chosenShift = true;
+        lastShift = 0;
+        updateCase();
+        listener.requestPredictions();
+    }
+
     // Selection updates can arrive late, so they never override a tap on Shift.
     void followCursor(boolean capitalize) {
         if (!chosenShift) autoShift(capitalize);
@@ -1331,8 +1341,12 @@ final class Keyboard extends LinearLayout {
                         // Only typing keys accept a transferred gesture, so actions and
                         // controls answer to a deliberate press alone; sliding onto one
                         // cancels instead.
-                        if (sibling.typesCharacter() || sibling.space) transferTo(sibling);
-                        else if (owner.isPressed()) owner.setPressed(false);
+                        if (sibling.typesCharacter() || sibling.space) {
+                            // A press that leaves Shift for a letter gives it a capital,
+                            // as a Shift chord does.
+                            if (owner.shift && sibling.typesCharacter()) armShift();
+                            transferTo(sibling);
+                        } else if (owner.isPressed()) owner.setPressed(false);
                         return;
                     }
                 }
