@@ -29,6 +29,10 @@ only they had moved into the versions we kept.
 - **Held Backspace and the Shift slide** (#112, #110) both finish work when a key is released.
   `EditorReadTest` slides from Shift right after a held deletion, also with a second thumb.
 
+- **Slides stay in one row.** From Shift that reaches `Y` to `M`. A finger that moves up to `K`
+  cancels the slide and types nothing, like every slide to another row. Letting a Shift slide
+  reach every letter would need a hit test across the rows in `slideOrHold`.
+
 Still to try on hardware: the themed icon in a launcher, #102 on a foldable of about 600 dp, and
 the theme dialog with a D-pad.
 

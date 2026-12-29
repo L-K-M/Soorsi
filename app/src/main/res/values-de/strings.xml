@@ -70,7 +70,7 @@
     <string name="import_limit">Dieser Chat überschreitet die Importgrenze. Nur ein Teil wird angezeigt.</string>
     <string name="sender">Welcher Name gehört dir?</string>
     <string name="no_chat">Chat nicht lesbar. Wähle einen WhatsApp-Export ohne Medien bis 16 MB mit einer UTF-8-Textdatei.</string>
-    <string name="import_too_large">Dieser Export ist grösser als 16 MB. Exportiere den Chat noch einmal ohne Medien.</string>
+    <string name="import_too_large">Dieser Export hat mehr als 16 MB. Exportiere den Chat noch einmal ohne Medien.</string>
     <string name="import_inflated_too_large">Entpackt ist dieser Export zu gross. Exportiere den Chat ohne Medien oder wähle einen kürzeren.</string>
     <string name="import_ambiguous">Dieses Archiv enthält mehrere Textdateien. Wähle einen Export mit genau einem Chat.</string>
     <string name="import_no_messages">In dieser Datei waren keine WhatsApp-Nachrichten zu finden. Wähle einen aus WhatsApp exportierten Chat.</string>
