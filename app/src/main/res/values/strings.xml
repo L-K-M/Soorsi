@@ -14,7 +14,7 @@
     <string name="auto_space">Space after punctuation</string>
     <string name="autocorrect">Fix common typos</string>
     <string name="haptic">Key vibration</string>
-    <string name="remember">Soorsi will remember %1$s.</string>
+    <string name="saved_word">Saved %1$s</string>
     <string name="typing">Typing</string>
     <string name="undo">Backspace undoes a correction.</string>
     <string name="vocabulary">My words</string>
@@ -58,6 +58,7 @@
     <string name="save">Save</string>
     <string name="learning">Learn as I type</string>
     <string name="learning_help">Soorsi remembers a new word after you type it three times.</string>
+    <string name="learned_word">Learned %1$s</string>
     <string name="review_saved">Review learned words (%1$d)</string>
     <string name="saved_help">Uncheck words to forget them, then save.</string>
     <string name="saved">Learned words</string>

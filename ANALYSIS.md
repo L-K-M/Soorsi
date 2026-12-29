@@ -2,8 +2,26 @@
 
 The December review notes below describe the original proposals. The integration
 includes #2–22, #25–28, #30–41 and #43–56. The duplicate proposals #23, #24
-and #42 were closed. We left out #29 to keep automatic learning quiet.
+and #42 were closed. #29 was left out at first to keep automatic learning quiet. Its message
+came back later, on the spacebar (see below).
 Use the remaining ideas as a backlog and the tests as the record of current behaviour.
+
+## Messages on the spacebar
+
+`Keyboard.notice()` shows a short message in place of the name on the spacebar, for 2.5 seconds or
+longer if the accessibility settings ask for it. It says which word was just learned (#29) or
+saved, and it covers no key and no suggestion. It moves on to the next field with the keyboard, but
+ends at once in a password or private field.
+
+Do not use a toast in the keyboard. Tried in the emulator with another app in front:
+
+- **Android 13 and 16** never show it. The log says `Suppressing toast from package
+  ch.lkm.soorsi`. Since Android 13 an app without the notification permission can show toasts only
+  while it is in front itself, and a keyboard is not. The toast for a saved suggestion was lost
+  this way too.
+- **Android 12** shows it over the keys `x c v b n m`, for two seconds, while you type on.
+
+Robolectric shows every toast, so the tests could not notice either.
 
 ## Review of 29 December 2026
 
@@ -43,6 +61,10 @@ the theme dialog with a D-pad.
 
 ### Additional work
 
+- **Enter on Android 16.** With gesture navigation the system draws its icons for hiding and
+  switching the keyboard over the bottom row. The one for switching lies on Enter: a tap in the
+  middle of the key closes the keyboard, and only a tap beside the icon sends. Seen in the emulator
+  at 1080×2400 and 420 dpi, also in 0.14.1. The bottom row needs to end above these icons.
 - **Reads during a held Backspace.** #112 leaves only Delete keys in a burst, except while new
   words wait to be learned: `undoBoundaryLearning()` then still reads the selection and the text
   before the cursor for every repeat. Collect the deleted boundaries and settle them once.
@@ -278,9 +300,8 @@ These are optional enhancements to make the keyboard feel more premium and delig
 - **A narrower fourth slot for the typed word**, so a strip with one or two alternatives does not
   look unfinished (`gschribe` currently fills one slot of three).
 - **A first-run undo hint** where the correction happens: a short "Space corrected wvag to what ·
-  Backspace undoes it" the first three times, instead of leaving the gesture to the README. The
-  toast from [#29](https://github.com/L-K-M/Soorsi/pull/29) already proves short messages do not
-  fight the keyboard.
+  Backspace undoes it" the first three times, instead of leaving the gesture to the README.
+  `Keyboard.notice()` can say it on the spacebar, if the text is short enough.
 - **A haptic tick when a spacebar drag reaches the start or end of the text**, so a drag that
   stops moving says why instead of feeling broken. It is cheap: the drag already knows the
   boundary from the editor read it makes per step.
@@ -596,7 +617,7 @@ Changes implemented in open pull requests, not merged by this review:
   it cannot clash with the count-parsing coverage; the whitespace cases were reproduced with an
   independent key (failing before the fix, green after).
 - [#22](https://github.com/L-K-M/Soorsi/pull/22): holding a suggestion for half a second saves it
-  under My words with a short toast; a tap still completes. Standard long-click action for
+  under My words with a short message; a tap still completes. Standard long-click action for
   accessibility; unreachable in restricted fields.
 - [#25](https://github.com/L-K-M/Soorsi/pull/25): the import survives a configuration change.
   `ChatImport` snapshots the pending stage (file URI, sender, parsed words, editing mode,
@@ -774,8 +795,9 @@ Remaining ideas from this review:
 - **Seasonal theme details.** Confetti in Memphis on Schmutziger Donnerstag, or a skull that blinks when
   tapped. Compute dates on the device, keep key targets unchanged and respect reduced motion.
 
-Checked and ruled out: the bottom row doesn't need its own navigation bar padding. In the Android 16
-framework, `InputMethodService` already fits its window to the status and navigation bars.
+This review ruled out padding for the navigation bar below the bottom row, because `InputMethodService`
+fits its window to the bars. In the Android 16 emulator the system icons do lie on that row. See
+**Enter on Android 16** above.
 
 ## Glm-5-3-flash-gestures review
 
@@ -1584,8 +1606,7 @@ Still open in this area, in the order I would take them:
   existing `Move cursor` accessibility actions.
 - **Discoverability of undo.** The only hint is the settings line "Backspace undoes a correction."
   A short lake-coloured underline under the word Soorsi just changed, fading after ~600 ms and off
-  with reduced motion, would answer "what did it just change?" without moving anything. The
-  `#29` toast proves short messages do not fight the keyboard.
+  with reduced motion, would answer "what did it just change?" without moving anything.
 - Done in 0.14.0 (#105). **Settings order.** At 360×800 four full-width sliders separate the theme swatch from **Try
   typing here**, so the app's best demonstration sits below the fold. Moving the sample field above
   the sliders is a one-block change in `MainActivity.onCreate`; the sliders would then need a

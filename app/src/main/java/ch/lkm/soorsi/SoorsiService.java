@@ -14,7 +14,6 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.ExtractedTextRequest;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.Toast;
 
 import java.io.IOException;
 import java.util.Collections;
@@ -266,6 +265,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         boolean same = restarting && active && board.started() && next.equals(field)
                 && info.fieldId > 0 && ic != null && ic == fieldConnection
                 && (info.inputType & InputType.TYPE_MASK_VARIATION) != InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT;
+        // "Learned …" over a password would look as if Soorsi had learned that.
+        if (confidential(info)) board.clearNotice();
         spaceContext = null;
         movingCursor = false;
         deleting = false;
@@ -738,6 +739,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (!learned && !learner.record(typedWord)) return;
         saved.merge(key, learned ? 1 : WordLearner.USES, Integer::sum);
         prefs.saveLearned(saved);
+        // Say so once, so that nothing is learned behind the writer's back.
+        if (!learned) board.notice(getString(R.string.learned_word, typedWord));
     }
 
     private boolean finishWord(InputConnection ic, String text, boolean mark, AutoSpace pending, String current) {
@@ -826,7 +829,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 || offeredFor == null || !offeredFor.equals(before(ic))
                 || wordEdit != null && !wordEdit.unchanged(ic)) return;
         prefs.change(word, true);
-        Toast.makeText(this, getString(R.string.remember, word), Toast.LENGTH_SHORT).show();
+        board.notice(getString(R.string.saved_word, word));
     }
 
     @Override public void choose(String word) {

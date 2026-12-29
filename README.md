@@ -51,7 +51,7 @@ Press **Backspace** immediately to undo. This also works when you tapped a sugge
 
 ## Your vocabulary
 
-Hold a suggestion to save it. With **Learn as I type** on, Soorsi remembers unfamiliar words after three uses. Prefer `esch` to `isch`? Save that pair to get a suggestion without an automatic replacement.
+Hold a suggestion to save it. With **Learn as I type** on, Soorsi remembers unfamiliar words after three uses. The spacebar tells you when it does. Prefer `esch` to `isch`? Save that pair to get a suggestion without an automatic replacement.
 
 Suggestions, corrections and learning run on your device. Soorsi goes online only if you connect a Copywraith server, and then only to share copied text with it. It saves words, counts, the text you pin and the address and password of that server locally, never messages or tap locations. It skips suggestions, corrections and learning in fields marked for passwords or private typing.
 
