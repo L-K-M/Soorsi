@@ -99,7 +99,16 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                     info.hintText == null ? null : info.hintText.toString());
         }
     }
-    private record Undo(String before, String inserted, String original, boolean typed) {}
+    // Word deletion can leave an empty or very short left context. The optional
+    // deletion guard therefore remembers the pre-delete left window and the bounded
+    // right window, so restoring can verify the same logical cursor position.
+    private record DeletionContext(String before, String after, boolean exactAfter) {}
+    private record Undo(String before, String inserted, String original, boolean typed,
+                        DeletionContext deletion) {
+        Undo(String before, String inserted, String original, boolean typed) {
+            this(before, inserted, original, typed, null);
+        }
+    }
 
     // Track only a single recent digit, comma, period or apostrophe. An explicit
     // space ends the candidate. A gap inserted by Soorsi belongs to the original.
@@ -382,6 +391,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     }
 
     private static final int CONTEXT = 96;
+    // docs/guide.md promises never to request more than this much text after the cursor.
+    private static final int AFTER_CONTEXT = MAX_WORD + 1;
 
     private static String tail(String text) {
         int start = Math.max(0, text.length() - CONTEXT);
@@ -394,8 +405,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         return text.substring(start);
     }
 
-    private static String before(InputConnection ic) {
-        CharSequence text = ic.getTextBeforeCursor(CONTEXT, 0);
+    private static String canonicalWindow(CharSequence text) {
         if (text == null) return null;
         String s = text.toString();
         if (s.length() > CONTEXT) {
@@ -409,6 +419,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
             s = s.substring(1);
         }
         return s;
+    }
+
+    private static String before(InputConnection ic) {
+        return canonicalWindow(ic.getTextBeforeCursor(CONTEXT, 0));
     }
 
     private void refresh() {
@@ -558,6 +572,33 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         return window != null && window.length() >= expected.length()
                 && (window.length() == expected.length() ? expected.equals(window)
                 : window.endsWith(expected));
+    }
+
+    private static String afterWindow(InputConnection ic) {
+        CharSequence text = ic.getTextAfterCursor(AFTER_CONTEXT, 0);
+        return text == null ? null : text.toString();
+    }
+
+    // A deletion insert is valid only at the same logical cursor position. Virtually
+    // putting the removed text back must reproduce the same rolling pre-delete window;
+    // this works both at the start of a short document and after a long prefix, where
+    // older text legitimately enters the post-delete window. The right side is checked
+    // exactly when its window reached the end and by prefix when more text can follow.
+    private static boolean sameDeletionContext(InputConnection ic, Undo last) {
+        DeletionContext guard = last.deletion();
+        CharSequence selection = ic.getSelectedText(0);
+        String window = before(ic), after = afterWindow(ic);
+        if ((selection != null && selection.length() != 0) || window == null || after == null) return false;
+        boolean left = tail(window + last.original).equals(guard.before());
+        boolean right = guard.exactAfter() ? after.equals(guard.after()) : after.startsWith(guard.after());
+        return left && right;
+    }
+
+    private boolean restore(InputConnection ic, Undo last) {
+        if (last.deletion() != null) {
+            return sameDeletionContext(ic, last) && ic.commitText(last.original, 1);
+        }
+        return replace(ic, last.before, last.inserted, last.original);
     }
 
     private static boolean swap(InputConnection ic, String expected, String original, String replacement) {
@@ -827,7 +868,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         AutoSpace pending = automaticSpace;
         boolean partialDomain = pending != null && !pending.fresh()
                 && tail(pending.before() + pending.suffix()).equals(before(ic));
-        boolean restored = last != null ? replace(ic, last.before, last.inserted, last.original)
+        boolean restored = last != null ? restore(ic, last)
                 : automaticSpace != null && automaticSpace.fresh() && replace(ic, automaticSpace.before(), " ", "");
         // The next space or mark must let the user keep the spelling they just restored.
         restoredText = restored && last != null ? before(ic) : null;
@@ -874,8 +915,18 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 while (start > 0 && !blank(text.charAt(start - 1))) start--;
                 // A token longer than the window can start the window inside a surrogate pair.
                 if (start == 0 && text.length() > 0 && Character.isLowSurrogate(text.charAt(0))) start = 1;
-                if (start < text.length() && !ic.deleteSurroundingText(text.length() - start, 0)) {
-                    sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+                if (start < text.length()) {
+                    String removed = text.subSequence(start, text.length()).toString();
+                    if (!ic.deleteSurroundingText(text.length() - start, 0)) {
+                        sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+                    } else {
+                        String right = afterWindow(ic);
+                        if (right != null) {
+                            String after = tail(text.subSequence(0, start).toString());
+                            undo = new Undo(after, "", removed, false,
+                                    new DeletionContext(canonicalWindow(text), right, right.length() < AFTER_CONTEXT));
+                        }
+                    }
                 }
             }
         }

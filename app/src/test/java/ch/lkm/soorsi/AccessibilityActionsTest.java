@@ -48,7 +48,7 @@ public class AccessibilityActionsTest {
     private static final class Recording implements InvocationHandler {
         final InputConnection real;
         final EditText editor;
-        int deletes, reads;
+        int deletes, reads, maxAfter;
 
         Recording(InputConnection real, EditText editor) {
             this.real = real;
@@ -64,6 +64,7 @@ public class AccessibilityActionsTest {
             String name = method.getName();
             if (name.equals("getTextBeforeCursor") || name.equals("getTextAfterCursor")
                     || name.equals("getSelectedText") || name.equals("getCursorCapsMode")) reads++;
+            if (name.equals("getTextAfterCursor")) maxAfter = Math.max(maxAfter, (Integer) args[0]);
             if (name.equals("sendKeyEvent") && ((KeyEvent) args[0]).getKeyCode() == KeyEvent.KEYCODE_DEL
                     && ((KeyEvent) args[0]).getAction() == KeyEvent.ACTION_DOWN) {
                 deletes++;
@@ -152,8 +153,9 @@ public class AccessibilityActionsTest {
         ime.type("Ech bi grad z Lozärn ");
         connection.reads = 0;
         deleteWord();
-        // One look for a selection, one 96-unit window; never more in a field that shows suggestions.
-        assertEquals(2, connection.reads);
+        // One look for a selection, one bounded window before the cursor, and one
+        // bounded window after it. The after read lets undo reject a moved or changed cursor.
+        assertEquals(3, connection.reads);
         assertEquals(0, connection.deletes);
         assertEquals("Ech bi grad z ", editor.getText().toString());
         deleteWord();
@@ -193,7 +195,95 @@ public class AccessibilityActionsTest {
         deleteWord();
         assertEquals("", editor.getText().toString());
         key(ime.getString(R.string.backspace)).performClick();
-        assertEquals("", editor.getText().toString());
+        assertEquals("cool ", editor.getText().toString());
+    }
+
+    @Test public void backspaceRestoresTheDeletedWordOnce() {
+        ime.type("Ech bi grad z Lozärn ");
+        deleteWord();
+        assertEquals("Ech bi grad z ", editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals("Ech bi grad z Lozärn ", editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals("Ech bi grad z Lozärn", editor.getText().toString());
+    }
+
+    @Test public void deletionUndoWorksBeforeANonWhitespaceCharacter() {
+        editor.setText("alphabeta");
+        editor.setSelection(5);
+        deleteWord();
+        assertEquals("beta", editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals("alphabeta", editor.getText().toString());
+    }
+
+    @Test public void deletionUndoSurvivesTheDeletionSelectionUpdate() {
+        editor.setText("alpha beta");
+        editor.setSelection(5);
+        deleteWord();
+        assertEquals(" beta", editor.getText().toString());
+        ime.onUpdateSelection(5, 5, 0, 0, -1, -1);
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals("alpha beta", editor.getText().toString());
+    }
+
+    @Test public void movedCursorDoesNotRestoreDeletedWordElsewhere() {
+        editor.setText("alpha beta");
+        editor.setSelection(5);
+        deleteWord();
+        assertEquals(" beta", editor.getText().toString());
+        ime.onUpdateSelection(5, 5, 0, 0, -1, -1);
+        editor.setSelection(5);
+        ime.onUpdateSelection(0, 0, 5, 5, -1, -1);
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals(" bet", editor.getText().toString());
+    }
+
+    @Test public void changedFollowingTextDoesNotRestoreDeletedWord() {
+        editor.setText("alpha beta");
+        editor.setSelection(5);
+        deleteWord();
+        assertEquals(" beta", editor.getText().toString());
+        editor.getText().replace(1, 5, "gamma");
+        assertEquals(" gamma", editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals(" gamma", editor.getText().toString());
+    }
+
+    @Test public void deletionUndoRequestsAtMostFortyOneUnitsAfterCursor() {
+        String rightText = "x".repeat(120);
+        String original = "alpha " + rightText;
+        editor.setText(original);
+        editor.setSelection(5);
+        connection.maxAfter = 0;
+        deleteWord();
+        assertEquals(" " + rightText, editor.getText().toString());
+        // docs/guide.md promises at most 41 units after the cursor.
+        assertTrue("requested right window " + connection.maxAfter, connection.maxAfter <= 41);
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals(original, editor.getText().toString());
+        assertTrue("requested right window " + connection.maxAfter, connection.maxAfter <= 41);
+    }
+
+    @Test public void deletionUndoNormalizesASplitSurrogateWindow() {
+        String prefix = "prefix 😀 ";
+        String original = prefix + "a".repeat(94);
+        editor.setText(original);
+        editor.setSelection(original.length());
+        deleteWord();
+        assertEquals(prefix, editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals(original, editor.getText().toString());
+    }
+
+    @Test public void deletionUndoRestoresInALongMessage() {
+        String original = "abcd ".repeat(28) + "Lozärn ";
+        editor.setText(original);
+        editor.setSelection(original.length());
+        deleteWord();
+        assertEquals("abcd ".repeat(28), editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals(original, editor.getText().toString());
     }
 
     @Test public void wordDeletionSkipsInactiveEditors() {
@@ -387,6 +477,17 @@ public class AccessibilityActionsTest {
         editor.setSelection(editor.length());
         deleteWord();
         assertEquals("ech ", editor.getText().toString());
+    }
+
+    @Test public void deletionUndoKeepsAWholeEmojiAtTheWindowBoundary() {
+        String token = "b".repeat(95);
+        String original = "z😀" + token;
+        editor.setText(original);
+        editor.setSelection(editor.length());
+        deleteWord();
+        assertEquals("z😀", editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals(original, editor.getText().toString());
     }
 
     @Test @Config(qualifiers="de-rCH-w360dp-h800dp-mdpi")
