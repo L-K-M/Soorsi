@@ -87,14 +87,6 @@ public final class MainActivity extends Activity {
         body.addView(setup);
         heading(body, R.string.keyboard_theme, 16, 12);
         themes = new ThemePicker(this, prefs, body);
-        sizeControl(body, Size.HEIGHT, R.string.keyboard_height, R.id.height_slider,
-                R.id.reset_height, R.string.reset_height);
-        sizeControl(body, Size.LEFT, R.string.left_spacing, R.id.left_spacing_slider,
-                R.id.reset_left_spacing, R.string.reset_left_spacing);
-        sizeControl(body, Size.RIGHT, R.string.right_spacing, R.id.right_spacing_slider,
-                R.id.reset_right_spacing, R.string.reset_right_spacing);
-        sizeControl(body, Size.BOTTOM, R.string.bottom_spacing, R.id.bottom_spacing_slider,
-                R.id.reset_bottom_spacing, R.string.reset_bottom_spacing);
         TextInputEditText sample = field(body, R.string.try_here, 16);
         sample.setId(R.id.sample);
         sample.setMinLines(2);
@@ -106,6 +98,14 @@ public final class MainActivity extends Activity {
         label(body, wide ? R.string.split_hint : R.string.gesture_hint, 14, 4);
         label(body, R.string.clipboard_hint, 14, 0);
 
+        sizeControl(body, Size.HEIGHT, R.string.keyboard_height, R.id.height_slider,
+                R.id.reset_height, R.string.reset_height);
+        sizeControl(body, Size.LEFT, R.string.left_spacing, R.id.left_spacing_slider,
+                R.id.reset_left_spacing, R.string.reset_left_spacing);
+        sizeControl(body, Size.RIGHT, R.string.right_spacing, R.id.right_spacing_slider,
+                R.id.reset_right_spacing, R.string.reset_right_spacing);
+        sizeControl(body, Size.BOTTOM, R.string.bottom_spacing, R.id.bottom_spacing_slider,
+                R.id.reset_bottom_spacing, R.string.reset_bottom_spacing);
         heading(body, R.string.typing, 20, 24);
         typingSwitch(body, R.string.auto_space, prefs.autoSpace())
                 .setOnCheckedChangeListener((v, on) -> prefs.setAutoSpace(on));
