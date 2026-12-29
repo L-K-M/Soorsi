@@ -864,26 +864,30 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     }
 
     @Override public void enter() {
-        slip = null;
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
         undo = null;
         restoredText = null;
         spaceContext = null;
-        taps.clear();
         if (automaticSpace != null) {
             if (automaticSpace.fresh()) replace(ic, automaticSpace.before(), " ", "");
             else if (automaticSpace.domain()) joinDomain(ic, automaticSpace, "");
         }
         automaticSpace = null;
-        if (!typedWord.isEmpty() && canRemember(before(ic)) && safeFollowing(ic) != null) remember();
-        typedWord = "";
         boolean noAction = action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED;
-        // Some apps send the message on a hardware Enter, so write the line break as text.
-        if (noAction || !ic.performEditorAction(action)) {
-            if (multiLine) ic.commitText("\n", 1);
-            else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
+        boolean newline = noAction && multiLine;
+        boolean finished = newline && predict && finishWord(ic, "\n", false, null, before(ic));
+        slip = null;
+        taps.clear();
+        if (!finished) {
+            if (!typedWord.isEmpty() && canRemember(before(ic)) && safeFollowing(ic) != null) remember();
+            // Some apps send the message on a hardware Enter, so write the line break as text.
+            if (noAction || !ic.performEditorAction(action)) {
+                if (multiLine) ic.commitText("\n", 1);
+                else sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
+            }
         }
+        typedWord = "";
         changed(true);
     }
 

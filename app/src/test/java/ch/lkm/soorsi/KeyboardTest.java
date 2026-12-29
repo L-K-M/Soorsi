@@ -1749,6 +1749,33 @@ public class KeyboardTest {
         event.recycle();
     }
 
+    @Test public void newlineCorrectsTheFinalWordAndBackspaceRestoresIt() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_FLAG_NO_ENTER_ACTION;
+        ime.onStartInputView(info, false);
+        nearWhat(.05f);
+        assertEquals("wvag", editor.getText().toString());
+        ime.enter();
+        assertEquals("what\n", editor.getText().toString());
+        ime.backspace();
+        assertEquals("wvag", editor.getText().toString());
+    }
+
+    @Test public void sendDoesNotCorrectTheFinalWord() {
+        List<String> sent = new ArrayList<>();
+        ReflectionHelpers.setField(ime, "mStartedInputConnection",
+                new InputConnectionWrapper(ime.getCurrentInputConnection(), false) {
+            @Override public boolean performEditorAction(int action) { return sent.add("action " + action); }
+        });
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_SEND;
+        ime.onStartInputView(info, false);
+        nearWhat(.05f);
+        ime.enter();
+        assertEquals(List.of("action " + EditorInfo.IME_ACTION_SEND), sent);
+        assertEquals("wvag", editor.getText().toString());
+    }
+
     @Test public void enterWritesALineBreakOrRunsTheFieldsAction() {
         List<String> sent = new ArrayList<>();
         ReflectionHelpers.setField(ime, "mStartedInputConnection",
