@@ -78,10 +78,25 @@ public class WhatsAppTest {
     @Test public void compressed() throws Exception {
         assertEquals(WhatsApp.read(plain(CHAT), "Alex"),
                 WhatsApp.read(zip("photo.jpg", "_chat.txt", "another.jpg"), "Alex"));
-        assertThrows(IOException.class, () -> WhatsApp.read(zip("a.txt", "b.txt"), null));
-        assertThrows(IOException.class, () -> WhatsApp.read(zip("a.jpg"), null));
-        assertThrows(IOException.class, () -> WhatsApp.read(plain("just words"), null));
+        // Two text files in one archive: ambiguous.
+        IOException ambiguous = assertThrows(IOException.class,
+                () -> WhatsApp.read(zip("a.txt", "b.txt"), null));
+        assertEquals(WhatsApp.ERROR_AMBIGUOUS, ambiguous.getMessage());
+        // No text file at all, or no recognizable messages: no matching chat.
+        IOException noText = assertThrows(IOException.class,
+                () -> WhatsApp.read(zip("a.jpg"), null));
+        assertEquals(WhatsApp.ERROR_NO_MATCH, noText.getMessage());
+        IOException noChat = assertThrows(IOException.class,
+                () -> WhatsApp.read(plain("just words"), null));
+        assertEquals(WhatsApp.ERROR_NO_MATCH, noChat.getMessage());
         assertThrows(IOException.class, () -> WhatsApp.read(plain("PK"), null));
+    }
+
+    @Test public void tooLargeHasItsOwnMessage() {
+        byte[] big = new byte[16 * 1024 * 1024 + 1];
+        IOException tooLarge = assertThrows(IOException.class,
+                () -> WhatsApp.read(new ByteArrayInputStream(big), null));
+        assertEquals(WhatsApp.ERROR_TOO_LARGE, tooLarge.getMessage());
     }
 
     @Test public void chatNoticesAreNotLearned() throws Exception {

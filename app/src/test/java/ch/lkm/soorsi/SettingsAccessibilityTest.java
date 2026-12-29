@@ -219,6 +219,46 @@ public class SettingsAccessibilityTest {
         }
     }
 
+    @Test public void importFailuresShowDistinctReasons() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            ChatImport imports = ReflectionHelpers.getField(activity, "imports");
+            TextView status = ReflectionHelpers.getField(imports, "status");
+            ExecutorService worker = ReflectionHelpers.getField(imports, "worker");
+            View content = activity.findViewById(android.R.id.content);
+
+            // An archive with two text files is ambiguous.
+            Uri ambiguous = Uri.parse("content://test.provider/ambiguous.zip");
+            var zipBytes = new java.io.ByteArrayOutputStream();
+            try (var zip = new java.util.zip.ZipOutputStream(zipBytes)) {
+                for (String name : new String[]{"a.txt", "b.txt"}) {
+                    zip.putNextEntry(new java.util.zip.ZipEntry(name));
+                    zip.write("14.03.26, 17:15 - Alex: hallo\n".getBytes(StandardCharsets.UTF_8));
+                    zip.closeEntry();
+                }
+            }
+            byte[] ambiguousBytes = zipBytes.toByteArray();
+            shadowOf(activity.getContentResolver()).registerInputStreamSupplier(ambiguous,
+                    () -> new ByteArrayInputStream(ambiguousBytes));
+            find(content, activity.getString(R.string.pick_chat)).performClick();
+            activity.onActivityResult(ChatImport.PICK, Activity.RESULT_OK, new Intent().setData(ambiguous));
+            worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(activity.getString(R.string.import_ambiguous), status.getText().toString());
+            assertEquals(View.VISIBLE, status.getVisibility());
+
+            // A file with no recognizable messages shows a different reason.
+            Uri noMessages = Uri.parse("content://test.provider/empty.txt");
+            shadowOf(activity.getContentResolver()).registerInputStreamSupplier(noMessages,
+                    () -> new ByteArrayInputStream("just some words\n".getBytes(StandardCharsets.UTF_8)));
+            find(content, activity.getString(R.string.pick_chat)).performClick();
+            activity.onActivityResult(ChatImport.PICK, Activity.RESULT_OK, new Intent().setData(noMessages));
+            worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(activity.getString(R.string.import_no_messages), status.getText().toString());
+        }
+    }
+
     @Test @Config(qualifiers = "de-rCH-w360dp-h800dp-mdpi")
     public void germanHeadingsAndRowDescriptions() throws Exception {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {

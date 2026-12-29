@@ -11,6 +11,10 @@ import java.util.zip.ZipInputStream;
 /** Streaming reader for the Android and iOS plaintext export formats. */
 final class WhatsApp {
     record Result(Set<String> senders, Map<String, Integer> words, boolean truncated) {}
+    // Stable error messages, matched by ChatImport to show a specific reason.
+    static final String ERROR_TOO_LARGE = "Export too large";
+    static final String ERROR_AMBIGUOUS = "Ambiguous archive";
+    static final String ERROR_NO_MATCH = "No matching chat";
     private static final int LIMIT = 16 * 1024 * 1024;
     // Separate budget for the skipped media of an archive, on top of the text limit.
     static final int MEDIA_LIMIT = 8 * LIMIT;
@@ -53,7 +57,7 @@ final class WhatsApp {
             else chat.scan(stream);
         }
         if (chat.senders.isEmpty() || (sender != null && !chat.senders.contains(sender))) {
-            throw new IOException("No matching chat");
+            throw new IOException(ERROR_NO_MATCH);
         }
         List<Map.Entry<String, Integer>> ranked = new ArrayList<>(chat.counts.entrySet());
         ranked.sort(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()));
@@ -84,7 +88,7 @@ final class WhatsApp {
             for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
                 if (++entries > 256) throw new IOException("Too many entries");
                 if (!entry.isDirectory() && entry.getName().toLowerCase(Locale.ROOT).endsWith(".txt")) {
-                    if (found) throw new IOException("Ambiguous archive");
+                    if (found) throw new IOException(ERROR_AMBIGUOUS);
                     found = true;
                     scan(contents);
                 } else {
@@ -173,13 +177,13 @@ final class WhatsApp {
 
         @Override public int read() throws IOException {
             int b = super.read();
-            if (b != -1 && --remaining < 0) throw new IOException("Export too large");
+            if (b != -1 && --remaining < 0) throw new IOException(ERROR_TOO_LARGE);
             return b;
         }
 
         @Override public int read(byte[] b, int off, int len) throws IOException {
             int n = super.read(b, off, Math.min(len, remaining + 1));
-            if (n > 0 && (remaining -= n) < 0) throw new IOException("Export too large");
+            if (n > 0 && (remaining -= n) < 0) throw new IOException(ERROR_TOO_LARGE);
             return n;
         }
     }

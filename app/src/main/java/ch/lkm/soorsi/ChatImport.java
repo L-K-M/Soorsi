@@ -140,11 +140,19 @@ final class ChatImport {
                 });
             } catch (IOException | RuntimeException e) {
                 // Providers can include private document names in exception messages.
+                // Only the stable WhatsApp error constants are matched; anything else
+                // gets the generic message so no provider detail leaks into the UI.
+                int reason = switch (e.getMessage() == null ? "" : e.getMessage()) {
+                    case WhatsApp.ERROR_TOO_LARGE -> R.string.import_too_large;
+                    case WhatsApp.ERROR_AMBIGUOUS -> R.string.import_ambiguous;
+                    case WhatsApp.ERROR_NO_MATCH -> R.string.import_no_messages;
+                    default -> R.string.no_chat;
+                };
                 activity.runOnUiThread(() -> {
                     if (closed || activity.isFinishing()) return;
                     finishReading();
                     release();
-                    message(R.string.no_chat);
+                    message(reason);
                 });
             }
         });
