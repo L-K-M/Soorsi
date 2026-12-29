@@ -98,9 +98,9 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         }
     }
     // Word deletion can leave an empty or very short left context. The optional
-    // deletion guard therefore remembers the bounded right window and whether each
-    // side reached the end of the editor text.
-    private record DeletionContext(String after, boolean exactBefore, boolean exactAfter) {}
+    // deletion guard therefore remembers the pre-delete left window and the bounded
+    // right window, so restoring can verify the same logical cursor position.
+    private record DeletionContext(String before, String after, boolean exactAfter) {}
     private record Undo(String before, String inserted, String original, boolean typed,
                         DeletionContext deletion) {
         Undo(String before, String inserted, String original, boolean typed) {
@@ -567,22 +567,26 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         return text == null ? null : text.toString();
     }
 
-    // A deletion insert is valid only at the same logical cursor position. When the
-    // pre-delete window did not fill, equality pins short documents exactly; once it
-    // filled, older text rightly enters the post-delete window, so use the suffix.
-    // The right window is checked the same way around its own 96-unit boundary.
+    // A deletion insert is valid only at the same logical cursor position. Virtually
+    // putting the removed text back must reproduce the same rolling pre-delete window;
+    // this works both at the start of a short document and after a long prefix, where
+    // older text legitimately enters the post-delete window. The right side is checked
+    // exactly when its window reached the end and by prefix when more text can follow.
     private static boolean sameDeletionContext(InputConnection ic, Undo last) {
         DeletionContext guard = last.deletion();
+        CharSequence selection = ic.getSelectedText(0);
         String window = before(ic), after = afterWindow(ic);
-        if (window == null || after == null) return false;
-        boolean left = guard.exactBefore() ? window.equals(last.before()) : window.endsWith(last.before());
+        if ((selection != null && selection.length() != 0) || window == null || after == null) return false;
+        boolean left = tail(window + last.original).equals(guard.before());
         boolean right = guard.exactAfter() ? after.equals(guard.after()) : after.startsWith(guard.after());
         return left && right;
     }
 
     private boolean restore(InputConnection ic, Undo last) {
-        return last.deletion() != null && !sameDeletionContext(ic, last) ? false
-                : replace(ic, last.before, last.inserted, last.original);
+        if (last.deletion() != null) {
+            return sameDeletionContext(ic, last) && ic.commitText(last.original, 1);
+        }
+        return replace(ic, last.before, last.inserted, last.original);
     }
 
     private static boolean swap(InputConnection ic, String expected, String original, String replacement) {
@@ -896,7 +900,7 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                         if (right != null) {
                             String after = tail(text.subSequence(0, start).toString());
                             undo = new Undo(after, "", removed, false,
-                                    new DeletionContext(right, text.length() < CONTEXT, right.length() < CONTEXT));
+                                    new DeletionContext(text.toString(), right, right.length() < CONTEXT));
                         }
                     }
                 }

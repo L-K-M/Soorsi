@@ -206,6 +206,15 @@ public class AccessibilityActionsTest {
         assertEquals("Ech bi grad z Lozärn", editor.getText().toString());
     }
 
+    @Test public void deletionUndoWorksBeforeANonWhitespaceCharacter() {
+        editor.setText("alphabeta");
+        editor.setSelection(5);
+        deleteWord();
+        assertEquals("beta", editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals("alphabeta", editor.getText().toString());
+    }
+
     @Test public void deletionUndoSurvivesTheDeletionSelectionUpdate() {
         editor.setText("alpha beta");
         editor.setSelection(5);
