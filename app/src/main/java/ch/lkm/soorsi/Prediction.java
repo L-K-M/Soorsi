@@ -58,8 +58,16 @@ final class Prediction {
         }
     }
 
+    private static String straightenApostrophes(String s) {
+        return s.replace('’', '\'');
+    }
+
     static String lower(String s) {
-        return s.replace('’', '\'').toLowerCase(Locale.ROOT);
+        return straightenApostrophes(s).toLowerCase(Locale.ROOT);
+    }
+
+    private static String lookupKey(String s) {
+        return lower(Normalizer.normalize(s, Normalizer.Form.NFC));
     }
 
     // Canonical umlaut-insensitive key: ä/ö/ü fold to a/o/u and the digraph spellings
@@ -86,11 +94,11 @@ final class Prediction {
             int gap = separatorStart(before, word);
             if (gap == 0) return new Context("", "", prefix);
             int begin = wordStart(before, gap);
-            String previous = lower(before.substring(begin, gap));
+            String previous = lookupKey(before.substring(begin, gap));
             if (begin == 0) return new Context("", previous, prefix);
             int earlier = separatorStart(before, begin);
             String older = earlier == 0
-                    ? "" : lower(before.substring(wordStart(before, earlier), earlier));
+                    ? "" : lookupKey(before.substring(wordStart(before, earlier), earlier));
             return new Context(older, previous, prefix);
         }
 
@@ -164,8 +172,10 @@ final class Prediction {
 
         void offer(String word, int score) {
             if (score <= points[2]) return;
+            // Keep the highest-scoring spelling, but give both apostrophes one slot.
+            String candidate = straightenApostrophes(word);
             int i = 0;
-            while (i < 3 && !result[i].equalsIgnoreCase(word)) i++;
+            while (i < 3 && !straightenApostrophes(result[i]).equalsIgnoreCase(candidate)) i++;
             if (i < 3 && points[i] >= score) return;
             i = Math.min(2, i);
             while (i > 0 && points[i - 1] < score) {
@@ -206,7 +216,7 @@ final class Prediction {
 
     String[] suggest(Context text, boolean upper, Vocabulary personal, NavigableMap<String, Integer> alternatives) {
         // Normalize the lookup only. The editor needs the original UTF-16 span for deletion.
-        String typed = text.prefix, prefix = lower(Normalizer.normalize(typed, Normalizer.Form.NFC));
+        String typed = text.prefix, prefix = lookupKey(typed);
         Top top = new Top();
         if (prefix.length() > 40) return top.result;
         int last = language(text.previous);
