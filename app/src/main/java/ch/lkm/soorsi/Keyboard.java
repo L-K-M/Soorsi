@@ -73,6 +73,9 @@ final class Keyboard extends LinearLayout {
     private static final int CURSOR_STEP_DP = 14;
     static final int SPLIT_WIDTH_DP = 600;
     private static final int HALF_WIDTH_DP = 264;
+    // A split half must still hold the wider half of an 11-key row (6 keys) at
+    // 40 dp each, beside the minimum gap, or the custom spacing made it too tight.
+    private static final int MIN_GAP_DP = 48, MIN_KEY_DP = 40, MAX_KEYS_PER_HALF = 6;
     // Both the text layers and the number pad split four rows. On the text layers the
     // spacebar crosses the gap in a fifth row underneath.
     private static final int SPLIT_ROWS = 4;
@@ -224,9 +227,11 @@ final class Keyboard extends LinearLayout {
         int bottom = Math.min(bottomSpacing, Math.max(0, height - minRows));
         setPadding(left, 0, right, bottom);
         int width = MeasureSpec.getSize(widthSpec);
-        split = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && width >= dp(SPLIT_WIDTH_DP);
+        int available = width - left - right;
+        split = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && width >= dp(SPLIT_WIDTH_DP)
+                && available >= dp(MIN_GAP_DP) + 2 * MAX_KEYS_PER_HALF * dp(MIN_KEY_DP);
         if (split) widthSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY);
-        int gap = split ? Math.max(dp(48), width - left - right - 2 * dp(HALF_WIDTH_DP)) : 0;
+        int gap = split ? Math.max(dp(MIN_GAP_DP), available - 2 * dp(HALF_WIDTH_DP)) : 0;
         if (gap != lastSplitGap || layer != lastSplitLayer) {
             lastSplitGap = gap;
             lastSplitLayer = layer;
