@@ -18,7 +18,7 @@ To change an earlier word, tap inside it or select the whole word. The suggestio
 When you tap near the edge of a letter, Soorsi also considers nearby keys. On the regular layout, if you type `wvag` with **v** just below **h** and **g** just below **t**, Soorsi can correct it to `what` when you press Space. You can still tap the suggestion with **Fix common typos** and **Learn as I type** turned off. Enter also corrects the last word when it starts a new line. When it sends or searches, the word stays as you typed it.
 
 - Slide to another letter or digit before lifting your finger to change the key. Press Backspace or Enter directly to use it.
-- Hold Backspace to delete faster. Double-tap or hold Shift for Caps Lock.
+- Hold Backspace to delete faster. Double-tap or hold Shift for Caps Lock. Press Shift and slide to a letter for a single capital.
 - Drag the spacebar sideways to move the cursor. On the letter layout in ordinary text fields, tap Space twice quickly after a word to insert a period and a space.
 - In email fields, `@` takes the place of the comma. In web address fields, `/` takes its place. The comma moves to the symbol page. The globe opens Android’s keyboard picker.
 
