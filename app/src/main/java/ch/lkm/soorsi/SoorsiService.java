@@ -74,6 +74,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private String offeredSlip;
     private static final int MAX_WORD = 40;
     private static final int MAX_LEARNED_COUNT = 512;
+    // Held Backspace repeats from 64 ms down to 28 ms. Each deletion used to ask the editor for
+    // its capitalisation and its text. During a burst only the Delete keys go out. One round of
+    // questions follows when the hold ends, or after a pause when no end is reported.
+    private static final long DELETE_BURST_MS = 100, DELETE_PAUSE_MS = 120;
+    private long lastDelete;
+    private boolean settling;
+    private final Runnable settle = this::settled;
 
     // The editor may move the cursor or change either half of the word while
     // the suggestion strip is on screen. Check the snapshot again before editing.
@@ -248,6 +255,10 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     @Override public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         if (board == null) return;
+        // A round that a held Backspace left pending belongs to the field as it was. The
+        // restart asks for the strip and the capitals itself.
+        main.removeCallbacks(settle);
+        settling = false;
         Field next = Field.of(info);
         // Apps restart input while you type, e.g. after adding a mention. Keep the symbols, Caps Lock and undo.
         InputConnection ic = getCurrentInputConnection();
@@ -341,6 +352,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         revisiting = false;
         personal = Vocabulary.EMPTY;
         main.removeCallbacks(refresh);
+        main.removeCallbacks(settle);
+        settling = false;
         if (board != null) {
             board.cancelGesture();
             board.clearSuggestions();
@@ -361,12 +374,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (active) board.setSelection(start != end);
         // Refresh once on release, including when a drag is extending a selection.
         if (movingCursor) return;
-        if (active && capsMode != 0) board.followCursor(shouldCapitalize());
+        boolean deleted = deleting;
+        deleting = false;
+        // The capitalisation of a burst of deletions arrives with the refresh after it.
+        if (active && capsMode != 0 && !(deleted && settling)) board.followCursor(shouldCapitalize());
         // A deletion is not a revisit. The selection update of a Backspace looks
         // exactly like a deliberate step to the left, but the writer is still
         // typing the word, so it keeps its completions and its tap evidence.
-        boolean deleted = deleting;
-        deleting = false;
         revisiting = wordEdit != null || start != end || start < oldStart || start > oldStart + 1;
         if (deleted && start == end && start == oldStart - 1) revisiting = wordEdit != null;
         if (active && start != end) {
@@ -387,6 +401,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     @Override public void requestPredictions() {
         main.removeCallbacks(refresh);
+        // A burst of deletions brings its own refresh when it ends.
+        if (settling) return;
         if (active && board.wantsSuggestions() && model != null) main.post(refresh);
     }
 
@@ -624,6 +640,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     // A boundary edit at a verified cursor leaves the text to its right unchanged.
     // Reuse the result for display only. A later replacement still verifies both ends.
     private void changed(boolean checkCaps, String after, boolean checkedBoundary) {
+        main.removeCallbacks(settle);
+        settling = false;
         offeredFor = null;
         wordEdit = null;
         offeredSlip = null;
@@ -858,7 +876,9 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         }
     }
 
-    @Override public void backspace() {
+    @Override public void backspace() { backspace(false); }
+
+    @Override public void backspace(boolean repeating) {
         slip = null;
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
@@ -878,12 +898,49 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         else if (!typedWord.isEmpty()) typedWord = typedWord.substring(0, typedWord.length() - 1);
         automaticSpace = null;
         spaceContext = null;
+        boolean burst = false;
         if (!restored) {
             if (learning() && learner.hasPendingWords()) undoBoundaryLearning(ic);
+            // Decided before the editor hears of the deletion, because its selection update
+            // belongs to the burst too.
+            burst = repeating && SystemClock.uptimeMillis() - lastDelete < DELETE_BURST_MS;
+            if (burst) defer();
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
             if (partialDomain) automaticSpace = pending.shortened();
+            lastDelete = SystemClock.uptimeMillis();
         }
-        changed(true);
+        if (!burst) changed(true);
+    }
+
+    // Wait for the hold to end before asking the editor anything again. The strip keeps what
+    // it shows; a tap on it still checks the editor before changing a word.
+    private void defer() {
+        main.removeCallbacks(refresh);
+        main.removeCallbacks(settle);
+        settling = true;
+        main.postDelayed(settle, DELETE_PAUSE_MS);
+    }
+
+    // The key reports how its gesture ended, so a hold normally ends here and not with the
+    // timeout. Nothing lags behind the release: a Shift tapped next stays on, and the next key
+    // sees the current capitals.
+    @Override public void backspaceEnded() {
+        main.removeCallbacks(settle);
+        settled();
+    }
+
+    // One round of questions for the whole burst. The capitalisation follows the cursor as a
+    // late selection update does, so it never overrides a tap on Shift, and the double tap that
+    // locks Caps keeps its window. A spacebar drag in progress waits for its release.
+    private void settled() {
+        if (!settling || movingCursor) return;
+        settling = false;
+        offeredFor = null;
+        wordEdit = null;
+        offeredSlip = null;
+        revisiting = false;
+        board.followCursor(shouldCapitalize());
+        requestPredictions();
     }
 
     private static boolean blank(char c) {

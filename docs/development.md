@@ -41,8 +41,8 @@ compare allocation between runs and treat the microseconds as belonging to the m
 measured them. Add `--out build/latency.txt` to keep a report.
 
 Editor round trips and drawing are outside the engine. `EditorReadTest` counts the
-`InputConnection` queries one keystroke and one spacebar drag step make, and `KeyboardTest` counts
-the key views and renders the previews.
+`InputConnection` queries one keystroke, one spacebar drag step and a held Backspace make, and
+`KeyboardTest` counts the key views and renders the previews.
 
 ## Data and licensing
 
