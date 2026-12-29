@@ -26,11 +26,12 @@ With TalkBack or Switch Access, the same gestures are available as actions. Back
 
 ## Typing settings
 
-All four switches are on by default. You can change them independently in Soorsi.
+All five switches are on by default. You can change them independently in Soorsi.
 
-- **Space after punctuation** adds a space after a period, comma, question mark, exclamation mark, colon or semicolon at the end of a message. Pressing space yourself won’t double it. Punctuation stays together in `?!` and `...`, as do digits in `3.14`, `4,50` and `12:30`.
+- **Space after punctuation** adds a space after a period, comma, question mark, exclamation mark, colon or semicolon at the end of a message. Pressing space yourself won’t double it. Punctuation stays together in `?!` and `...`, as do digits in `3.14`, `4,50` and `12:30`. Enter takes that space back out before the line break.
 - **Fix common typos** checks the word when you type a space or punctuation. For example, `vool!` becomes `cool!`. Press Backspace immediately to undo the correction. You can then press space or punctuation again to keep your spelling this time.
 - **Key vibration** controls feedback when tapping, holding or sliding across keys.
+- **Clipboard history** lists what you copy for an hour, as described under [What Soorsi keeps](#what-soorsi-keeps).
 - **Learn as I type** remembers unfamiliar words you finish three times. You can turn learning off and still use the words you saved.
 
 Soorsi recognizes addresses starting with `https://` or `www.` and words containing `@`. In a chat, typing `@` in `first.last@example.com` removes spaces Soorsi added after the dots. An explicit space separates sentences. Press Backspace immediately to undo the join. In a chat, if you type `soorsi.ch` you may see `soorsi. Ch` until you press Space, Enter, `/`, `?` or a closing mark such as `,`, `.`, `!`, `;`, `…` or `)`. Soorsi then joins the address and keeps the capitalization you typed. This works for `.ch`, `.com`, `.net` and `.org` if you didn't press Space after the dot. For other endings, tap Backspace once just after the dot to remove the automatic space.
