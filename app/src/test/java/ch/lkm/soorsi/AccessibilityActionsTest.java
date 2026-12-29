@@ -193,7 +193,19 @@ public class AccessibilityActionsTest {
         deleteWord();
         assertEquals("", editor.getText().toString());
         key(ime.getString(R.string.backspace)).performClick();
-        assertEquals("", editor.getText().toString());
+        // The deletion undo restores what was deleted; the older correction undo stays replaced.
+        assertEquals("cool ", editor.getText().toString());
+    }
+
+    // Backspace right after Delete word brings the deleted word back, once.
+    @Test public void backspaceRestoresADeletedWord() {
+        ime.type("Ech bi grad z Lozärn ");
+        deleteWord();
+        assertEquals("Ech bi grad z ", editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals("Ech bi grad z Lozärn ", editor.getText().toString());
+        key(ime.getString(R.string.backspace)).performClick();
+        assertEquals("Ech bi grad z Lozärn", editor.getText().toString());
     }
 
     @Test public void wordDeletionSkipsInactiveEditors() {

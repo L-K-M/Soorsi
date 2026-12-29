@@ -388,7 +388,12 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     }
 
     private static String before(InputConnection ic) {
-        CharSequence text = ic.getTextBeforeCursor(CONTEXT, 0);
+        return window(ic.getTextBeforeCursor(CONTEXT, 0));
+    }
+
+    // The canonical 96-unit window of a text read, so a computed prefix of a read
+    // and a fresh read of the same text normalize identically.
+    private static String window(CharSequence text) {
         if (text == null) return null;
         String s = text.toString();
         if (s.length() > CONTEXT) {
@@ -855,7 +860,12 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
                 while (start > 0 && !blank(text.charAt(start - 1))) start--;
                 // A token longer than the window can start the window inside a surrogate pair.
                 if (start == 0 && text.length() > 0 && Character.isLowSurrogate(text.charAt(0))) start = 1;
-                if (start < text.length() && !ic.deleteSurroundingText(text.length() - start, 0)) {
+                if (start < text.length() && ic.deleteSurroundingText(text.length() - start, 0)) {
+                    // Backspace right after restores the deleted range, like a correction undo.
+                    // The window after the deletion is the prefix of the one just read.
+                    undo = new Undo(window(text.subSequence(0, start)), "",
+                            text.subSequence(start, text.length()).toString(), false);
+                } else if (start < text.length()) {
                     sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
                 }
             }
