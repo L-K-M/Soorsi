@@ -11,7 +11,7 @@
     <string name="auto_space">Leerzeichen nach Satzzeichen</string>
     <string name="autocorrect">Tippfehler korrigieren</string>
     <string name="haptic">Vibration</string>
-    <string name="remember">Soorsi merkt sich %1$s.</string>
+    <string name="saved_word">%1$s gemerkt</string>
     <string name="typing">Tippen</string>
     <string name="undo">Die Löschtaste macht die Korrektur rückgängig.</string>
     <string name="vocabulary">Meine Wörter</string>
@@ -55,6 +55,7 @@
     <string name="save">Speichern</string>
     <string name="learning">Beim Tippen lernen</string>
     <string name="learning_help">Soorsi merkt sich ein neues Wort, wenn du es dreimal getippt hast.</string>
+    <string name="learned_word">%1$s gelernt</string>
     <string name="review_saved">Gelernte Wörter prüfen (%1$d)</string>
     <string name="saved_help">Entferne das Häkchen bei Wörtern, die Soorsi vergessen soll. Tippe dann auf Speichern.</string>
     <string name="saved">Gelernte Wörter</string>

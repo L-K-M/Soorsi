@@ -17,6 +17,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.util.TypedValue;
+import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
@@ -74,6 +75,7 @@ final class Keyboard extends LinearLayout {
     }
 
     private static final long SETTLE = 250;
+    private static final int NOTICE_MS = 2500;
     private enum Layer { ABC, SYMBOLS, MORE, NUMBER, CLIPBOARD }
     private static final int CURSOR_STEP_DP = 14;
     static final int SPLIT_WIDTH_DP = 600;
@@ -100,7 +102,7 @@ final class Keyboard extends LinearLayout {
     private final LinearLayout bar;
     private final SplitPad pad;
     private Layer layer;
-    private Key shiftKey, enterKey, held;
+    private Key shiftKey, enterKey, spaceKey, held;
     // Latest point of the held finger, in case another key commits it before ACTION_UP.
     private float heldX, heldY;
     private boolean upper, locked, predict, chosenShift, numbers;
@@ -119,6 +121,8 @@ final class Keyboard extends LinearLayout {
     private int action;
     private String actionLabel;
     private String comma = ",";
+    private String notice;
+    private final Runnable endNotice = this::clearNotice;
     private long lastShift, lastSpace;
 
     Keyboard(Context context, Listener listener, Clips clips) {
@@ -552,6 +556,7 @@ final class Keyboard extends LinearLayout {
         letters.clear();
         shiftKey = null;
         enterKey = null;
+        spaceKey = null;
         panel = null;
         removeViews(1, rowCount() - 1);
         updateBar();
@@ -641,6 +646,40 @@ final class Keyboard extends LinearLayout {
         });
         space.action(R.id.cursor_left, R.string.cursor_left, () -> stepCursor(-1));
         space.action(R.id.cursor_right, R.string.cursor_right, () -> stepCursor(1));
+        spaceKey = space;
+        label(notice);
+    }
+
+    /**
+     * Says something on the spacebar for a moment. That covers no key and no suggestion, so you
+     * can type on. A toast lies over the lower letters, and from Android 13 the system drops the
+     * toasts of a keyboard while another app is in front.
+     */
+    void notice(String text) {
+        removeCallbacks(endNotice);
+        label(text);
+        announceForAccessibility(text);
+        int time = NOTICE_MS;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Android lets people ask for more time to read messages.
+            time = getContext().getSystemService(AccessibilityManager.class)
+                    .getRecommendedTimeoutMillis(time, AccessibilityManager.FLAG_CONTENT_TEXT);
+        }
+        postDelayed(endNotice, time);
+    }
+
+    void clearNotice() {
+        removeCallbacks(endNotice);
+        label(null);
+    }
+
+    // The message outlives a change of layer, which builds a new spacebar.
+    private void label(String message) {
+        notice = message;
+        if (spaceKey == null) return;
+        spaceKey.setText(message == null ? spaceKey.value : message);
+        spaceKey.setEllipsize(message == null ? null : TextUtils.TruncateAt.MIDDLE);
+        spaceKey.style();
     }
 
     private void stepCursor(int direction) {
@@ -1214,7 +1253,13 @@ final class Keyboard extends LinearLayout {
             setTextColor(art.ink(face));
             setTypeface(Typeface.DEFAULT, art.theme == KeyTheme.CLASSIC || face == Face.WORD || face == Face.CLIP
                     || art.theme == KeyTheme.SUNSET && face == Face.LETTER ? Typeface.NORMAL : Typeface.BOLD);
-            int pad = dp(face == Face.CLIP ? 12 : face == Face.WORD ? 6 : face == Face.SPACE ? 30 : 2);
+            int pad = dp(switch (face) {
+                case CLIP -> 12;
+                case WORD -> 6;
+                // A message takes the room of the stickers.
+                case SPACE -> notice == null ? 30 : 8;
+                default -> 2;
+            });
             int top = face == Face.CLIP ? dp(6) : 0;
             setPadding(pad, top, pad, face == Face.WORD && art.theme == KeyTheme.SUNSET ? dp(4) : top);
             if (icon != null) icon.setTint(art.ink(face));

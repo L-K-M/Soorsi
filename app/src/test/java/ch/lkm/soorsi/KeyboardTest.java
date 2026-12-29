@@ -1293,8 +1293,7 @@ public class KeyboardTest {
         assertTrue(word.performLongClick());
         assertEquals("Soo", editor.getText().toString());
         assertTrue(prefs.words().contains("Soorsi"));
-        shadowOf(Looper.getMainLooper()).idle();
-        assertEquals(ime.getString(R.string.remember, "Soorsi"), org.robolectric.shadows.ShadowToast.getTextOfLatestToast());
+        assertNotNull(find(keyboard, ime.getString(R.string.saved_word, "Soorsi")));
         // A plain tap still completes and adds a space.
         tap("Soorsi");
         assertEquals("Soorsi ", editor.getText().toString());
