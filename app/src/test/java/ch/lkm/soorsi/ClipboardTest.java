@@ -685,6 +685,8 @@ public class ClipboardTest {
         for (Keyboard.Edit edit : Keyboard.Edit.values()) {
             assertTrue(edit.name(), key(text(edit.label)).getWidth() >= 44);
         }
+        assertTrue(key(text(R.string.unpin, "Rathausplatz, 6210 Sursee")).getWidth() >= 48);
+        assertTrue(key(text(R.string.remove, "https://www.sursee.ch/veranstaltungen")).getWidth() >= 48);
         render(780, "clipboard-780");
         View first = (View) key("CH93 0076 2011 6238 5295 7").getParent();
         View second = (View) key("Rathausplatz, 6210 Sursee").getParent();
