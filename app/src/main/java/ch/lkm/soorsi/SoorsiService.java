@@ -868,7 +868,6 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
         undo = null;
-        restoredText = null;
         spaceContext = null;
         if (automaticSpace != null) {
             if (automaticSpace.fresh()) replace(ic, automaticSpace.before(), " ", "");
@@ -879,8 +878,11 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         // A line break written as text ends the word like a space does, so the last
         // word can still be corrected here, with its tap evidence still in place. Fields
         // with their own action (Send, Go, Search, Done) and restricted fields never
-        // rewrite the word.
-        if (predict && noAction && multiLine && finishWord(ic, "\n", false, null, before(ic))) {
+        // rewrite the word. A restored or pasted ending stays protected, as with Space:
+        // restoredText is only cleared after finishWord has seen it, like type() does.
+        boolean handled = predict && noAction && multiLine && finishWord(ic, "\n", false, null, before(ic));
+        restoredText = null;
+        if (handled) {
             taps.clear();
             typedWord = "";
             changed(true);

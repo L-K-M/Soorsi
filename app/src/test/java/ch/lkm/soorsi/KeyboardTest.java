@@ -1881,6 +1881,31 @@ public class KeyboardTest {
         assertEquals("wvag\n", editor.getText().toString());
     }
 
+    // A restored spelling stays protected on the next Enter, even when the shallow
+    // correction would match without any tap evidence (vool -> cool needs none).
+    @Test public void enterKeepsARestoredSpellingProtected() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        ime.onStartInputView(info, false);
+        typeKeys("vool");
+        ime.enter();
+        assertEquals("cool\n", editor.getText().toString());
+        ime.backspace();
+        assertEquals("vool", editor.getText().toString());
+        ime.enter();
+        assertEquals("vool\n", editor.getText().toString());
+    }
+
+    // Pasted text keeps its protection too: Enter must not correct its last word.
+    @Test public void enterKeepsPastedTextProtected() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        ime.onStartInputView(info, false);
+        ime.paste("vool");
+        ime.enter();
+        assertEquals("vool\n", editor.getText().toString());
+    }
+
     // A field with its own action (Send, Go, …) submits on Enter and is never rewritten.
     @Test public void enterInAFieldWithAnActionDoesNotRewriteTheLastWord() {
         info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
