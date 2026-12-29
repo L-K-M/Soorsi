@@ -1896,6 +1896,20 @@ public class KeyboardTest {
         assertEquals("vool\n", editor.getText().toString());
     }
 
+    // A tracked non-letter slip is corrected on Enter too, and the restore stays protected.
+    @Test public void enterCorrectsANonLetterSlipAndKeepsTheRestore() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        info.imeOptions = EditorInfo.IME_ACTION_NONE;
+        ime.onStartInputView(info, false);
+        typeKeys("h3llo");
+        ime.enter();
+        assertEquals("hello\n", editor.getText().toString());
+        ime.backspace();
+        assertEquals("h3llo", editor.getText().toString());
+        ime.enter();
+        assertEquals("h3llo\n", editor.getText().toString());
+    }
+
     // Pasted text keeps its protection too: Enter must not correct its last word.
     @Test public void enterKeepsPastedTextProtected() {
         info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;

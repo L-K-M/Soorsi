@@ -864,7 +864,6 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     }
 
     @Override public void enter() {
-        slip = null;
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
         undo = null;
@@ -876,11 +875,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         automaticSpace = null;
         boolean noAction = action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED;
         // A line break written as text ends the word like a space does, so the last
-        // word can still be corrected here, with its tap evidence still in place. Fields
-        // with their own action (Send, Go, Search, Done) and restricted fields never
-        // rewrite the word. A restored or pasted ending stays protected, as with Space:
-        // restoredText is only cleared after finishWord has seen it, like type() does.
+        // word can still be corrected here, with its tap evidence and its tracked
+        // non-letter slip still in place. Fields with their own action (Send, Go,
+        // Search, Done) and restricted fields never rewrite the word. A restored or
+        // pasted ending stays protected, as with Space: restoredText is only cleared
+        // after finishWord has seen it, like type() does.
         boolean handled = predict && noAction && multiLine && finishWord(ic, "\n", false, null, before(ic));
+        slip = null;
         restoredText = null;
         if (handled) {
             taps.clear();
