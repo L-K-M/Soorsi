@@ -34,6 +34,7 @@ final class FakeCopywraith implements AutoCloseable {
     // Newest first, like the real one.
     private final List<JSONObject> entries = new ArrayList<>();
     private final ServerSocket socket;
+    private final Thread thread;
     // Its clock is a day behind this computer's and moves with the clock of the test.
     private final Instant start = Instant.now().minusSeconds(86_400);
     private Instant now() { return start.plusMillis(android.os.SystemClock.elapsedRealtime()); }
@@ -44,7 +45,7 @@ final class FakeCopywraith implements AutoCloseable {
 
     FakeCopywraith() throws IOException {
         socket = new ServerSocket(0, 10, InetAddress.getLoopbackAddress());
-        Thread thread = new Thread(this::serve);
+        thread = new Thread(this::serve);
         thread.setDaemon(true);
         thread.start();
     }
@@ -158,11 +159,19 @@ final class FakeCopywraith implements AutoCloseable {
         return line.toString(StandardCharsets.UTF_8);
     }
 
+    /**
+     * Nobody answers any more once this returns. On Linux a thread that still waits in accept()
+     * keeps the closed socket alive for a moment and would answer one last request.
+     */
     @Override public void close() {
         try {
             socket.close();
+            thread.join(10_000);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        } catch (InterruptedException e) {
+            throw new AssertionError(e);
         }
+        if (thread.isAlive()) throw new AssertionError("the server is still busy with a request");
     }
 }
