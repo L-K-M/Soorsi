@@ -9,8 +9,8 @@ android {
         applicationId 'ch.lkm.soorsi'
         minSdk 27
         targetSdk 36
-        versionCode 16
-        versionName '0.14.0'
+        versionCode 17
+        versionName '0.14.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
