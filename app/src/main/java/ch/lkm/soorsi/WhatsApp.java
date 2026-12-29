@@ -11,6 +11,17 @@ import java.util.zip.ZipInputStream;
 /** Streaming reader for the Android and iOS plaintext export formats. */
 final class WhatsApp {
     record Result(Set<String> senders, Map<String, Integer> words, boolean truncated) {}
+
+    /** A parse failure with a stable reason, mapped by ChatImport to a specific message. */
+    static final class ParseException extends IOException {
+        enum Reason { FILE_TOO_LARGE, INFLATED_TOO_LARGE, AMBIGUOUS, NO_MESSAGES, SENDER_MISSING }
+        final Reason reason;
+        ParseException(Reason reason) {
+            super(reason.name());
+            this.reason = reason;
+        }
+    }
+
     private static final int LIMIT = 16 * 1024 * 1024;
     // Separate budget for the skipped media of an archive, on top of the text limit.
     static final int MEDIA_LIMIT = 8 * LIMIT;
@@ -45,15 +56,19 @@ final class WhatsApp {
     // Two passes: discover sender labels first. Only count an explicitly chosen sender.
     static Result read(InputStream input, String sender) throws IOException {
         WhatsApp chat = new WhatsApp(sender);
-        try (BufferedInputStream stream = new BufferedInputStream(new Limited(input, LIMIT))) {
+        try (BufferedInputStream stream = new BufferedInputStream(
+                new Limited(input, LIMIT, ParseException.Reason.FILE_TOO_LARGE))) {
             stream.mark(2);
             boolean zip = stream.read() == 'P' && stream.read() == 'K';
             stream.reset();
             if (zip) chat.archive(stream);
             else chat.scan(stream);
         }
-        if (chat.senders.isEmpty() || (sender != null && !chat.senders.contains(sender))) {
-            throw new IOException("No matching chat");
+        if (chat.senders.isEmpty()) {
+            throw new ParseException(ParseException.Reason.NO_MESSAGES);
+        }
+        if (sender != null && !chat.senders.contains(sender)) {
+            throw new ParseException(ParseException.Reason.SENDER_MISSING);
         }
         List<Map.Entry<String, Integer>> ranked = new ArrayList<>(chat.counts.entrySet());
         ranked.sort(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()));
@@ -78,17 +93,18 @@ final class WhatsApp {
         // the text scan that follows them in the archive.
         int mediaRemaining = MEDIA_LIMIT;
         try (ZipInputStream zip = new ZipInputStream(stream)) {
-            Limited contents = new Limited(zip, LIMIT);
+            Limited contents = new Limited(zip, LIMIT, ParseException.Reason.INFLATED_TOO_LARGE);
             byte[] discard = new byte[8192];
             int entries = 0;
             for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
                 if (++entries > 256) throw new IOException("Too many entries");
                 if (!entry.isDirectory() && entry.getName().toLowerCase(Locale.ROOT).endsWith(".txt")) {
-                    if (found) throw new IOException("Ambiguous archive");
+                    if (found) throw new ParseException(ParseException.Reason.AMBIGUOUS);
                     found = true;
                     scan(contents);
                 } else {
-                    Limited media = new Limited(zip, mediaRemaining);
+                    Limited media = new Limited(zip, mediaRemaining,
+                            ParseException.Reason.INFLATED_TOO_LARGE);
                     while (media.read(discard) != -1) { /* skip */ }
                     mediaRemaining = media.remaining();
                 }
@@ -166,20 +182,25 @@ final class WhatsApp {
 
     private static final class Limited extends FilterInputStream {
         private int remaining;
+        private final ParseException.Reason reason;
 
-        Limited(InputStream input, int budget) { super(input); remaining = budget; }
+        Limited(InputStream input, int budget, ParseException.Reason reason) {
+            super(input);
+            remaining = budget;
+            this.reason = reason;
+        }
 
         int remaining() { return remaining; }
 
         @Override public int read() throws IOException {
             int b = super.read();
-            if (b != -1 && --remaining < 0) throw new IOException("Export too large");
+            if (b != -1 && --remaining < 0) throw new ParseException(reason);
             return b;
         }
 
         @Override public int read(byte[] b, int off, int len) throws IOException {
             int n = super.read(b, off, Math.min(len, remaining + 1));
-            if (n > 0 && (remaining -= n) < 0) throw new IOException("Export too large");
+            if (n > 0 && (remaining -= n) < 0) throw new ParseException(reason);
             return n;
         }
     }

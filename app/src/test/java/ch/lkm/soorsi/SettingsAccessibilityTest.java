@@ -219,6 +219,107 @@ public class SettingsAccessibilityTest {
         }
     }
 
+    @Test public void importFailuresShowDistinctReasons() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            ChatImport imports = ReflectionHelpers.getField(activity, "imports");
+            TextView status = ReflectionHelpers.getField(imports, "status");
+            ExecutorService worker = ReflectionHelpers.getField(imports, "worker");
+            View content = activity.findViewById(android.R.id.content);
+
+            // An archive with two text files is ambiguous.
+            Uri ambiguous = Uri.parse("content://test.provider/ambiguous.zip");
+            var zipBytes = new java.io.ByteArrayOutputStream();
+            try (var zip = new java.util.zip.ZipOutputStream(zipBytes)) {
+                for (String name : new String[]{"a.txt", "b.txt"}) {
+                    zip.putNextEntry(new java.util.zip.ZipEntry(name));
+                    zip.write("14.03.26, 17:15 - Alex: hallo\n".getBytes(StandardCharsets.UTF_8));
+                    zip.closeEntry();
+                }
+            }
+            byte[] ambiguousBytes = zipBytes.toByteArray();
+            shadowOf(activity.getContentResolver()).registerInputStreamSupplier(ambiguous,
+                    () -> new ByteArrayInputStream(ambiguousBytes));
+            find(content, activity.getString(R.string.pick_chat)).performClick();
+            activity.onActivityResult(ChatImport.PICK, Activity.RESULT_OK, new Intent().setData(ambiguous));
+            worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(activity.getString(R.string.import_ambiguous), status.getText().toString());
+            assertEquals(View.VISIBLE, status.getVisibility());
+
+            // A file with no recognizable messages shows a different reason.
+            Uri noMessages = Uri.parse("content://test.provider/empty.txt");
+            shadowOf(activity.getContentResolver()).registerInputStreamSupplier(noMessages,
+                    () -> new ByteArrayInputStream("just some words\n".getBytes(StandardCharsets.UTF_8)));
+            find(content, activity.getString(R.string.pick_chat)).performClick();
+            activity.onActivityResult(ChatImport.PICK, Activity.RESULT_OK, new Intent().setData(noMessages));
+            worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(activity.getString(R.string.import_no_messages), status.getText().toString());
+        }
+    }
+
+    @Test public void providerIOExceptionKeepsGenericMessage() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            ChatImport imports = ReflectionHelpers.getField(activity, "imports");
+            TextView status = ReflectionHelpers.getField(imports, "status");
+            ExecutorService worker = ReflectionHelpers.getField(imports, "worker");
+            View content = activity.findViewById(android.R.id.content);
+
+            // A provider stream whose read() throws IOException with text matching an
+            // internal reason must still show the generic message: only typed
+            // ParseException maps to specific copy. The old message-switching code
+            // would have matched "Export too large" and shown the wrong reason.
+            Uri uri = Uri.parse("content://test.provider/tricky.txt");
+            shadowOf(activity.getContentResolver()).registerInputStreamSupplier(uri, () ->
+                new java.io.InputStream() {
+                    @Override public int read() throws java.io.IOException {
+                        throw new java.io.IOException("Export too large");
+                    }
+                });
+            find(content, activity.getString(R.string.pick_chat)).performClick();
+            activity.onActivityResult(ChatImport.PICK, Activity.RESULT_OK, new Intent().setData(uri));
+            worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(activity.getString(R.string.no_chat), status.getText().toString());
+        }
+    }
+
+    @Test public void senderMissingOnSecondPassShowsDistinctMessage() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            var activity = controller.get();
+            ChatImport imports = ReflectionHelpers.getField(activity, "imports");
+            TextView status = ReflectionHelpers.getField(imports, "status");
+            ExecutorService worker = ReflectionHelpers.getField(imports, "worker");
+            View content = activity.findViewById(android.R.id.content);
+
+            // Pass one sees Alex; pass two (after picking Alex) sees only Bob.
+            var callCount = new java.util.concurrent.atomic.AtomicInteger(0);
+            Uri uri = Uri.parse("content://test.provider/changing.txt");
+            shadowOf(activity.getContentResolver()).registerInputStreamSupplier(uri, () -> {
+                String chat = callCount.getAndIncrement() == 0
+                        ? "14.03.26, 17:15 - Alex: hallo\n"
+                        : "14.03.26, 17:15 - Bob: hallo\n";
+                return new ByteArrayInputStream(chat.getBytes(StandardCharsets.UTF_8));
+            });
+            find(content, activity.getString(R.string.pick_chat)).performClick();
+            activity.onActivityResult(ChatImport.PICK, Activity.RESULT_OK, new Intent().setData(uri));
+            worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            shadowOf(Looper.getMainLooper()).idle();
+            // Pass one shows the sender picker with Alex.
+            AlertDialog senders = (AlertDialog) ShadowDialog.getLatestDialog();
+            assertNotNull(senders);
+            assertTrue(senders.isShowing());
+            senders.getListView().performItemClick(null, 0, 0);
+            worker.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            shadowOf(Looper.getMainLooper()).idle();
+            // Pass two cannot find Alex in the changed file.
+            assertEquals(activity.getString(R.string.import_sender_missing),
+                    status.getText().toString());
+        }
+    }
+
     @Test @Config(qualifiers = "de-rCH-w360dp-h800dp-mdpi")
     public void germanHeadingsAndRowDescriptions() throws Exception {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
