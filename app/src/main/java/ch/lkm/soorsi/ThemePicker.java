@@ -105,6 +105,12 @@ final class ThemePicker {
 
         @Override public CharSequence getAccessibilityClassName() { return Button.class.getName(); }
 
+        // Nothing in the swatch is a stateful drawable, so a press alone wouldn't redraw it.
+        @Override protected void drawableStateChanged() {
+            super.drawableStateChanged();
+            invalidate();
+        }
+
         @Override protected void onDraw(Canvas c) {
             art.banner(c, getWidth(), getHeight(), KeyArt.Strip.SAMPLE);
             super.onDraw(c);

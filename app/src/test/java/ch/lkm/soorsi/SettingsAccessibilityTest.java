@@ -5,6 +5,7 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Looper;
 import android.view.View;
@@ -12,8 +13,12 @@ import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.EditText;
 import android.widget.ListView;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import com.google.android.material.slider.Slider;
 import java.io.ByteArrayInputStream;
@@ -139,6 +144,53 @@ public class SettingsAccessibilityTest {
             assertTrue(sampleIndex >= 0);
             assertTrue(heightIndex >= 0);
             assertTrue("The demonstration should be visible before the sliders", sampleIndex < heightIndex);
+        }
+    }
+
+    // With the keyboard covering the lower 330 of 800 dp, the sample must end up above it.
+    @Test public void openingTheKeyboardBringsTheTypingSampleIntoView() {
+        try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity main = activity.get();
+            ScrollView scroll = (ScrollView) ((ViewGroup) main.findViewById(android.R.id.content)).getChildAt(0);
+            View sample = main.findViewById(R.id.sample);
+            keyboardInset(scroll, 0);
+            assertEquals(0, scroll.getScrollY());
+            sample.requestFocusFromTouch();
+            assertTrue(sample.isFocused());
+            keyboardInset(scroll, 330);
+            Rect field = new Rect(0, 0, sample.getWidth(), sample.getHeight());
+            scroll.offsetDescendantRectToMyCoords(sample, field);
+            field.offset(0, -scroll.getScrollY());
+            assertTrue("sample " + field, field.top >= 0 && field.bottom <= 800 - 330);
+            // A field above the visible part stays where the user scrolled it.
+            scroll.scrollTo(0, scroll.getScrollY() + 300);
+            int scrolled = scroll.getScrollY();
+            keyboardInset(scroll, 360);
+            assertEquals(scrolled, scroll.getScrollY());
+        }
+    }
+
+    private static void keyboardInset(ScrollView scroll, int height) {
+        int ime = WindowInsetsCompat.Type.ime();
+        ViewCompat.dispatchApplyWindowInsets(scroll, new WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, 24, 0, 24))
+                .setInsets(ime, Insets.of(0, 0, 0, height)).setVisible(ime, height > 0).build());
+        scroll.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY));
+        scroll.layout(0, 0, 360, 800);
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    @Test public void pressingAThemeSwatchRedrawsIt() {
+        try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
+            View swatch = ReflectionHelpers.getField(
+                    ReflectionHelpers.getField(activity.get(), "themes"), "current");
+            shadowOf(Looper.getMainLooper()).idle();
+            for (boolean pressed : new boolean[]{true, false}) {
+                shadowOf(swatch).clearWasInvalidated();
+                swatch.setPressed(pressed);
+                assertTrue("pressed " + pressed, shadowOf(swatch).wasInvalidated());
+            }
         }
     }
 

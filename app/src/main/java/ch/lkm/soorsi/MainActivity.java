@@ -3,6 +3,7 @@ package ch.lkm.soorsi;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
@@ -53,6 +54,16 @@ public final class MainActivity extends Activity {
 
     private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density * n); }
 
+    // Scroll only as far as needed to lift the focused field above the keyboard.
+    private static void revealFocus(ScrollView scroll) {
+        View focus = scroll.findFocus();
+        if (focus == null) return;
+        Rect field = new Rect(0, 0, focus.getWidth(), focus.getHeight());
+        scroll.offsetDescendantRectToMyCoords(focus, field);
+        int hidden = field.bottom - (scroll.getScrollY() + scroll.getHeight() - scroll.getPaddingBottom());
+        if (hidden > 0) scroll.scrollBy(0, hidden);
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -67,6 +78,8 @@ public final class MainActivity extends Activity {
                     | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
             int gutter = Math.max(dp(22), (v.getWidth() - dp(520)) / 2);
             v.setPadding(safe.left + gutter, safe.top + dp(22), safe.right + gutter, safe.bottom + dp(32));
+            // The keyboard only changes the padding, and a ScrollView doesn't follow that by itself.
+            if (insets.isVisible(WindowInsetsCompat.Type.ime())) v.post(() -> revealFocus(scroll));
             return insets;
         });
         scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
