@@ -76,6 +76,7 @@ final class ThemePicker {
     @android.annotation.SuppressLint("AppCompatCustomView")
     private final class Swatch extends TextView {
         private KeyArt art;
+        private final android.graphics.Paint outline = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
         Swatch(KeyTheme theme) {
             super(activity);
@@ -86,6 +87,8 @@ final class ThemePicker {
             setPadding(dp(34), dp(10), dp(34), dp(10));
             setClipToOutline(true);
             setFocusable(true);
+            outline.setStyle(android.graphics.Paint.Style.STROKE);
+            outline.setStrokeWidth(dp(2));
             display(theme);
         }
 
@@ -104,8 +107,15 @@ final class ThemePicker {
 
         @Override protected void onDraw(Canvas c) {
             art.banner(c, getWidth(), getHeight(), KeyArt.Strip.SAMPLE);
-            if (isPressed() || isFocused()) c.drawColor(art.pressedTint());
             super.onDraw(c);
+            // An inset outline in the theme's ink color is a clear focus/press cue
+            // that keeps the resting background and label contrast intact.
+            if (isPressed() || isFocused()) {
+                outline.setColor(art.ink(KeyArt.Face.WORD));
+                float inset = dp(2), radius = dp(10);
+                c.drawRoundRect(inset, inset, getWidth() - inset, getHeight() - inset,
+                        radius, radius, outline);
+            }
         }
     }
 }

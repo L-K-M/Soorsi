@@ -3281,6 +3281,61 @@ public class KeyboardTest {
         }
     }
 
+    private static double relativeLuminance(int color) {
+        double[] channels = new double[3];
+        for (int i = 0; i < 3; i++) {
+            double c = ((color >> (16 - i * 8)) & 0xff) / 255.0;
+            channels[i] = c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    }
+
+    private static double contrastRatio(int a, int b) {
+        double la = relativeLuminance(a), lb = relativeLuminance(b);
+        double lighter = Math.max(la, lb), darker = Math.min(la, lb);
+        return (lighter + 0.05) / (darker + 0.05);
+    }
+
+    private void assertSwatchFocusCueVisible() throws Exception {
+        try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
+            View content = activity.get().findViewById(android.R.id.content);
+            String currentTitle = new Preferences(activity.get()).theme().title;
+            find(content, currentTitle).performClick();
+            AlertDialog picker = (AlertDialog) ShadowDialog.getLatestDialog();
+            shadowOf(Looper.getMainLooper()).idle();
+            View panel = picker.getWindow().getDecorView();
+            for (KeyTheme theme : KeyTheme.values()) {
+                View swatch = find(panel, theme.title);
+                assertNotNull(theme.name(), swatch);
+                KeyArt art = new KeyArt(activity.get(), theme);
+                int background = art.background;
+                int ink = art.ink(KeyArt.Face.WORD);
+                // The focus/press outline uses the theme's ink color. It must be
+                // visible against the background: a distinct color with at least
+                // 3:1 contrast (WCAG non-text UI minimum).
+                assertNotEquals(theme.name() + " outline must differ from background",
+                        background, ink);
+                double outlineContrast = contrastRatio(background, ink);
+                assertTrue(theme.name() + " outline contrast " + outlineContrast,
+                        outlineContrast >= 3.0);
+                // The label text uses the same ink color and must stay readable
+                // at the 4.5:1 body-text threshold.
+                assertTrue(theme.name() + " label contrast " + outlineContrast,
+                        outlineContrast >= 4.5);
+            }
+            picker.dismiss();
+        }
+    }
+
+    @Test public void swatchFocusOutlineVisibleDay() throws Exception {
+        assertSwatchFocusCueVisible();
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-night-mdpi")
+    public void swatchFocusOutlineVisibleNight() throws Exception {
+        assertSwatchFocusCueVisible();
+    }
+
     // Mate XT with a 2048 x 2232 display area at 80% keyboard height.
     @Test @Config(qualifiers="w712dp-h739dp-460dpi")
     public void changingEditorsKeepsTheUnfoldedKeyboardAtOneHeight() {
