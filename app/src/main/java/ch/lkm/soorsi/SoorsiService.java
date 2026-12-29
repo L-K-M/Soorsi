@@ -870,15 +870,25 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         undo = null;
         restoredText = null;
         spaceContext = null;
-        taps.clear();
         if (automaticSpace != null) {
             if (automaticSpace.fresh()) replace(ic, automaticSpace.before(), " ", "");
             else if (automaticSpace.domain()) joinDomain(ic, automaticSpace, "");
         }
         automaticSpace = null;
+        boolean noAction = action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED;
+        // A line break written as text ends the word like a space does, so the last
+        // word can still be corrected here, with its tap evidence still in place. Fields
+        // with their own action (Send, Go, Search, Done) and restricted fields never
+        // rewrite the word.
+        if (predict && noAction && multiLine && finishWord(ic, "\n", false, null, before(ic))) {
+            taps.clear();
+            typedWord = "";
+            changed(true);
+            return;
+        }
+        taps.clear();
         if (!typedWord.isEmpty() && canRemember(before(ic)) && safeFollowing(ic) != null) remember();
         typedWord = "";
-        boolean noAction = action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED;
         // Some apps send the message on a hardware Enter, so write the line break as text.
         if (noAction || !ic.performEditorAction(action)) {
             if (multiLine) ic.commitText("\n", 1);

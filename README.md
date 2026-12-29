@@ -42,7 +42,7 @@ Fold the phone and the keys come back together. You can also adjust the keyboard
 
 ## How autocorrection works
 
-If you type `wvag` with **v** close to **h** and **g** close to **t**, Soorsi can suggest **what**. Press Space or type punctuation and it makes the correction if **what** is the clear winner.
+If you type `wvag` with **v** close to **h** and **g** close to **t**, Soorsi can suggest **what**. Press Space or type punctuation — or Enter in a multiline field — and it makes the correction if **what** is the clear winner.
 
 Only neighbouring keys can substitute for each other. In words of four letters or more, Soorsi can correct two near misses. Shorter words need closer taps. It also checks for swapped letters, repeated taps and a single missing or extra letter, and leaves known words alone.
 

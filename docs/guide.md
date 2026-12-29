@@ -15,7 +15,7 @@ You can leave out an umlaut while typing. For example, type `Lozarn` to see **Lo
 
 To change an earlier word, tap inside it or select the whole word. The suggestion bar offers alternatives, even for words Soorsi already recognizes. Tap one to replace the word and keep the surrounding spaces and punctuation. Selecting part of a word or several words brings up the [editing buttons](#clipboard-and-editing) instead.
 
-When you tap near the edge of a letter, Soorsi also considers nearby keys. On the regular layout, if you type `wvag` with **v** just below **h** and **g** just below **t**, Soorsi can correct it to `what` when you press Space. You can still tap the suggestion with **Fix common typos** and **Learn as I type** turned off.
+When you tap near the edge of a letter, Soorsi also considers nearby keys. On the regular layout, if you type `wvag` with **v** just below **h** and **g** just below **t**, Soorsi can correct it to `what` when you press Space. You can still tap the suggestion with **Fix common typos** and **Learn as I type** turned off. In a multiline field, Enter corrects the last word too when the field takes the line break as text; in a Send or Search field Enter never rewrites the word.
 
 - Slide to another letter or digit before lifting your finger to change the key. Press Backspace or Enter directly to use it.
 - Hold Backspace to delete faster. Double-tap or hold Shift for Caps Lock.
@@ -29,7 +29,7 @@ With TalkBack or Switch Access, the same gestures are available as actions. Back
 All four switches are on by default. You can change them independently in Soorsi.
 
 - **Space after punctuation** adds a space after a period, comma, question mark, exclamation mark, colon or semicolon at the end of a message. Pressing space yourself won’t double it. Punctuation stays together in `?!` and `...`, as do digits in `3.14`, `4,50` and `12:30`.
-- **Fix common typos** checks the word when you type a space or punctuation. For example, `vool!` becomes `cool!`. Press Backspace immediately to undo the correction. You can then press space or punctuation again to keep your spelling this time.
+- **Fix common typos** checks the word when you type a space or punctuation, or Enter in a multiline field. For example, `vool!` becomes `cool!`. Press Backspace immediately to undo the correction. You can then press space or punctuation again to keep your spelling this time.
 - **Key vibration** controls feedback when tapping, holding or sliding across keys.
 - **Learn as I type** remembers unfamiliar words you finish three times. You can turn learning off and still use the words you saved.
 
