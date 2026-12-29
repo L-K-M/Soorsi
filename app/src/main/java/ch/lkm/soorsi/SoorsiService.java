@@ -72,6 +72,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     private Slip slip;
     private String offeredSlip;
     private static final int MAX_WORD = 40;
+    // Held Backspace repeats from 64 ms down to 28 ms. Each deletion used to ask the editor for
+    // its capitalisation and its text. During a burst only the Delete keys go out, and one
+    // round of questions follows when the deletions pause.
+    private static final long DELETE_BURST_MS = 100, DELETE_SETTLE_MS = 120;
+    private long lastDelete;
+    private boolean settling;
+    private final Runnable settle = this::settled;
 
     // The editor may move the cursor or change either half of the word while
     // the suggestion strip is on screen. Check the snapshot again before editing.
@@ -325,6 +332,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         revisiting = false;
         personal = Vocabulary.EMPTY;
         main.removeCallbacks(refresh);
+        main.removeCallbacks(settle);
+        settling = false;
         if (board != null) {
             board.cancelGesture();
             board.clearSuggestions();
@@ -345,12 +354,13 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         if (active) board.setSelection(start != end);
         // Refresh once on release, including when a drag is extending a selection.
         if (movingCursor) return;
-        if (active && capsMode != 0) board.followCursor(shouldCapitalize());
+        boolean deleted = deleting;
+        deleting = false;
+        // The capitalisation of a burst of deletions arrives with the refresh after it.
+        if (active && capsMode != 0 && !(deleted && settling)) board.followCursor(shouldCapitalize());
         // A deletion is not a revisit. The selection update of a Backspace looks
         // exactly like a deliberate step to the left, but the writer is still
         // typing the word, so it keeps its completions and its tap evidence.
-        boolean deleted = deleting;
-        deleting = false;
         revisiting = wordEdit != null || start != end || start < oldStart || start > oldStart + 1;
         if (deleted && start == end && start == oldStart - 1) revisiting = wordEdit != null;
         if (active && start != end) {
@@ -371,6 +381,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
 
     @Override public void requestPredictions() {
         main.removeCallbacks(refresh);
+        // A burst of deletions brings its own refresh when it ends.
+        if (settling) return;
         if (active && board.wantsSuggestions() && model != null) main.post(refresh);
     }
 
@@ -576,6 +588,8 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
     // A boundary edit at a verified cursor leaves the text to its right unchanged.
     // Reuse the result for display only. A later replacement still verifies both ends.
     private void changed(boolean checkCaps, String after, boolean checkedBoundary) {
+        main.removeCallbacks(settle);
+        settling = false;
         offeredFor = null;
         wordEdit = null;
         offeredSlip = null;
@@ -798,7 +812,9 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         }
     }
 
-    @Override public void backspace() {
+    @Override public void backspace() { backspace(false); }
+
+    @Override public void backspace(boolean repeating) {
         slip = null;
         InputConnection ic = getCurrentInputConnection();
         if (!active || ic == null) return;
@@ -818,12 +834,32 @@ public final class SoorsiService extends InputMethodService implements Keyboard.
         else if (!typedWord.isEmpty()) typedWord = typedWord.substring(0, typedWord.length() - 1);
         automaticSpace = null;
         spaceContext = null;
+        boolean burst = false;
         if (!restored) {
             if (learning() && learner.hasPendingWords()) undoBoundaryLearning(ic);
+            // Decided before the editor hears of the deletion, because its selection update
+            // belongs to the burst too.
+            burst = repeating && SystemClock.uptimeMillis() - lastDelete < DELETE_BURST_MS;
+            if (burst) defer();
             sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
             if (partialDomain) automaticSpace = pending.shortened();
+            lastDelete = SystemClock.uptimeMillis();
         }
-        changed(true);
+        if (!burst) changed(true);
+    }
+
+    // Wait for the deletions to pause before asking the editor anything again. The strip
+    // keeps what it shows; a tap on it still checks the editor before changing a word.
+    private void defer() {
+        main.removeCallbacks(refresh);
+        main.removeCallbacks(settle);
+        settling = true;
+        main.postDelayed(settle, DELETE_SETTLE_MS);
+    }
+
+    // A spacebar drag that starts within the pause asks nothing until it is released.
+    private void settled() {
+        if (!movingCursor) changed(true);
     }
 
     private static boolean blank(char c) {

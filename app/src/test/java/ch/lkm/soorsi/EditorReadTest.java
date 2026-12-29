@@ -1,10 +1,15 @@
 package ch.lkm.soorsi;
 
 import static org.junit.Assert.*;
+import static android.view.View.MeasureSpec.*;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.Activity;
+import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -14,6 +19,7 @@ import android.view.inputmethod.InputConnectionWrapper;
 import android.widget.EditText;
 import android.widget.TextView;
 
+import java.time.Duration;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -262,5 +268,156 @@ public class EditorReadTest {
         ime.onUpdateSelection(cursor, cursor, 1, 1, -1, -1);
         settle();
         assertOneBoundaryRead();
+    }
+
+    // Applies Delete to the unattached editor and reports the selection afterwards, as a
+    // field does on a phone.
+    private void deletionsReachTheEditor() {
+        Handler main = new Handler(Looper.getMainLooper());
+        ReflectionHelpers.setField(ime, "mStartedInputConnection", new InputConnectionWrapper(connection, true) {
+            int cursor = editor.length();
+
+            @Override public boolean sendKeyEvent(KeyEvent event) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_DEL) {
+                    Editable text = editor.getEditableText();
+                    if (text.length() > 0) text.delete(text.length() - 1, text.length());
+                    int[] at = {cursor, cursor, text.length()};
+                    cursor = text.length();
+                    main.post(() -> ime.onUpdateSelection(at[0], at[1], at[2], at[2], -1, -1));
+                    return true;
+                }
+                return super.sendKeyEvent(event);
+            }
+        });
+    }
+
+    // The repeating delete reschedules itself, so the clock must move in small steps.
+    private void hold(long totalMs) {
+        for (int tick = 0; tick * 25 < totalMs; tick++) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(25));
+    }
+
+    private void touchAt(View key, int action, float x, float y) {
+        MotionEvent event = MotionEvent.obtain(10, 10, action, x, y, 0);
+        key.dispatchTouchEvent(event);
+        event.recycle();
+    }
+
+    private View eraseKey() {
+        View erase = find(keyboard, ime.getString(R.string.backspace));
+        erase.measure(makeMeasureSpec(360, EXACTLY), makeMeasureSpec(0, UNSPECIFIED));
+        erase.layout(0, 0, 360, erase.getMeasuredHeight());
+        return erase;
+    }
+
+    private String strip() {
+        ViewGroup bar = (ViewGroup) keyboard.getChildAt(0);
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < bar.getChildCount(); i++) text.append(((TextView) bar.getChildAt(i)).getText());
+        return text.toString();
+    }
+
+    // Held Backspace repeats from 64 ms down to 28 ms. Before the pause each deletion asked
+    // the editor five times, about 175 synchronous questions a second on the thread that
+    // also has to draw the next frame.
+    @Test public void aHeldBackspaceAsksTheEditorOnceTheDeletionsPause() {
+        // Sentence capitalisation is the common chat case, and the one that asks for the caps mode.
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        ime.onStartInputView(info, true);
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            ime.type("Hoi zäme");
+            settle();
+            deletionsReachTheEditor();
+            View erase = eraseKey();
+            connection.reset();
+            touchAt(erase, MotionEvent.ACTION_DOWN, 10, 15);
+            // 380 ms pass before the first deletion. It asks as a tap does: the caps mode
+            // twice, once before its selection update and once with it, and the text once.
+            hold(420);
+            assertEquals("Hoi zäm", editor.getText().toString());
+            assertEquals(connection.toString(), 5, connection.total());
+            String shown = strip();
+            connection.reset();
+            // While the key repeats, only Delete goes out and the strip keeps what it showed.
+            hold(280);
+            int deleted = 8 - editor.length();
+            assertTrue("the hold deleted " + deleted + " characters", deleted >= 5);
+            assertEquals(connection.toString(), 0, connection.total());
+            assertEquals(shown, strip());
+            touchAt(erase, MotionEvent.ACTION_UP, 10, 15);
+            // The pause brought one round of questions, and with it the strip for what is left.
+            hold(150);
+            assertEquals(connection.toString(), 4, connection.total());
+            assertEquals(1, connection.before);
+            assertEquals(1, connection.selected);
+            assertEquals(1, connection.after);
+            assertEquals(1, connection.caps);
+            assertNotEquals(shown, strip());
+        }
+    }
+
+    @Test public void theCapitalisationAfterAHeldDeletionArrivesWithThePause() {
+        info.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
+        ime.onStartInputView(info, true);
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            // A small letter in the second word, because an editor keeps capitals on after a
+            // single capital one, as in "J. K. Rowling".
+            ime.type("Hoi. zä");
+            // The editor's update after the last letter, which takes the capitals back down.
+            ime.onUpdateSelection(7, 7, 7, 7, -1, -1);
+            settle();
+            assertFalse(keyboard.uppercase());
+            deletionsReachTheEditor();
+            View erase = eraseKey();
+            // 380 ms pass before the first deletion; the second follows 64 ms later.
+            touchAt(erase, MotionEvent.ACTION_DOWN, 10, 15);
+            hold(490);
+            assertEquals("Hoi. ", editor.getText().toString());
+            touchAt(erase, MotionEvent.ACTION_UP, 10, 15);
+            connection.reset();
+            // The second deletion asked nothing, so the capitals are not on yet.
+            assertFalse(keyboard.uppercase());
+            hold(150);
+            // Sentence capitals and the words after hoi arrive with the refresh after the burst.
+            assertTrue(keyboard.uppercase());
+            assertEquals(connection.toString(), 4, connection.total());
+            assertEquals(1, connection.before);
+            assertEquals(1, connection.caps);
+            assertTrue(strip(), strip().startsWith("Zäme"));
+        }
+    }
+
+    @Test public void aPauseInAHeldDeletionRefreshesAndTheNextDeletionAsksAgain() {
+        try (var activity = Robolectric.buildActivity(Activity.class).setup()) {
+            activity.get().setContentView(keyboard);
+            ime.type("abcdefgh");
+            settle();
+            deletionsReachTheEditor();
+            View erase = eraseKey();
+            connection.reset();
+            touchAt(erase, MotionEvent.ACTION_DOWN, 10, 15);
+            hold(500);
+            assertEquals("abcdef", editor.getText().toString());
+            // Sliding off stops the repeat. The pause brings its refresh: this field has no
+            // capitalisation to ask for, so that is the three text queries.
+            assertEquals(connection.toString(), 3, connection.total());
+            connection.reset();
+            touchAt(erase, MotionEvent.ACTION_MOVE, 10, -100);
+            hold(150);
+            assertEquals(connection.toString(), 3, connection.total());
+            // Coming back restarts the repeat. More than 100 ms passed, so that deletion is
+            // handled like a tap and the following ones wait again.
+            connection.reset();
+            touchAt(erase, MotionEvent.ACTION_MOVE, 10, 15);
+            hold(70);
+            assertEquals("abcde", editor.getText().toString());
+            assertEquals(connection.toString(), 3, connection.total());
+            connection.reset();
+            hold(60);
+            assertEquals("abcd", editor.getText().toString());
+            assertEquals(connection.toString(), 0, connection.total());
+            touchAt(erase, MotionEvent.ACTION_UP, 10, 15);
+        }
     }
 }

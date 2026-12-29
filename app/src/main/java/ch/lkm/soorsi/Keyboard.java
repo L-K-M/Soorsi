@@ -37,6 +37,8 @@ final class Keyboard extends LinearLayout {
         void type(String text);
         default void type(String text, List<SwissKeys.Neighbour> nearby) { type(text); }
         void backspace();
+        // The held key repeating. It may put work off that a deliberate tap does at once.
+        default void backspace(boolean repeating) { backspace(); }
         void deleteWord();
         void enter();
         void choose(String word);
@@ -1048,7 +1050,7 @@ final class Keyboard extends LinearLayout {
                 armed = false;
                 if (!isPressed() || !isAttachedToWindow()) return;
                 consumed = true;
-                listener.backspace();
+                listener.backspace(true);
                 if (haptic) performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                 // After the initial delay, repeat from 64ms and accelerate towards 28ms.
                 repeatDelay = repeatDelay > 70 ? 64 : Math.max(28, repeatDelay - 6);
