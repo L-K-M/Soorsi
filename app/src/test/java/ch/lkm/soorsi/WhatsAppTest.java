@@ -79,24 +79,51 @@ public class WhatsAppTest {
         assertEquals(WhatsApp.read(plain(CHAT), "Alex"),
                 WhatsApp.read(zip("photo.jpg", "_chat.txt", "another.jpg"), "Alex"));
         // Two text files in one archive: ambiguous.
-        IOException ambiguous = assertThrows(IOException.class,
+        WhatsApp.ParseException ambiguous = assertThrows(WhatsApp.ParseException.class,
                 () -> WhatsApp.read(zip("a.txt", "b.txt"), null));
-        assertEquals(WhatsApp.ERROR_AMBIGUOUS, ambiguous.getMessage());
-        // No text file at all, or no recognizable messages: no matching chat.
-        IOException noText = assertThrows(IOException.class,
+        assertEquals(WhatsApp.ParseException.Reason.AMBIGUOUS, ambiguous.reason);
+        // No text file at all: no messages found.
+        WhatsApp.ParseException noText = assertThrows(WhatsApp.ParseException.class,
                 () -> WhatsApp.read(zip("a.jpg"), null));
-        assertEquals(WhatsApp.ERROR_NO_MATCH, noText.getMessage());
-        IOException noChat = assertThrows(IOException.class,
+        assertEquals(WhatsApp.ParseException.Reason.NO_MESSAGES, noText.reason);
+        // No recognizable messages in a plain file: no messages found.
+        WhatsApp.ParseException noChat = assertThrows(WhatsApp.ParseException.class,
                 () -> WhatsApp.read(plain("just words"), null));
-        assertEquals(WhatsApp.ERROR_NO_MATCH, noChat.getMessage());
+        assertEquals(WhatsApp.ParseException.Reason.NO_MESSAGES, noChat.reason);
         assertThrows(IOException.class, () -> WhatsApp.read(plain("PK"), null));
     }
 
-    @Test public void tooLargeHasItsOwnMessage() {
+    @Test public void missingSenderIsDistinctFromNoMessages() {
+        // Pass one discovers senders; pass two with an unknown sender must say so.
+        WhatsApp.ParseException missing = assertThrows(WhatsApp.ParseException.class,
+                () -> WhatsApp.read(plain(CHAT), "Nobody"));
+        assertEquals(WhatsApp.ParseException.Reason.SENDER_MISSING, missing.reason);
+        // Pass one with no recognizable messages at all is a different reason.
+        WhatsApp.ParseException empty = assertThrows(WhatsApp.ParseException.class,
+                () -> WhatsApp.read(plain("just words"), null));
+        assertEquals(WhatsApp.ParseException.Reason.NO_MESSAGES, empty.reason);
+    }
+
+    @Test public void rawFileTooLargeHasItsOwnReason() {
         byte[] big = new byte[16 * 1024 * 1024 + 1];
-        IOException tooLarge = assertThrows(IOException.class,
+        WhatsApp.ParseException tooLarge = assertThrows(WhatsApp.ParseException.class,
                 () -> WhatsApp.read(new ByteArrayInputStream(big), null));
-        assertEquals(WhatsApp.ERROR_TOO_LARGE, tooLarge.getMessage());
+        assertEquals(WhatsApp.ParseException.Reason.FILE_TOO_LARGE, tooLarge.reason);
+    }
+
+    @Test public void inflatedZipBudgetHasItsOwnReason() throws Exception {
+        // A small raw file whose decompressed text exceeds the 16 MB budget must not
+        // claim the raw file is too large.
+        var bytes = new java.io.ByteArrayOutputStream();
+        try (var zip = new java.util.zip.ZipOutputStream(bytes)) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("_chat.txt"));
+            byte[] chunk = new byte[1024 * 1024];
+            for (int i = 0; i < 17; i++) zip.write(chunk);
+            zip.closeEntry();
+        }
+        WhatsApp.ParseException inflated = assertThrows(WhatsApp.ParseException.class,
+                () -> WhatsApp.read(new ByteArrayInputStream(bytes.toByteArray()), null));
+        assertEquals(WhatsApp.ParseException.Reason.INFLATED_TOO_LARGE, inflated.reason);
     }
 
     @Test public void chatNoticesAreNotLearned() throws Exception {

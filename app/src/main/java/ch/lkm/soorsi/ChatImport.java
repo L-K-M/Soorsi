@@ -138,21 +138,30 @@ final class ChatImport {
                     }
                     else review(result.words(), false);
                 });
-            } catch (IOException | RuntimeException e) {
-                // Providers can include private document names in exception messages.
-                // Only the stable WhatsApp error constants are matched; anything else
-                // gets the generic message so no provider detail leaks into the UI.
-                int reason = switch (e.getMessage() == null ? "" : e.getMessage()) {
-                    case WhatsApp.ERROR_TOO_LARGE -> R.string.import_too_large;
-                    case WhatsApp.ERROR_AMBIGUOUS -> R.string.import_ambiguous;
-                    case WhatsApp.ERROR_NO_MATCH -> R.string.import_no_messages;
-                    default -> R.string.no_chat;
+            } catch (WhatsApp.ParseException e) {
+                // Typed parser failure: map the reason to a specific, accurate message.
+                int reason = switch (e.reason) {
+                    case FILE_TOO_LARGE -> R.string.import_too_large;
+                    case INFLATED_TOO_LARGE -> R.string.import_inflated_too_large;
+                    case AMBIGUOUS -> R.string.import_ambiguous;
+                    case NO_MESSAGES -> R.string.import_no_messages;
+                    case SENDER_MISSING -> R.string.import_sender_missing;
                 };
                 activity.runOnUiThread(() -> {
                     if (closed || activity.isFinishing()) return;
                     finishReading();
                     release();
                     message(reason);
+                });
+            } catch (IOException | RuntimeException e) {
+                // External/provider failure. Keep the generic message so no provider
+                // detail (which can include private document names) leaks into the UI,
+                // even if the exception text happens to match one of our reasons.
+                activity.runOnUiThread(() -> {
+                    if (closed || activity.isFinishing()) return;
+                    finishReading();
+                    release();
+                    message(R.string.no_chat);
                 });
             }
         });
