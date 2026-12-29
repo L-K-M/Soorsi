@@ -496,6 +496,18 @@ public class KeyboardTest {
         editor.setSelection(0);
         typeKeys("Note: 12: next");
         assertEquals("Note: 12: next", editor.getText().toString());
+        editor.setText("");
+        editor.setSelection(0);
+        typeKeys("-5,");
+        assertEquals("-5,", editor.getText().toString());
+        typeKeys("50");
+        assertEquals("-5,50", editor.getText().toString());
+        editor.setText("");
+        editor.setSelection(0);
+        typeKeys("+5:");
+        assertEquals("+5:", editor.getText().toString());
+        typeKeys("30");
+        assertEquals("+5:30", editor.getText().toString());
     }
 
     @Test public void dottedEmailLocalPartsStayTogetherInChatFields() {

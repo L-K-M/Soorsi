@@ -43,7 +43,11 @@ record AutoSpace(String before, String suffix, String local) {
         // A bare digit token before a comma or colon is a numeric separator (3,14 / 12:30),
         // not sentence punctuation. Skip the space so the intermediate state stays clean;
         // a following digit just extends the number and an explicit space still works.
-        if ((mark.equals(",") || mark.equals(":")) && token.chars().allMatch(Character::isDigit)) return false;
+        // An optional sign (-5, +5) is part of the number, not a separate token.
+        if (mark.equals(",") || mark.equals(":")) {
+            String digits = token.startsWith("-") || token.startsWith("+") ? token.substring(1) : token;
+            if (!digits.isEmpty() && digits.chars().allMatch(Character::isDigit)) return false;
+        }
         if (mark.equals(":")) {
             return switch (token) {
                 case "http", "https", "ftp", "mailto" -> false;
