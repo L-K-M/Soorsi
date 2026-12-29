@@ -147,6 +147,38 @@ public class SettingsAccessibilityTest {
         }
     }
 
+    // The height slider resizes the open keyboard. The page must not run away from the finger on it,
+    // even if a field further down still has the focus.
+    @Test public void resizingTheKeyboardLeavesThePageWhereTheUserScrolledIt() {
+        try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity main = activity.get();
+            ScrollView scroll = (ScrollView) ((ViewGroup) main.findViewById(android.R.id.content)).getChildAt(0);
+            View spelling = main.findViewById(R.id.spelling);
+            keyboardInset(scroll, 0);
+            spelling.requestFocusFromTouch();
+            keyboardInset(scroll, 330);
+            int opened = scroll.getScrollY();
+            assertTrue("opening the keyboard shows the field", opened > 0);
+            scroll.scrollTo(0, 0);
+            keyboardInset(scroll, 360);
+            assertEquals(0, scroll.getScrollY());
+            // A field that is still in view stays in view above the larger keyboard.
+            scroll.scrollTo(0, opened);
+            keyboardInset(scroll, 330);
+            keyboardInset(scroll, 360);
+            Rect field = new Rect(0, 0, spelling.getWidth(), spelling.getHeight());
+            scroll.offsetDescendantRectToMyCoords(spelling, field);
+            field.offset(0, -scroll.getScrollY());
+            assertTrue("spelling " + field, field.top >= 0 && field.bottom <= 800 - 360);
+            // Closing and opening the keyboard brings the field back.
+            scroll.scrollTo(0, 0);
+            keyboardInset(scroll, 0);
+            assertEquals(0, scroll.getScrollY());
+            keyboardInset(scroll, 330);
+            assertTrue(scroll.getScrollY() > 0);
+        }
+    }
+
     // With the keyboard covering the lower 330 of 800 dp, the sample must end up above it.
     @Test public void openingTheKeyboardBringsTheTypingSampleIntoView() {
         try (var activity = Robolectric.buildActivity(MainActivity.class).setup()) {

@@ -11,6 +11,10 @@ Use the remaining ideas as a backlog and the tests as the record of current beha
 Copywraith. The duplicates #96, #97, #100, #101 and #103 were closed. Tests that
 only they had moved into the versions we kept.
 
+0.14.0 was tagged but not published. A last check found that the settings page ran off while a
+finger dragged the keyboard height, if a field further down had the focus. 0.14.1 fixes that and
+is otherwise the same.
+
 ### Decisions when combining them
 
 - **`e.g.` and `i.e.`** (#98) keep the automatic space after the first dot, because a lone `i.`
@@ -25,7 +29,8 @@ only they had moved into the versions we kept.
 - **A capital `I`** (#108) puts English followers first. A dialect sentence that starts with
   `I de` now shows `de` in second place. Automatic correction is not affected.
 - **The typing sample** (#105) sits above the size sliders. The settings page scrolls a focused
-  field above the keyboard. The sliders are then behind the keyboard until you scroll.
+  field above the keyboard when it opens. The sliders are then behind the keyboard until you
+  scroll. After that the page stays put, even if the keyboard changes its height.
 - **Held Backspace and the Shift slide** (#112, #110) both finish work when a key is released.
   `EditorReadTest` slides from Shift right after a held deletion, also with a second thumb.
 
@@ -38,6 +43,9 @@ the theme dialog with a D-pad.
 
 ### Additional work
 
+- **Reads during a held Backspace.** #112 leaves only Delete keys in a burst, except while new
+  words wait to be learned: `undoBoundaryLearning()` then still reads the selection and the text
+  before the cursor for every repeat. Collect the deleted boundaries and settle them once.
 - **Spacing when replacing a selection.** Select `wor` at the end of
   `hello wor` and tap a period. Decide when to add a following space based
   on the resulting text. Cover text on the right, existing whitespace,

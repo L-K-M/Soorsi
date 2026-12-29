@@ -47,6 +47,7 @@ public final class MainActivity extends Activity {
     private ChipGroup vocabulary;
     private TextInputEditText spelling;
     private InputMethodManager imm;
+    private boolean keyboardOpen;
     private static final String STATE_SPELLING_OPEN = "spelling_open";
     private static final String STATE_SPELLING_FROM = "spelling_from";
     private static final String STATE_SPELLING_TO = "spelling_to";
@@ -54,13 +55,18 @@ public final class MainActivity extends Activity {
 
     private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density * n); }
 
-    // Scroll only as far as needed to lift the focused field above the keyboard.
-    private static void revealFocus(ScrollView scroll) {
+    // How far the focused field reaches below the visible part of the page.
+    private static int hiddenBelow(ScrollView scroll) {
         View focus = scroll.findFocus();
-        if (focus == null) return;
+        if (focus == null) return 0;
         Rect field = new Rect(0, 0, focus.getWidth(), focus.getHeight());
         scroll.offsetDescendantRectToMyCoords(focus, field);
-        int hidden = field.bottom - (scroll.getScrollY() + scroll.getHeight() - scroll.getPaddingBottom());
+        return field.bottom - (scroll.getScrollY() + scroll.getHeight() - scroll.getPaddingBottom());
+    }
+
+    // Scroll only as far as needed to lift the focused field above the keyboard.
+    private static void revealFocus(ScrollView scroll) {
+        int hidden = hiddenBelow(scroll);
         if (hidden > 0) scroll.scrollBy(0, hidden);
     }
 
@@ -77,9 +83,14 @@ public final class MainActivity extends Activity {
             var safe = insets.getInsets(WindowInsetsCompat.Type.systemBars()
                     | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
             int gutter = Math.max(dp(22), (v.getWidth() - dp(520)) / 2);
-            v.setPadding(safe.left + gutter, safe.top + dp(22), safe.right + gutter, safe.bottom + dp(32));
             // The keyboard only changes the padding, and a ScrollView doesn't follow that by itself.
-            if (insets.isVisible(WindowInsetsCompat.Type.ime())) v.post(() -> revealFocus(scroll));
+            // While the keyboard is open, a field that the user scrolled away from stays where it is.
+            // Otherwise the page would run off while a finger drags the keyboard height.
+            boolean open = insets.isVisible(WindowInsetsCompat.Type.ime());
+            boolean follow = open && (!keyboardOpen || hiddenBelow(scroll) <= 0);
+            keyboardOpen = open;
+            v.setPadding(safe.left + gutter, safe.top + dp(22), safe.right + gutter, safe.bottom + dp(32));
+            if (follow) v.post(() -> revealFocus(scroll));
             return insets;
         });
         scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
