@@ -70,11 +70,11 @@
     <string name="import_limit">Dieser Chat überschreitet die Importgrenze. Nur ein Teil wird angezeigt.</string>
     <string name="sender">Welcher Name gehört dir?</string>
     <string name="no_chat">Chat nicht lesbar. Wähle einen WhatsApp-Export ohne Medien bis 16 MB mit einer UTF-8-Textdatei.</string>
-    <string name="import_too_large">Die Exportdatei ist zu gross. Wähle eine Datei bis 16 MB.</string>
-    <string name="import_inflated_too_large">Der entpackte Chat ist zu gross. Wähle einen kleineren Export.</string>
-    <string name="import_ambiguous">Das Archiv enthält mehrere Textdateien. Wähle einen Export mit genau einem Chat.</string>
-    <string name="import_no_messages">Keine WhatsApp-Nachrichten gefunden. Wähle einen Chat-Export in einem unterstützten Format.</string>
-    <string name="import_sender_missing">Dieser Absender ist nicht im Export. Geh zurück und wähle einen anderen Chat.</string>
+    <string name="import_too_large">Dieser Export ist grösser als 16 MB. Exportiere den Chat noch einmal ohne Medien.</string>
+    <string name="import_inflated_too_large">Entpackt ist dieser Export zu gross. Exportiere den Chat ohne Medien oder wähle einen kürzeren.</string>
+    <string name="import_ambiguous">Dieses Archiv enthält mehrere Textdateien. Wähle einen Export mit genau einem Chat.</string>
+    <string name="import_no_messages">In dieser Datei waren keine WhatsApp-Nachrichten zu finden. Wähle einen aus WhatsApp exportierten Chat.</string>
+    <string name="import_sender_missing">Dieser Name kommt in der Datei nicht mehr vor. Wähle den Chat noch einmal.</string>
     <string name="no_picker">Auf diesem Gerät ist keine Dateiauswahl verfügbar.</string>
     <string name="no_words">Kein Wort kam in drei verschiedenen Nachrichten dieses Absenders vor.</string>
     <string name="review_title">Wörter zum Lernen auswählen</string>
