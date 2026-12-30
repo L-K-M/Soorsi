@@ -3,6 +3,7 @@ package ch.lkm.soorsi;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
@@ -16,6 +17,8 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.util.TypedValue;
 import android.view.accessibility.AccessibilityManager;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -96,8 +99,10 @@ final class Keyboard extends LinearLayout {
     private final Key clipboard;
     private ClipPanel panel;
     private final List<Key> letters = new ArrayList<>();
-    private int rowHeight, digitHeight, suggestionHeight, maxHeight;
+    private int rowHeight, digitHeight, suggestionHeight, maxHeight, heightPercent;
     private int leftSpacing, rightSpacing, bottomSpacing;
+    // How much of the bottom the system bar covers. The keys stay above it.
+    private int systemBar;
     private KeyArt art;
     private final LinearLayout bar;
     private final SplitPad pad;
@@ -192,7 +197,10 @@ final class Keyboard extends LinearLayout {
 
     // Resize the existing rows so changing height preserves shift, layer and predictions.
     void applyHeight(int percent) {
-        int h = getResources().getConfiguration().screenHeightDp;
+        heightPercent = percent;
+        // A bar that covers this view is part of the screen height, but not free for keys or the editor.
+        int h = getResources().getConfiguration().screenHeightDp
+                - Math.round(systemBar / getResources().getDisplayMetrics().density);
         int letters = h < 400 ? 35 : h < 500 ? 40 : h < 650 ? 48 : 54;
         int digits = h < 400 ? 32 : h < 500 ? 36 : 48;
         int suggestions = h < 500 ? 38 : 50;
@@ -222,7 +230,7 @@ final class Keyboard extends LinearLayout {
         // same height on every layer. Weighted rows share the actual space, so a
         // shorter window never pushes Enter off screen.
         int rows = suggestionHeight + digitHeight + 4 * rowHeight;
-        int height = resolveSize(Math.min(rows + bottomSpacing, maxHeight), heightSpec);
+        int height = resolveSize(Math.min(rows + bottomSpacing, maxHeight) + systemBar, heightSpec);
 
         // Limit the gaps only for this measurement. Keep 24 dp per letter where
         // possible and preserve the requested left/right balance when folding.
@@ -236,8 +244,8 @@ final class Keyboard extends LinearLayout {
         }
         // Give up bottom spacing before shrinking below the minimum row heights.
         int minRows = 4 * dp(MIN_ROW_DP) + dp(MIN_DIGIT_DP) + dp(MIN_SUGGESTION_DP);
-        int bottom = Math.min(bottomSpacing, Math.max(0, height - minRows));
-        setPadding(left, 0, right, bottom);
+        int bottom = Math.min(bottomSpacing, Math.max(0, height - systemBar - minRows));
+        setPadding(left, 0, right, bottom + systemBar);
         int width = MeasureSpec.getSize(widthSpec);
         int available = width - left - right;
         split = MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && width >= dp(SPLIT_WIDTH_DP)
@@ -254,6 +262,37 @@ final class Keyboard extends LinearLayout {
             }
         }
         super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        // The window reports its bars only when they change, or on request.
+        requestApplyInsets();
+        tintSystemBar();
+    }
+
+    // Since Android 15 the keyboard's window reaches behind the system bar. Without this room, the
+    // buttons that hide and switch the keyboard lie on the bottom row and take its taps. With gesture
+    // navigation the bar counts as a caption bar and is twice as high as the navigation bar.
+    // Older versions keep the whole view above the bar.
+    @Override public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            int covered = insets.getInsets(WindowInsets.Type.systemBars()).bottom;
+            if (covered != systemBar) {
+                systemBar = covered;
+                applyHeight(heightPercent);
+            }
+        }
+        return super.onApplyWindowInsets(insets);
+    }
+
+    // The bar shows the keyboard's background, so its icons must stand out from that.
+    private void tintSystemBar() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return;
+        WindowInsetsController window = getWindowInsetsController();
+        if (window == null) return;
+        int darkIcons = WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        window.setSystemBarsAppearance(Color.luminance(art.background) > .5f ? darkIcons : 0, darkIcons);
     }
 
     int rowCount() { return getChildCount() - 1; }
@@ -316,6 +355,7 @@ final class Keyboard extends LinearLayout {
         if (theme == art.theme) return;
         art = new KeyArt(getContext(), theme);
         setBackgroundColor(art.background);
+        tintSystemBar();
         updateBar();
         pad.invalidate();
         style(this);

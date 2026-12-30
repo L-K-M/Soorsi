@@ -23,6 +23,23 @@ Do not use a toast in the keyboard. Tried in the emulator with another app in fr
 
 Robolectric shows every toast, so the tests could not notice either.
 
+## The system bar below the keys
+
+Since Android 15 the window of a keyboard with this target SDK reaches down behind the system bar.
+Up to 0.14.1 the bar therefore lay on the bottom row. With gesture navigation its icon for switching
+keyboards covered the middle of Enter. With three buttons the whole row was covered, with Home on
+the spacebar.
+
+`Keyboard` now keeps that room free below the keys and counts it out of the screen height, so rows
+and text field get the same space as on Android 14. The bar shows the background of the theme, and
+its icons turn dark on light themes. Measured in the emulator on Android 14, 15 and 16:
+
+- With gestures the bar is a `captionBar()` of 48 dp. `navigationBars()` says 24 dp. Use `systemBars()`.
+- With three buttons it is a `navigationBars()` of 48 dp. In landscape on a phone the window ends
+  beside the buttons, and nothing is covered.
+- Up to Android 14 the window keeps the view above the bar by itself, and the view hears nothing of it.
+- In landscape the window also starts beside the camera cutout, on all three.
+
 ## Review of 29 December 2026
 
 0.14.0 contains #92–95, #98, #99, #102 and #104–112, next to clipboard sharing through
@@ -61,10 +78,6 @@ the theme dialog with a D-pad.
 
 ### Additional work
 
-- **Enter on Android 16.** With gesture navigation the system draws its icons for hiding and
-  switching the keyboard over the bottom row. The one for switching lies on Enter: a tap in the
-  middle of the key closes the keyboard, and only a tap beside the icon sends. Seen in the emulator
-  at 1080×2400 and 420 dpi, also in 0.14.1. The bottom row needs to end above these icons.
 - **Reads during a held Backspace.** #112 leaves only Delete keys in a burst, except while new
   words wait to be learned: `undoBoundaryLearning()` then still reads the selection and the text
   before the cursor for every repeat. Collect the deleted boundaries and settle them once.
@@ -796,8 +809,8 @@ Remaining ideas from this review:
   tapped. Compute dates on the device, keep key targets unchanged and respect reduced motion.
 
 This review ruled out padding for the navigation bar below the bottom row, because `InputMethodService`
-fits its window to the bars. In the Android 16 emulator the system icons do lie on that row. See
-**Enter on Android 16** above.
+fits its window to the bars. That holds only up to Android 14. See [The system bar below the
+keys](#the-system-bar-below-the-keys).
 
 ## Glm-5-3-flash-gestures review
 
@@ -918,10 +931,9 @@ Remaining ideas from this review:
   `KEYBOARD_TAP` haptic that `onTouchEvent` applies, so a TalkBack or D-pad activation gives no
   touch feedback. Vibrate in `performClick()` when the key is not pressed. Coordinate with #19
   and #43, which add a vibration setting and repeat ticks.
-- **Side cutouts in landscape.** The keyboard ignores window insets and pads 2 dp horizontally, so
-  `q`, `ü`, Shift and Enter can sit under a side cutout or inside a side gesture zone. Apply
-  `displayCutout()` left/right insets as padding (zero when the window already avoids the cutout).
-  Navigation-bar padding is already ruled out below.
+- Settled. **Side cutouts in landscape.** The keyboard pads 2 dp horizontally, so `q`, `ü`, Shift and
+  Enter seemed to sit under a side cutout. The window already avoids the cutout. See [The system bar
+  below the keys](#the-system-bar-below-the-keys).
 - **Split-screen height cap.** `applyHeight` caps the height at 70 % of `screenHeightDp`, which is
   the whole display for the IME process while the app may own half of it. Check on a device and
   base the cap on the window configuration bounds (API 30+) if the keyboard starves the editor.
@@ -1286,7 +1298,6 @@ Remaining findings from this review, not yet implemented:
 - No "Read top suggestion" for TalkBack. A live region on the strip would read the first
   slot when it changes and the typed prefix has at least two letters; off by default.
 - No haptic on accessibility activation. `performClick()` skips the `KEYBOARD_TAP` haptic.
-- No side cutout handling in landscape. Apply `displayCutout()` left/right insets as padding.
 - Split-screen height cap uses the whole display. Base it on the window configuration bounds
   (API 30+) if the keyboard starves the editor.
 - No quick settings from keyboard. Long-press the globe for a bottom sheet.
